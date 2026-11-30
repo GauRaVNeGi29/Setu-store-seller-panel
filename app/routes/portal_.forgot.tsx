@@ -1,10 +1,10 @@
 import type { ActionFunctionArgs, LinksFunction, MetaFunction } from "react-router";
 import { Form, Link, useActionData, useNavigation } from "react-router";
 import db from "../db.server";
-import { clientIp, requestPasswordReset } from "../lib/portal/auth.server";
+import { clientIp, requestPasswordReset, RESETS_PER_EMAIL_PER_HOUR } from "../lib/portal/auth.server";
 import { portalBaseUrl, portalShop } from "../lib/portal/context.server";
-import { sendPasswordReset, type DevPreview } from "../lib/portal/email.server";
-import { AuthLayout, DevEmailPreview, Field, portalLinks } from "../lib/portal/ui";
+import { sendPasswordReset, showDevEmailsOnPage, type DevPreview } from "../lib/portal/email.server";
+import { AuthLayout, DevEmailPreview, DevNote, Field, portalLinks } from "../lib/portal/ui";
 
 /** /portal/forgot – emails a reset link. Same answer whether or not the email has an account. */
 
@@ -26,7 +26,17 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       return { sent: false, error: "The email couldn't be sent just now. Try again in a few minutes." };
     }
   }
-  return { sent: true, email, devPreview };
+  // Development only: say when nothing was sent and why, so a missing mail isn't a puzzle.
+  // Never in production, where it would tell a stranger whether an address has an account.
+  let devNote: string | undefined;
+  if (r.status === "silent" && showDevEmailsOnPage()) {
+    devNote = r.why === "limit"
+      ? `No mail was sent: this address already asked for ${RESETS_PER_EMAIL_PER_HOUR} links in the last hour, which is the limit. Try again in about ${r.retryInMinutes} ${r.retryInMinutes === 1 ? "minute" : "minutes"}.`
+      : r.why === "no_account"
+        ? "No mail was sent: no account that can sign in uses this address."
+        : "No mail was sent: that isn't a valid email address.";
+  }
+  return { sent: true, email, devPreview, devNote };
 };
 
 export default function Forgot() {
@@ -40,6 +50,7 @@ export default function Forgot() {
         lead={<>If <b>{data.email}</b> has an account, a link to choose a new password is on its way. It works once and expires in 30 minutes.</>}
       >
         <DevEmailPreview preview={data.devPreview} />
+        <DevNote text={data.devNote} />
         <p className="vp-small">No email after a few minutes? Check your spam folder, or <Link to="/portal/forgot">ask for another link</Link>.</p>
         <p className="vp-auth-alt"><Link to="/portal/login">Back to sign in</Link></p>
       </AuthLayout>

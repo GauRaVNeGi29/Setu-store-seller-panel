@@ -251,17 +251,28 @@ export async function redeemTeamHandoff(db: PrismaClient, token: string, ctx: Ct
 // Forgot / reset password
 // ---------------------------------------------------------------------------
 
-export type ResetRequest = { status: "sent"; email: string; token: string; name: string | null } | { status: "silent" };
+/**
+ * `why` and `retryInMinutes` are for the server's log and the development
+ * notice only. They must never reach a visitor in production: the page gives
+ * the same answer whatever happened.
+ */
+export type ResetRequest =
+  | { status: "sent"; email: string; token: string; name: string | null }
+  | { status: "silent"; why: "invalid" | "no_account" | "limit"; retryInMinutes?: number };
 
 /** Same outward result whether or not the email has an account. */
 export async function requestPasswordReset(db: PrismaClient, rawEmail: string, ctx: Ctx): Promise<ResetRequest> {
   const email = normaliseEmail(rawEmail).slice(0, 254);
   const now = ctx.now ?? new Date();
-  if (!isValidEmail(email)) return { status: "silent" };
+  if (!isValidEmail(email)) return { status: "silent", why: "invalid" };
   const user = await db.vendorUser.findUnique({ where: { shop_email: { shop: ctx.shop, email } } });
-  if (!user || !["active", "pending", "invited"].includes(user.status)) return { status: "silent" };
-  const recent = await db.passwordReset.count({ where: { vendorUserId: user.id, createdAt: { gte: new Date(now.getTime() - HOUR) } } });
-  if (recent >= RESETS_PER_EMAIL_PER_HOUR) return { status: "silent" };
+  if (!user || !["active", "pending", "invited"].includes(user.status)) return { status: "silent", why: "no_account" };
+  const recent = await db.passwordReset.findMany({ where: { vendorUserId: user.id, createdAt: { gte: new Date(now.getTime() - HOUR) } }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
+  if (recent.length >= RESETS_PER_EMAIL_PER_HOUR) {
+    // Another link is allowed once the oldest of the last three is an hour old.
+    const free = recent[recent.length - RESETS_PER_EMAIL_PER_HOUR].createdAt.getTime() + HOUR;
+    return { status: "silent", why: "limit", retryInMinutes: Math.max(1, Math.ceil((free - now.getTime()) / 60000)) };
+  }
 
   const token = randomBytes(32).toString("base64url");
   await db.$transaction([

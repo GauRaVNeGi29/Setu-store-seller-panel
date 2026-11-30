@@ -193,7 +193,52 @@ describe("password reset", () => {
   });
 
   it("answers the same for an unknown email and sends nothing", async () => {
-    expect(await requestPasswordReset(db, "nobody@example.com", ctx)).toEqual({ status: "silent" });
+    expect(await requestPasswordReset(db, "nobody@example.com", ctx)).toEqual({ status: "silent", why: "no_account" });
+    expect(await requestPasswordReset(db, "not an address", ctx)).toEqual({ status: "silent", why: "invalid" });
+  });
+
+  it("at most three links an hour for one address; the fourth is skipped silently, with the wait for the development notice", async () => {
+    await invitedActive();
+    const t0 = new Date("2026-11-30T10:00:00Z");
+    const at = (minutes: number) => ({ ...ctx, now: new Date(t0.getTime() + minutes * 60000) });
+    for (const m of [0, 10, 20]) expect((await requestPasswordReset(db, "owner@urban.example", at(m))).status).toBe("sent");
+    expect(await requestPasswordReset(db, "owner@urban.example", at(25))).toEqual({ status: "silent", why: "limit", retryInMinutes: 35 });
+    expect(await requestPasswordReset(db, "owner@urban.example", at(59))).toEqual({ status: "silent", why: "limit", retryInMinutes: 1 });
+    // An hour after the first of the three, one more is allowed.
+    expect((await requestPasswordReset(db, "owner@urban.example", at(61))).status).toBe("sent");
+    expect(await requestPasswordReset(db, "owner@urban.example", at(62))).toEqual({ status: "silent", why: "limit", retryInMinutes: 8 });
+  });
+
+  it("the forgot page explains a skipped mail in development only, never in production", async () => {
+    await invitedActive();
+    const { action } = await import("../app/routes/portal_.forgot");
+    const ask = async (email: string) => {
+      const body = new URLSearchParams({ email });
+      return (await action({ request: new Request("https://portal.test/portal/forgot", { method: "POST", body }), params: {}, context: {} } as never)) as { sent: boolean; devNote?: string; devPreview?: unknown };
+    };
+    const before = { NODE_ENV: process.env.NODE_ENV, show: process.env.PORTAL_DEV_SHOW_EMAILS, shop: process.env.PORTAL_SHOP, allowed: process.env.ALLOWED_SHOPS };
+    process.env.PORTAL_SHOP = ctx.shop;
+    process.env.ALLOWED_SHOPS = ctx.shop;
+    try {
+      process.env.NODE_ENV = "development";
+      process.env.PORTAL_DEV_SHOW_EMAILS = "true";
+      expect((await ask("nobody@example.com")).devNote).toBe("No mail was sent: no account that can sign in uses this address.");
+      for (let i = 0; i < 3; i++) expect((await ask("owner@urban.example")).devNote).toBeUndefined();
+      expect((await ask("owner@urban.example")).devNote).toMatch(/^No mail was sent: this address already asked for 3 links in the last hour, which is the limit\. Try again in about \d+ minutes\.$/);
+
+      // In production the answer carries nothing that tells the two cases apart.
+      process.env.NODE_ENV = "production";
+      expect(await ask("nobody@example.com")).toEqual({ sent: true, email: "nobody@example.com", devPreview: undefined, devNote: undefined });
+      expect(await ask("owner@urban.example")).toEqual({ sent: true, email: "owner@urban.example", devPreview: undefined, devNote: undefined });
+      // Even if the development switch were left on by mistake.
+      expect((await ask("nobody@example.com")).devNote).toBeUndefined();
+    } finally {
+      process.env.NODE_ENV = before.NODE_ENV;
+      if (before.show === undefined) delete process.env.PORTAL_DEV_SHOW_EMAILS; else process.env.PORTAL_DEV_SHOW_EMAILS = before.show;
+      if (before.shop === undefined) delete process.env.PORTAL_SHOP; else process.env.PORTAL_SHOP = before.shop;
+      if (before.allowed === undefined) delete process.env.ALLOWED_SHOPS; else process.env.ALLOWED_SHOPS = before.allowed;
+      await db.mailMessage.deleteMany({ where: { shop: ctx.shop } });
+    }
   });
 
   it("a newer link replaces the older one; weak new passwords are refused", async () => {
