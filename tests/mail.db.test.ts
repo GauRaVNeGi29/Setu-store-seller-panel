@@ -262,7 +262,10 @@ describe("the queue", () => {
   it("reset and invite links: shown on the page only in development, refused in production when they can't be mailed", async () => {
     const link = "https://x.test/portal/reset?token=T";
     const dev = await sendPasswordReset(db, { shop, to: "a@b.example", name: null }, link, { NODE_ENV: "development", PORTAL_DEV_SHOW_EMAILS: "true" });
-    expect(dev).toEqual({ delivered: "console", devPreview: { subject: "Reset your Setu Store vendor portal password", link } });
+    expect(dev).toEqual({ delivered: "console", devPreview: { subject: "Reset your Setu Store vendor portal password", link, reason: "No mail service is set up, so this was not sent." } });
+    // With a mail service, an address that isn't on the test list is told so, not "no mail service".
+    const held = await sendPasswordReset(db, { shop, to: "someone-else@b.example", name: null }, link, { ...LIVE, NODE_ENV: "development", PORTAL_DEV_SHOW_EMAILS: "true", MAIL_ONLY_TO: "me@b.example" });
+    expect(held).toEqual({ delivered: "console", devPreview: { subject: "Reset your Setu Store vendor portal password", link, reason: "Not sent: this address isn't on the test list (Mail → Settings)." } });
     expect(await sendStaffInvite(db, { shop, to: "a@b.example", name: null }, "Ashnur", "Meera", link, { NODE_ENV: "development" })).toEqual({ delivered: "console" });
     await expect(sendPasswordReset(db, { shop, to: "a@b.example", name: null }, link, { NODE_ENV: "production" })).rejects.toThrow(/No mail service/);
     await expect(sendPasswordReset(db, { shop, to: "a@b.example", name: null }, link, { ...LIVE, MAIL_ONLY_TO: "other@b.example" })).rejects.toThrow(/test list/);

@@ -3,7 +3,7 @@ import { Form, Link, useActionData, useNavigation } from "react-router";
 import db from "../db.server";
 import { clientIp, requestPasswordReset } from "../lib/portal/auth.server";
 import { portalBaseUrl, portalShop } from "../lib/portal/context.server";
-import { sendPasswordReset } from "../lib/portal/email.server";
+import { sendPasswordReset, type DevPreview } from "../lib/portal/email.server";
 import { AuthLayout, DevEmailPreview, Field, portalLinks } from "../lib/portal/ui";
 
 /** /portal/forgot – emails a reset link. Same answer whether or not the email has an account. */
@@ -16,7 +16,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const form = await request.formData();
   const email = String(form.get("email") ?? "").slice(0, 254);
   const r = await requestPasswordReset(db, email, { shop, ip: clientIp(request) });
-  let devPreview: { subject: string; link?: string } | undefined;
+  let devPreview: DevPreview | undefined;
   if (r.status === "sent") {
     const link = `${portalBaseUrl(request)}/portal/reset?token=${encodeURIComponent(r.token)}`;
     try {
