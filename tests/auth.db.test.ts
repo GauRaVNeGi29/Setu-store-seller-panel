@@ -3,8 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   LOCK_FAILS, LOCK_WINDOW_MS, RESET_TTL_MS, SESSION_IDLE_MS, SESSION_MAX_MS,
   checkPassword, endSession, getIdentity, hashPassword, hashToken, passwordProblem,
-  requestPasswordReset, resetPassword, resetTokenValid, signIn, signUp, type SignupInput,
-} from "../app/lib/portal/auth.server";
+  requestPasswordReset, resetPassword, resetTokenValid, signIn, signUp, type SignupInput, RESETS_PER_EMAIL_PER_HOUR } from "../app/lib/portal/auth.server";
 import { addVendorUser, approveSignup, enableVendor, rejectSignup, removeVendorUser, setVendorStatus } from "../app/lib/vendors/vendors.server";
 
 const db = new PrismaClient();
@@ -197,19 +196,21 @@ describe("password reset", () => {
     expect(await requestPasswordReset(db, "not an address", ctx)).toEqual({ status: "silent", why: "invalid" });
   });
 
-  it("at most three links an hour for one address; the fourth is skipped silently, with the wait for the development notice", async () => {
+  it("at most ten links an hour for one address; the eleventh is skipped silently, with the wait for the testing note", async () => {
     await invitedActive();
+    expect(RESETS_PER_EMAIL_PER_HOUR).toBe(10);
     const t0 = new Date("2026-11-30T10:00:00Z");
     const at = (minutes: number) => ({ ...ctx, now: new Date(t0.getTime() + minutes * 60000) });
-    for (const m of [0, 10, 20]) expect((await requestPasswordReset(db, "owner@urban.example", at(m))).status).toBe("sent");
+    // One every two minutes: 0, 2, … 18.
+    for (let i = 0; i < 10; i++) expect((await requestPasswordReset(db, "owner@urban.example", at(i * 2))).status, `request ${i + 1}`).toBe("sent");
     expect(await requestPasswordReset(db, "owner@urban.example", at(25))).toEqual({ status: "silent", why: "limit", retryInMinutes: 35 });
     expect(await requestPasswordReset(db, "owner@urban.example", at(59))).toEqual({ status: "silent", why: "limit", retryInMinutes: 1 });
-    // An hour after the first of the three, one more is allowed.
+    // An hour after the first of the ten, one more is allowed; the next waits for the second to age out.
     expect((await requestPasswordReset(db, "owner@urban.example", at(61))).status).toBe("sent");
-    expect(await requestPasswordReset(db, "owner@urban.example", at(62))).toEqual({ status: "silent", why: "limit", retryInMinutes: 8 });
+    expect(await requestPasswordReset(db, "owner@urban.example", at(61.5))).toEqual({ status: "silent", why: "limit", retryInMinutes: 1 });
   });
 
-  it("the forgot page explains a skipped mail in development only, never in production", async () => {
+  it("the forgot page explains a skipped mail only when testing on a PC, never on the hosted app", async () => {
     await invitedActive();
     const { action } = await import("../app/routes/portal_.forgot");
     const ask = async (email: string) => {
@@ -223,14 +224,14 @@ describe("password reset", () => {
       process.env.NODE_ENV = "development";
       process.env.PORTAL_DEV_SHOW_EMAILS = "true";
       expect((await ask("nobody@example.com")).devNote).toBe("No mail was sent: no account that can sign in uses this address.");
-      for (let i = 0; i < 3; i++) expect((await ask("owner@urban.example")).devNote).toBeUndefined();
-      expect((await ask("owner@urban.example")).devNote).toMatch(/^No mail was sent: this address already asked for 3 links in the last hour, which is the limit\. Try again in about \d+ minutes\.$/);
+      for (let i = 0; i < 10; i++) expect((await ask("owner@urban.example")).devNote).toBeUndefined();
+      expect((await ask("owner@urban.example")).devNote).toMatch(/^No mail was sent: this address already asked for 10 links in the last hour, which is the limit\. Try again in about \d+ minutes\.$/);
 
-      // In production the answer carries nothing that tells the two cases apart.
+      // On the hosted app the answer carries nothing that tells the two cases apart.
       process.env.NODE_ENV = "production";
       expect(await ask("nobody@example.com")).toEqual({ sent: true, email: "nobody@example.com", devPreview: undefined, devNote: undefined });
       expect(await ask("owner@urban.example")).toEqual({ sent: true, email: "owner@urban.example", devPreview: undefined, devNote: undefined });
-      // Even if the development switch were left on by mistake.
+      // Even if the testing switch were left on by mistake.
       expect((await ask("nobody@example.com")).devNote).toBeUndefined();
     } finally {
       process.env.NODE_ENV = before.NODE_ENV;

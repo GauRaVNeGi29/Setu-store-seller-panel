@@ -8,10 +8,12 @@
  *
  *  - No Resend key or sender address (RESEND_API_KEY, PORTAL_EMAIL_FROM):
  *    nothing can be sent. The mail is kept in the log only.
- *  - Test list (MAIL_ONLY_TO: addresses or @domains): only these really get
- *    mail; everything else is kept in the log only. Outside production this
- *    list is required, so a development store can never mail real sellers by
- *    accident. "Production" is the server's NODE_ENV and can't be set in the app.
+ *  - Mode (MAIL_MODE): "test" or "live". Test is the starting point and the
+ *    fallback for anything else.
+ *      test: only the test list (MAIL_ONLY_TO: addresses or @domains) really
+ *            gets mail; every other mail is kept in the log only.
+ *      live: everyone gets their mail. The test list is ignored.
+ *    Where the app runs (a PC, a host) makes no difference to this.
  *  - Reply address (PORTAL_EMAIL_REPLY_TO): where replies go (defaults to the sender).
  */
 
@@ -30,24 +32,26 @@ export const mailBaseUrl = (env: Env = process.env) => (env.PORTAL_URL || env.SH
 
 const onlyTo = (env: Env) => (env.MAIL_ONLY_TO ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 
-/** Why this address must not really be mailed here, or null when it may be. */
+export type MailMode = "test" | "live";
+export const mailMode = (env: Env = process.env): MailMode => (env.MAIL_MODE === "live" ? "live" : "test");
+
+/** Why this address must not really be mailed, or null when it may be. */
 export function heldBack(to: string, env: Env = process.env): string | null {
   if (!mailConfigured(env)) return "No mail service is set up, so this was not sent.";
+  if (mailMode(env) === "live") return null;
   const allowed = onlyTo(env);
   const email = to.toLowerCase();
-  if (allowed.length) {
-    return allowed.some((a) => (a.startsWith("@") ? email.endsWith(a) : email === a)) ? null : "Not sent: this address isn't on the test list (Mail → Settings).";
-  }
-  return env.NODE_ENV === "production" ? null : "Not sent: this is a development copy, which only mails addresses on the test list (Mail → Settings), and the list is empty.";
+  if (!allowed.length) return "Not sent: Test is on and the test list is empty (Mail → Settings).";
+  return allowed.some((a) => (a.startsWith("@") ? email.endsWith(a) : email === a)) ? null : "Not sent: Test is on and this address isn't on the test list (Mail → Settings).";
 }
 
-/** What the Mail page says about sending in this environment. */
+/** What the Mail page says about who gets mail right now. */
 export function sendingMode(env: Env = process.env): { real: boolean; text: string } {
   if (!mailConfigured(env)) return { real: false, text: "No mail service is set up. Mails are kept in the log but not sent." };
+  if (mailMode(env) === "live") return { real: true, text: `Live: every seller and the team get their mails, sent from ${env.PORTAL_EMAIL_FROM}.` };
   const allowed = onlyTo(env);
-  if (allowed.length) return { real: true, text: `Test mode: mails are really sent only to ${allowed.join(", ")}. All others are kept in the log.` };
-  if (env.NODE_ENV !== "production") return { real: false, text: "A mail service is set up, but this is a development copy: it only mails addresses on the test list, and the list is empty. Mails are kept in the log." };
-  return { real: true, text: `Mails are sent from ${env.PORTAL_EMAIL_FROM}.` };
+  if (allowed.length) return { real: true, text: `Test: mails are really sent only to ${allowed.join(", ")}. All others are kept in the log.` };
+  return { real: false, text: "Test: the test list is empty, so no mail is really sent. Mails are kept in the log." };
 }
 
 export async function hand(mail: Outgoing, env: Env = process.env, fetcher: typeof fetch = fetch): Promise<Handed> {

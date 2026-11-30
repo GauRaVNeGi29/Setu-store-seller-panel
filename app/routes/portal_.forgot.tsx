@@ -26,8 +26,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       return { sent: false, error: "The email couldn't be sent just now. Try again in a few minutes." };
     }
   }
-  // Development only: say when nothing was sent and why, so a missing mail isn't a puzzle.
-  // Never in production, where it would tell a stranger whether an address has an account.
+  // For testing on a PC only: say when nothing was sent and why, so a missing mail isn't a puzzle.
+  // Never on the hosted app, where it would tell a stranger whether an address has an account.
   let devNote: string | undefined;
   if (r.status === "silent" && showDevEmailsOnPage()) {
     devNote = r.why === "limit"

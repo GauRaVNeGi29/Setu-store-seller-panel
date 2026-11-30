@@ -31,7 +31,9 @@ export const LOCK_FAILS = 5;
 export const LOCK_WINDOW_MS = 15 * 60 * 1000;
 export const IP_FAILS_PER_HOUR = 30;
 export const SIGNUPS_PER_IP_PER_HOUR = 5;
-export const RESETS_PER_EMAIL_PER_HOUR = 3;
+// High enough that a real person never meets it, low enough that the public
+// forgot-password page can't be used to flood someone's inbox.
+export const RESETS_PER_EMAIL_PER_HOUR = 10;
 export const RESET_TTL_MS = 30 * 60 * 1000;
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const HANDOFF_TTL_MS = 60 * 1000;
@@ -269,7 +271,7 @@ export async function requestPasswordReset(db: PrismaClient, rawEmail: string, c
   if (!user || !["active", "pending", "invited"].includes(user.status)) return { status: "silent", why: "no_account" };
   const recent = await db.passwordReset.findMany({ where: { vendorUserId: user.id, createdAt: { gte: new Date(now.getTime() - HOUR) } }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
   if (recent.length >= RESETS_PER_EMAIL_PER_HOUR) {
-    // Another link is allowed once the oldest of the last three is an hour old.
+    // Another link is allowed once the oldest of the last ones that count is an hour old.
     const free = recent[recent.length - RESETS_PER_EMAIL_PER_HOUR].createdAt.getTime() + HOUR;
     return { status: "silent", why: "limit", retryInMinutes: Math.max(1, Math.ceil((free - now.getTime()) / 60000)) };
   }

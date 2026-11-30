@@ -199,7 +199,8 @@ describe("the team's pages draw from real data", () => {
     const empty = await draw("mail", "/app/mail?view=settings", "mail-settings-empty");
     for (const part of [
       "Settings", "Resend API key", "None is set.", "Sender", "Name", "Address", "Reply address", "Test list", "Webhook signing secret", "Save",
-      "This is a development copy: with an empty list it mails nobody", "Not set.", "Check these settings", "It sends nothing.",
+      "Who gets mail", "Test Only the addresses on the test list get mail.", "Live Every seller and the team get their mails.", "Who gets mail while Test is chosen.",
+      "Not set.", "Check these settings", "It sends nothing.",
     ]) expect(empty, part).toContain(part);
     expect(empty).not.toContain("Remove the saved key");
 
@@ -213,11 +214,13 @@ describe("the team's pages draw from real data", () => {
       expect(JSON.stringify(data)).not.toContain("re_RenderTestKey_4321");
       const saved = await draw("mail", "/app/mail?view=settings", "mail-settings");
       for (const part of [
-        "Test mode: mails are really sent only to me@setustore.test.", "One is saved here, ending in 4321. Leave this empty to keep it.", "Remove the saved key",
+        "Test: mails are really sent only to me@setustore.test.", "One is saved here, ending in 4321. Leave this empty to keep it.", "Remove the saved key",
         "Saved here.", "Last changed", "by team@setustore.test", "me@setustore.test",
       ]) expect(saved, part).toContain(part);
       expect(saved).not.toContain("re_RenderTestKey");
       expect(saved).not.toContain("Open Settings");
+      // Nothing on the Mail page says "development" in either state.
+      expect(`${empty} ${saved}`).not.toMatch(/develop/i);
     } finally {
       delete process.env.SHOPIFY_API_SECRET;
       await db.mailSetting.deleteMany({ where: { shop } });

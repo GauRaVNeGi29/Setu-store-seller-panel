@@ -109,7 +109,7 @@ export async function sendTest(db: PrismaClient, shop: string, template: string,
   if (queued) await deliverDue(db, env, new Date(), fetcher, queued.id);
   const m = queued && (await db.mailMessage.findUnique({ where: { id: queued.id } }));
   if (m?.status === "sent" || m?.status === "delivered") return { ok: true, message: `Test of “${t.name}” sent to ${to}.` };
-  if (m?.status === "logged") return { ok: false, error: `The test wasn't really sent. ${m.note ?? sendingMode(await mailEnv(db, shop, env)).text}` };
+  if (m?.status === "logged") return { ok: false, error: `The test wasn't really sent. ${(m.note ?? sendingMode(await mailEnv(db, shop, env)).text).replace(/^Not sent: /, "")}` };
   if (m?.status === "failed") return { ok: false, error: `The test couldn't be sent. ${m.note ?? ""}`.trim() };
   return { ok: true, message: `Test of “${t.name}” is waiting to be sent to ${to}. Look in the log in a minute.` };
 }
