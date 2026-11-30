@@ -166,6 +166,11 @@ export function BrandValuesField({ name, label, value, error, hint }: { name: st
   );
 }
 
+/** Development only: a note about what the app did behind a page that deliberately says little. */
+export function DevNote({ text }: { text?: string }) {
+  return text ? <div className="vp-msg vp-msg--dev" role="status">Development only. {text}</div> : null;
+}
+
 /**
  * Development only: a mail with a one-time link that wasn't really sent, shown
  * on the page with the reason (no mail service, or the address isn't on the
