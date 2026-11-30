@@ -8,12 +8,13 @@ import type { Env } from "../mail/transport.server";
  * service and log as every other mail (app/lib/mail), but the log never keeps
  * the link.
  *
- * When the mail can't really be sent (no mail service, or the address isn't
- * on the test list):
- *  - outside production the link is printed in the `npm run dev` output, and
- *    with PORTAL_DEV_SHOW_EMAILS=true also shown on the page that sent it,
- *    because the Shopify CLI terminal doesn't always display app output;
- *  - in production it is refused, so a link is never only logged in production.
+ * When the mail can't really be sent (no mail service, or Test is on and the
+ * address isn't on the test list):
+ *  - on a PC (`npm run dev`) the link is printed in the terminal, and with
+ *    PORTAL_DEV_SHOW_EMAILS=true also shown on the page that sent it, because
+ *    the Shopify CLI terminal doesn't always display app output;
+ *  - on the hosted app it is refused and the page says the mail couldn't be
+ *    sent, so a one-time link is never only written to a log there.
  */
 
 /** Whether a link that wasn't really mailed may be shown on the page. Never in production. */
@@ -30,7 +31,7 @@ type Target = { shop: string; to: string; name: string | null; vendorId?: string
 async function finish(r: { delivered: boolean; note: string | null; subject: string; link: string | null }, to: string, env: Env): Promise<Sent> {
   if (r.delivered) return { delivered: "email" };
   if (env.NODE_ENV === "production") throw new Error(r.note ?? "The mail couldn't be sent");
-  console.log(`\n[vendor-portal] DEV ONLY – email to ${to}: ${r.subject}${r.link ? `\n  ${r.link}` : ""}\n`);
+  console.log(`\n[vendor-portal] not sent – mail to ${to}: ${r.subject}${r.link ? `\n  ${r.link}` : ""}\n`);
   return { delivered: "console", ...(showDevEmailsOnPage(env) ? { devPreview: { subject: r.subject, link: r.link ?? undefined, reason: r.note ?? undefined } } : {}) };
 }
 

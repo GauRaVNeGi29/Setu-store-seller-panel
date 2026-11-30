@@ -23,7 +23,7 @@ import { dashboard } from "../app/lib/admin/dashboard.server";
 
 /**
  * The mail system: what each event mails and to whom, the queue and its
- * retries, the rules that keep a development store from mailing real people,
+ * retries, Test and Live (who really gets mail),
  * the mail service's reports, and the Mail page's actions.
  */
 const db = new PrismaClient();
@@ -31,7 +31,7 @@ const shop = "mail-test.myshopify.com";
 const PW = "Strong-test-password-1";
 const ADMIN = "admin:team@setustore.test";
 const TEAM = "alerts@setustore.test";
-const LIVE = { RESEND_API_KEY: "re_test", PORTAL_EMAIL_FROM: "Setu Store <support@setustore.test>", PORTAL_EMAIL_REPLY_TO: "support@setustore.test", NODE_ENV: "production", PORTAL_URL: "https://vendors.setustore.test" };
+const LIVE = { RESEND_API_KEY: "re_test", PORTAL_EMAIL_FROM: "Setu Store <support@setustore.test>", PORTAL_EMAIL_REPLY_TO: "support@setustore.test", MAIL_MODE: "live", NODE_ENV: "production", PORTAL_URL: "https://vendors.setustore.test" };
 const orders = () => {
   const list = structuredClone(fixture.orders) as ShopifyOrder[];
   // Placed "today", so a new order is recent enough to be announced.
@@ -135,21 +135,29 @@ describe("the mails themselves", () => {
 });
 
 describe("what really goes out", () => {
-  it("nothing without a mail service; outside production only to the test list", () => {
+  it("nothing without a mail service; in Test only the test list; in Live everyone", () => {
     expect(heldBack("a@b.example", {})).toMatch(/No mail service/);
-    const dev = { RESEND_API_KEY: "k", PORTAL_EMAIL_FROM: "x@y.example", NODE_ENV: "development" };
-    expect(heldBack("a@b.example", dev)).toMatch(/development copy/);
-    expect(heldBack("a@b.example", { ...dev, MAIL_ONLY_TO: "A@b.example, @setustore.test" })).toBeNull();
-    expect(heldBack("someone@setustore.test", { ...dev, MAIL_ONLY_TO: "a@b.example, @setustore.test" })).toBeNull();
-    expect(heldBack("seller@gmail.example", { ...dev, MAIL_ONLY_TO: "a@b.example, @setustore.test" })).toMatch(/test list/);
+    expect(heldBack("a@b.example", { MAIL_MODE: "live" })).toMatch(/No mail service/);
+    // Test is where every setup starts, wherever the app runs.
+    const test = { RESEND_API_KEY: "k", PORTAL_EMAIL_FROM: "x@y.example" };
+    expect(heldBack("a@b.example", test)).toBe("Not sent: Test is on and the test list is empty (Mail → Settings).");
+    expect(heldBack("a@b.example", { ...test, NODE_ENV: "production" })).toMatch(/test list is empty/);
+    expect(heldBack("a@b.example", { ...test, MAIL_MODE: "anything else" })).toMatch(/test list is empty/);
+    expect(heldBack("a@b.example", { ...test, MAIL_ONLY_TO: "A@b.example, @setustore.test" })).toBeNull();
+    expect(heldBack("someone@setustore.test", { ...test, MAIL_ONLY_TO: "a@b.example, @setustore.test" })).toBeNull();
+    expect(heldBack("seller@gmail.example", { ...test, MAIL_ONLY_TO: "a@b.example, @setustore.test" })).toBe("Not sent: Test is on and this address isn't on the test list (Mail → Settings).");
     // A domain on the list doesn't let a look-alike through.
-    expect(heldBack("x@evilsetustore.test", { ...dev, MAIL_ONLY_TO: "@setustore.test" })).toMatch(/test list/);
+    expect(heldBack("x@evilsetustore.test", { ...test, MAIL_ONLY_TO: "@setustore.test" })).toMatch(/test list/);
+    // Live: everyone, on a PC or a host alike, and the test list no longer matters.
     expect(heldBack("a@b.example", LIVE)).toBeNull();
-    expect(heldBack("seller@gmail.example", { ...LIVE, MAIL_ONLY_TO: "a@b.example" })).toMatch(/test list/);
+    expect(heldBack("a@b.example", { ...LIVE, NODE_ENV: "development" })).toBeNull();
+    expect(heldBack("seller@gmail.example", { ...LIVE, MAIL_ONLY_TO: "a@b.example" })).toBeNull();
     expect(sendingMode({}).real).toBe(false);
-    expect(sendingMode(dev).real).toBe(false);
-    expect(sendingMode({ ...dev, MAIL_ONLY_TO: "a@b.example" })).toMatchObject({ real: true, text: expect.stringContaining("a@b.example") });
-    expect(sendingMode(LIVE)).toMatchObject({ real: true });
+    expect(sendingMode(test)).toEqual({ real: false, text: "Test: the test list is empty, so no mail is really sent. Mails are kept in the log." });
+    expect(sendingMode({ ...test, MAIL_ONLY_TO: "a@b.example" })).toEqual({ real: true, text: "Test: mails are really sent only to a@b.example. All others are kept in the log." });
+    expect(sendingMode(LIVE)).toEqual({ real: true, text: "Live: every seller and the team get their mails, sent from Setu Store <support@setustore.test>." });
+    // Nothing a person reads says "development" any more.
+    for (const env of [{}, test, { ...test, MAIL_ONLY_TO: "a@b.example" }, LIVE]) expect(`${sendingMode(env).text} ${heldBack("q@q.example", env)}`).not.toMatch(/develop/i);
   });
 
   it("the mail service gets the from and reply address, both versions, and an id that stays the same on a retry", async () => {
@@ -259,16 +267,16 @@ describe("the queue", () => {
     expect(await mail("password_reset")).toMatchObject({ status: "failed" });
   });
 
-  it("reset and invite links: shown on the page only in development, refused in production when they can't be mailed", async () => {
+  it("reset and invite links: shown on the page only when testing on a PC, refused on the hosted app when they can't be mailed", async () => {
     const link = "https://x.test/portal/reset?token=T";
     const dev = await sendPasswordReset(db, { shop, to: "a@b.example", name: null }, link, { NODE_ENV: "development", PORTAL_DEV_SHOW_EMAILS: "true" });
     expect(dev).toEqual({ delivered: "console", devPreview: { subject: "Reset your Setu Store vendor portal password", link, reason: "No mail service is set up, so this was not sent." } });
     // With a mail service, an address that isn't on the test list is told so, not "no mail service".
-    const held = await sendPasswordReset(db, { shop, to: "someone-else@b.example", name: null }, link, { ...LIVE, NODE_ENV: "development", PORTAL_DEV_SHOW_EMAILS: "true", MAIL_ONLY_TO: "me@b.example" });
-    expect(held).toEqual({ delivered: "console", devPreview: { subject: "Reset your Setu Store vendor portal password", link, reason: "Not sent: this address isn't on the test list (Mail → Settings)." } });
+    const held = await sendPasswordReset(db, { shop, to: "someone-else@b.example", name: null }, link, { ...LIVE, MAIL_MODE: "test", NODE_ENV: "development", PORTAL_DEV_SHOW_EMAILS: "true", MAIL_ONLY_TO: "me@b.example" });
+    expect(held).toEqual({ delivered: "console", devPreview: { subject: "Reset your Setu Store vendor portal password", link, reason: "Not sent: Test is on and this address isn't on the test list (Mail → Settings)." } });
     expect(await sendStaffInvite(db, { shop, to: "a@b.example", name: null }, "Ashnur", "Meera", link, { NODE_ENV: "development" })).toEqual({ delivered: "console" });
     await expect(sendPasswordReset(db, { shop, to: "a@b.example", name: null }, link, { NODE_ENV: "production" })).rejects.toThrow(/No mail service/);
-    await expect(sendPasswordReset(db, { shop, to: "a@b.example", name: null }, link, { ...LIVE, MAIL_ONLY_TO: "other@b.example" })).rejects.toThrow(/test list/);
+    await expect(sendPasswordReset(db, { shop, to: "a@b.example", name: null }, link, { ...LIVE, MAIL_MODE: "test", MAIL_ONLY_TO: "other@b.example" })).rejects.toThrow(/test list/);
     expect((await db.mailMessage.findMany({ where: { shop } })).every((m) => m.linkUrl === null)).toBe(true);
   });
 });
@@ -709,7 +717,7 @@ describe("the Mail page", () => {
     expect(await sendTest(db, shop, "review_new", "Me@setustore.test", LIVE, s.fetcher)).toEqual({ ok: true, message: "Test of “New review” sent to me@setustore.test." });
     expect(s.calls[0].body).toMatchObject({ to: ["me@setustore.test"], subject: expect.stringMatching(/^Test: /) });
     expect(await sendTest(db, shop, "review_new", "me@setustore.test", {}, s.fetcher)).toMatchObject({ ok: false, error: expect.stringContaining("wasn't really sent") });
-    expect(await sendTest(db, shop, "review_new", "me@setustore.test", { ...LIVE, NODE_ENV: "development" }, s.fetcher)).toMatchObject({ ok: false, error: expect.stringContaining("the list is empty") });
+    expect(await sendTest(db, shop, "review_new", "me@setustore.test", { ...LIVE, MAIL_MODE: "test" }, s.fetcher)).toEqual({ ok: false, error: "The test wasn't really sent. Test is on and the test list is empty (Mail → Settings)." });
     expect(await sendTest(db, shop, "review_new", "me@setustore.test", LIVE, service([422]).fetcher)).toMatchObject({ ok: false, error: expect.stringContaining("couldn't be sent") });
     expect(await sendTest(db, shop, "review_new", "nope", LIVE, s.fetcher)).toMatchObject({ ok: false });
     expect(await sendTest(db, shop, "nope", "me@setustore.test", LIVE, s.fetcher)).toMatchObject({ ok: false });
@@ -754,6 +762,8 @@ describe("mail settings saved in the app", () => {
   const SERVER = { SHOPIFY_API_SECRET: "server-secret-for-tests", NODE_ENV: "production", PORTAL_URL: "https://vendors.setustore.test" };
   const KEY = "re_AbCdEfGh_123456789";
   const full = { apiKey: KEY, fromName: "Setu Store", fromAddress: "Support@SetuStore.test", replyTo: "help@setustore.test", onlyTo: "" };
+  /** The same, switched to Live: mails really go out to everyone. */
+  const live = { ...full, mode: "live" };
   /** Resend's answer to "which domains does this key have?" */
   const resend = (status: number, body: unknown) => {
     const calls: { url: string; headers: Record<string, string> }[] = [];
@@ -789,11 +799,11 @@ describe("mail settings saved in the app", () => {
     expect(shown).toMatchObject({
       key: { source: "app", hint: "6789", unreadable: false }, fromName: "Setu Store", fromAddress: "support@setustore.test", fromSource: "app",
       replyTo: "help@setustore.test", onlyTo: ["me@setustore.test", "@setustore.test"], onlyToSource: "app", webhook: { source: "none" },
-      webhookUrl: "https://vendors.setustore.test/webhooks/resend", production: true, canStoreSecrets: true, updatedBy: "team@setustore.test",
+      webhookUrl: "https://vendors.setustore.test/webhooks/resend", mode: "test", canStoreSecrets: true, updatedBy: "team@setustore.test",
     });
     // What the sender works with.
     expect(await mailEnv(db, shop, SERVER)).toMatchObject({
-      RESEND_API_KEY: KEY, PORTAL_EMAIL_FROM: "Setu Store <support@setustore.test>", PORTAL_EMAIL_REPLY_TO: "help@setustore.test", MAIL_ONLY_TO: "me@setustore.test,@setustore.test", NODE_ENV: "production",
+      RESEND_API_KEY: KEY, PORTAL_EMAIL_FROM: "Setu Store <support@setustore.test>", PORTAL_EMAIL_REPLY_TO: "help@setustore.test", MAIL_ONLY_TO: "me@setustore.test,@setustore.test", MAIL_MODE: "test", NODE_ENV: "production",
     });
     // The record says what changed, never the values.
     const said = await db.auditLog.findFirstOrThrow({ where: { shop, action: "mail.settings_updated" } });
@@ -841,7 +851,7 @@ describe("mail settings saved in the app", () => {
   });
 
   it("mails go out with the key and sender saved in the app, without anything in the server's settings", async () => {
-    await saveMailSettings(db, shop, full, ADMIN, SERVER);
+    await saveMailSettings(db, shop, live, ADMIN, SERVER);
     await queueMail(db, shop, "signup_approved", [{ email: "seller@gmail.example" }], { brand: "Ashnur" });
     const s = service();
     expect(await deliverDue(db, SERVER, new Date(), s.fetcher)).toMatchObject({ sent: 1 });
@@ -861,20 +871,51 @@ describe("mail settings saved in the app", () => {
     }
   });
 
-  it("the page can't turn a development copy into one that mails everyone", async () => {
-    const dev = { ...SERVER, NODE_ENV: "development" };
-    await saveMailSettings(db, shop, full, ADMIN, dev); // key and sender, empty test list
+  it("Test and Live are chosen on the page: Test mails only the test list, Live mails everyone, wherever the app runs", async () => {
+    const pc = { ...SERVER, NODE_ENV: "development" };
+    // A first save without choosing starts in Test.
+    expect(await saveMailSettings(db, shop, { ...full, mode: undefined }, ADMIN, pc)).toEqual({ ok: true, message: "Saved: key, sender, reply address." });
+    expect((await mailSettings(db, shop, pc)).mode).toBe("test");
     await queueMail(db, shop, "signup_approved", [{ email: "seller@gmail.example" }], { brand: "Ashnur" });
     const s = service();
-    expect(await deliverDue(db, dev, new Date(), s.fetcher)).toMatchObject({ sent: 0, logged: 1 });
-    expect(await mail("signup_approved")).toMatchObject({ status: "logged", note: expect.stringContaining("the list is empty") });
-    expect((await mailSettings(db, shop, dev)).mode).toMatchObject({ real: false });
-    // With a test list, only the list.
-    await saveMailSettings(db, shop, { ...full, apiKey: "", onlyTo: "me@setustore.test" }, ADMIN, dev);
+    expect(await deliverDue(db, pc, new Date(), s.fetcher)).toMatchObject({ sent: 0, logged: 1 });
+    expect(await mail("signup_approved")).toMatchObject({ status: "logged", note: "Not sent: Test is on and the test list is empty (Mail → Settings)." });
+    expect((await mailSettings(db, shop, pc)).sending).toMatchObject({ real: false });
+    // A hosted app is in Test until someone chooses Live, too.
+    await queueMail(db, shop, "vendor_active", [{ email: "seller@gmail.example" }], { brand: "Ashnur" });
+    expect(await deliverDue(db, SERVER, new Date(), s.fetcher)).toMatchObject({ sent: 0, logged: 1 });
+
+    // Test with a list: only the list.
+    expect(await saveMailSettings(db, shop, { ...full, apiKey: "", mode: "test", onlyTo: "me@setustore.test" }, ADMIN, pc)).toEqual({ ok: true, message: "Saved: test list." });
     await queueMail(db, shop, "vendor_paused", [{ email: "seller@gmail.example" }, { email: "me@setustore.test" }], { brand: "Ashnur" });
-    expect(await deliverDue(db, dev, new Date(), s.fetcher)).toMatchObject({ sent: 1, logged: 1 });
+    expect(await deliverDue(db, pc, new Date(), s.fetcher)).toMatchObject({ sent: 1, logged: 1 });
     expect(s.calls.map((c) => (c.body.to as string[])[0])).toEqual(["me@setustore.test"]);
-    expect((await mailSettings(db, shop, dev)).mode).toMatchObject({ real: true, text: expect.stringContaining("me@setustore.test") });
+    expect((await mailSettings(db, shop, pc)).sending).toMatchObject({ real: true, text: expect.stringContaining("me@setustore.test") });
+
+    // Live: everyone, and the test list stays saved for switching back.
+    expect(await saveMailSettings(db, shop, { ...full, apiKey: "", mode: "live", onlyTo: "me@setustore.test" }, ADMIN, pc))
+      .toEqual({ ok: true, message: "Saved: switched to Live. Live is on: sellers and the team now get their mails." });
+    expect(await mailSettings(db, shop, pc)).toMatchObject({ mode: "live", onlyTo: ["me@setustore.test"], sending: { real: true, text: expect.stringContaining("Live: every seller") } });
+    await queueMail(db, shop, "commission_set", [{ email: "seller@gmail.example" }], { brand: "Ashnur", rate: "12" });
+    expect(await deliverDue(db, pc, new Date(), s.fetcher)).toMatchObject({ sent: 1, logged: 0 });
+    expect((s.calls.at(-1)!.body.to as string[])[0]).toBe("seller@gmail.example");
+
+    // And back.
+    expect(await saveMailSettings(db, shop, { ...full, apiKey: "", mode: "test", onlyTo: "me@setustore.test" }, ADMIN, pc))
+      .toEqual({ ok: true, message: "Saved: switched to Test. Test is on: only the test list gets mail." });
+    expect(await saveMailSettings(db, shop, { ...full, apiKey: "", mode: "sometimes" }, ADMIN, pc)).toMatchObject({ ok: false, errors: { mode: "Choose Test or Live." } });
+    expect((await mailSettings(db, shop, pc)).mode).toBe("test");
+    const said = (await db.auditLog.findMany({ where: { shop, action: "mail.settings_updated" }, orderBy: { at: "asc" } })).map((a) => (a.detail as { changed: string[] }).changed.join(", "));
+    expect(said).toEqual(["key, sender, reply address", "test list", "switched to Live", "switched to Test"]);
+  });
+
+  it("without anything saved in the app, the server's own setting decides, and it starts in Test", async () => {
+    const server = { ...SERVER, RESEND_API_KEY: "re_from_the_server_1", PORTAL_EMAIL_FROM: "Old Name <old@setustore.test>" };
+    expect((await mailSettings(db, shop, server)).mode).toBe("test");
+    expect((await mailSettings(db, shop, { ...server, MAIL_MODE: "live" })).mode).toBe("live");
+    // Saving other fields without choosing keeps what the server had.
+    await saveMailSettings(db, shop, { fromName: "Setu Store", fromAddress: "support@setustore.test" }, ADMIN, { ...server, MAIL_MODE: "live" });
+    expect((await mailSettings(db, shop, server)).mode).toBe("live");
   });
 
   it("a key saved under a server secret that has since changed is reported, not used", async () => {
@@ -888,14 +929,14 @@ describe("mail settings saved in the app", () => {
   });
 
   it("the check: a working key and a verified domain are good; it sends nothing", async () => {
-    await saveMailSettings(db, shop, full, ADMIN, SERVER);
+    await saveMailSettings(db, shop, live, ADMIN, SERVER);
     const ok = resend(200, domains(["other.example", "verified"], ["SetuStore.test", "verified"]));
     const list = await checkMailSettings(db, shop, SERVER, ok.fetcher);
     expect(ok.calls).toEqual([{ url: "https://api.resend.com/domains", headers: expect.objectContaining({ Authorization: `Bearer ${KEY}` }) }]);
     expect(item(list, "Resend key")).toMatchObject({ tone: "ok" });
     expect(item(list, "Sender's domain")).toMatchObject({ tone: "ok", text: "setustore.test is verified in Resend, so mail from this address will be accepted." });
     expect(item(list, "Reply address")).toMatchObject({ tone: "ok", text: "A reply to a mail goes to help@setustore.test." });
-    expect(item(list, "Who really gets mail")).toMatchObject({ tone: "ok", text: "Everyone: sellers and the team." });
+    expect(item(list, "Who really gets mail")).toMatchObject({ tone: "ok", text: "Everyone: Live is on, so every seller and the team get their mails." });
     expect(item(list, "Delivery reports")).toMatchObject({ tone: "warn" });
     expect(item(list, "Team addresses")).toMatchObject({ tone: "ok", text: expect.stringContaining(TEAM) });
     expect(JSON.stringify(list)).not.toContain(KEY);
@@ -916,10 +957,10 @@ describe("mail settings saved in the app", () => {
     expect(item(await check(-1, null), "Resend key")).toMatchObject({ tone: "warn", text: expect.stringContaining("Couldn't reach Resend") });
     expect(item(await check(500, null), "Resend key")).toMatchObject({ tone: "warn" });
 
-    // A development copy with an empty test list mails nobody; a live one with a test list is limited to it.
-    const dev = { ...SERVER, NODE_ENV: "development" };
-    expect(item(await check(200, domains(["setustore.test", "verified"]), dev), "Who really gets mail")).toMatchObject({ tone: "warn", text: expect.stringContaining("Nobody") });
-    await saveMailSettings(db, shop, { ...full, apiKey: "", onlyTo: "me@setustore.test" }, ADMIN, SERVER);
+    // Test with an empty list mails nobody; Test with a list is limited to it.
+    await saveMailSettings(db, shop, { ...full, apiKey: "", mode: "test" }, ADMIN, SERVER);
+    expect(item(await check(200, domains(["setustore.test", "verified"])), "Who really gets mail")).toMatchObject({ tone: "warn", text: "Nobody. Test is on and the test list is empty, so every mail is kept in the log." });
+    await saveMailSettings(db, shop, { ...full, apiKey: "", mode: "test", onlyTo: "me@setustore.test" }, ADMIN, SERVER);
     expect(item(await check(200, domains(["setustore.test", "verified"])), "Who really gets mail")).toMatchObject({ tone: "warn", text: expect.stringContaining("Only the test list: me@setustore.test") });
 
     // Nothing set at all: says so, and doesn't call Resend.
@@ -934,7 +975,7 @@ describe("mail settings saved in the app", () => {
 
   it("a webhook secret saved in the app is accepted for Resend's reports", async () => {
     const secret = `whsec_${Buffer.from("saved-in-the-app").toString("base64")}`;
-    expect(await saveMailSettings(db, shop, { ...full, webhookSecret: secret }, ADMIN, SERVER)).toMatchObject({ ok: true, message: expect.stringContaining("webhook secret") });
+    expect(await saveMailSettings(db, shop, { ...live, webhookSecret: secret }, ADMIN, SERVER)).toMatchObject({ ok: true, message: expect.stringContaining("webhook secret") });
     expect(JSON.stringify(await db.mailSetting.findUniqueOrThrow({ where: { shop } }))).not.toContain(secret);
     expect(await webhookSecrets(db, SERVER)).toEqual([secret]);
     expect(await webhookSecrets(db, { ...SERVER, RESEND_WEBHOOK_SECRET: "whsec_server" })).toEqual(["whsec_server", secret]);

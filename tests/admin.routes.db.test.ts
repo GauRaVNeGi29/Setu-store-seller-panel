@@ -563,7 +563,7 @@ describe("Mail page", () => {
   it("Settings: the team saves the sender, reply address and test list from the page; wrong values are refused; the check runs", async () => {
     const page = await call(mailPage.loader, "/app/mail?view=settings");
     expect(page.view).toBe("settings");
-    expect(page.settings).toMatchObject({ key: { source: "none" }, fromAddress: "", onlyTo: [], production: false });
+    expect(page.settings).toMatchObject({ key: { source: "none" }, fromAddress: "", onlyTo: [], mode: "test" });
     expect(await post({ intent: "settings_save", fromName: "Setu Store", fromAddress: "nope", replyTo: "", onlyTo: "" })).toMatchObject({ ok: false, errors: { fromAddress: expect.any(String) } });
     expect(await post({ intent: "settings_save", fromName: "Setu Store", fromAddress: "support@setustore.test", replyTo: "help@setustore.test", onlyTo: "me@setustore.test" }))
       .toMatchObject({ ok: true, message: "Saved: sender, reply address, test list." });
@@ -576,6 +576,15 @@ describe("Mail page", () => {
     expect(checked.checks.find((c: { what: string }) => c.what === "Resend key")).toMatchObject({ tone: "bad" });
     expect(checked.checks.find((c: { what: string }) => c.what === "Reply address")).toMatchObject({ tone: "ok", text: "A reply to a mail goes to help@setustore.test." });
     expect((await db.auditLog.findFirstOrThrow({ where: { shop, action: "mail.settings_updated" } })).detail).toEqual({ changed: ["sender", "reply address", "test list"] });
+    // The page's Test / Live choice.
+    expect(after.settings.mode).toBe("test");
+    const fields = { intent: "settings_save", fromName: "Setu Store", fromAddress: "support@setustore.test", replyTo: "help@setustore.test", onlyTo: "me@setustore.test" };
+    expect(await post({ ...fields, mode: "live" })).toMatchObject({ ok: true, message: "Saved: switched to Live. Live is on: sellers and the team now get their mails." });
+    expect((await call(mailPage.loader, "/app/mail?view=settings")).settings.mode).toBe("live");
+    // No key here, so even Live sends nothing; the page says so.
+    expect((await call(mailPage.loader, "/app/mail")).mode).toMatchObject({ real: false, text: expect.stringContaining("No mail service") });
+    expect(await post({ ...fields, mode: "nonsense" })).toMatchObject({ ok: false, errors: { mode: "Choose Test or Live." } });
+    expect(await post({ ...fields, mode: "test" })).toMatchObject({ ok: true, message: expect.stringContaining("switched to Test") });
     await db.mailSetting.deleteMany({ where: { shop } });
   });
 

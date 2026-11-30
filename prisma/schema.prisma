@@ -475,7 +475,10 @@ model MailSetting {
   fromAddress String? // the address mails come from; its domain must be verified in Resend
   replyTo     String? // where a reply goes; empty = the from address
 
-  /// Test list: only these addresses or @domains really get mail. Required outside production.
+  /// Who really gets mail: "test" = only the test list below, "live" = everyone.
+  mode String @default("test")
+
+  /// Test list: the addresses or @domains that really get mail while the mode is "test".
   onlyTo String[] @default([])
 
   webhookSecretEnc  String?

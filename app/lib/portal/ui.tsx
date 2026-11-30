@@ -166,25 +166,29 @@ export function BrandValuesField({ name, label, value, error, hint }: { name: st
   );
 }
 
-/** Development only: a note about what the app did behind a page that deliberately says little. */
+/**
+ * For testing, never on the hosted app: a note about what the app did behind
+ * a page that deliberately says little.
+ */
 export function DevNote({ text }: { text?: string }) {
-  return text ? <div className="vp-msg vp-msg--dev" role="status">Development only. {text}</div> : null;
+  return text ? <div className="vp-msg vp-msg--dev" role="status">Testing only. {text}</div> : null;
 }
 
 /**
- * Development only: a mail with a one-time link that wasn't really sent, shown
- * on the page with the reason (no mail service, or the address isn't on the
- * test list), so the link can still be used.
+ * For testing, never on the hosted app: a mail with a one-time link that
+ * wasn't really sent, shown on the page with the reason (no mail service, or
+ * Test is on and the address isn't on the test list), so the link can still
+ * be used.
  */
 export function DevEmailPreview({ preview }: { preview?: { subject: string; link?: string; reason?: string } }) {
   if (!preview) return null;
   return (
     <div className="vp-msg vp-msg--dev" role="status">
-      Development only. {preview.reason ?? "This email was not really sent."} Here is the email that would have been sent (&ldquo;{preview.subject}&rdquo;).
+      Testing only. {preview.reason ?? "This mail was not really sent."} Here is the mail that would have been sent (&ldquo;{preview.subject}&rdquo;).
       {preview.link && (
         <>
           {" "}
-          <a href={preview.link}>Open the link from the email</a>
+          <a href={preview.link}>Open the link from the mail</a>
         </>
       )}
     </div>

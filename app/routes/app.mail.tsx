@@ -54,6 +54,7 @@ export const action = async ({ request }: ActionFunctionArgs): Promise<ActionRes
       ...(await saveMailSettings(db, session.shop, {
         apiKey: f("apiKey"), removeApiKey: f("removeApiKey") === "on", fromName: f("fromName"), fromAddress: f("fromAddress"), replyTo: f("replyTo"),
         onlyTo: f("onlyTo"), webhookSecret: f("webhookSecret"), removeWebhookSecret: f("removeWebhookSecret") === "on",
+        mode: form.has("mode") ? f("mode") : undefined,
       }, actor)),
     };
   }
@@ -271,7 +272,7 @@ function Log({ log, names }: { log: NonNullable<Awaited<ReturnType<typeof mailLo
         </>
       )}
       <s-paragraph>
-        “Not sent” means the mail was written but held back: no mail service is set up, or the address isn&apos;t on the test list.
+        “Not sent” means the mail was written but held back: no mail service is set up, or Test is on and the address isn&apos;t on the test list.
         “Delivered” and “Bounced” appear once the mail service reports back. Mails stay in the log for {LOG_KEPT_DAYS} days.
       </s-paragraph>
     </s-section>
@@ -399,15 +400,30 @@ function SettingsTab({ s }: { s: Settings }) {
             {errors.replyTo && <span style={problem}>{errors.replyTo}</span>}
           </label>
 
+          <fieldset style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 8, maxWidth: 560 }}>
+            <legend style={{ fontWeight: 600, fontSize: 13, padding: 0, marginBottom: 6 }}>Who gets mail</legend>
+            <div style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13 }}>
+              <input type="radio" id="mode-test" name="mode" value="test" defaultChecked={s.mode === "test"} aria-describedby="mode-test-help" style={{ marginTop: 2 }} />
+              <div>
+                <label htmlFor="mode-test" style={{ fontWeight: 600 }}>Test</label>
+                <div id="mode-test-help" style={help}>Only the addresses on the test list get mail. Every other mail is written and kept in the log, but not sent.</div>
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13 }}>
+              <input type="radio" id="mode-live" name="mode" value="live" defaultChecked={s.mode === "live"} aria-describedby="mode-live-help" style={{ marginTop: 2 }} />
+              <div>
+                <label htmlFor="mode-live" style={{ fontWeight: 600 }}>Live</label>
+                <div id="mode-live-help" style={help}>Every seller and the team get their mails. Choose this when sellers should start hearing from Setu Store.</div>
+              </div>
+            </div>
+            {errors.mode && <span style={problem}>{errors.mode}</span>}
+          </fieldset>
+
           <label style={fieldLabel}>
             <b style={{ fontWeight: 600 }}>Test list</b>
             <textarea name="onlyTo" rows={Math.max(2, s.onlyTo.length + 1)} defaultValue={s.onlyTo.join("\n")} placeholder={"you@your-domain\n@your-domain"} style={{ ...input, resize: "vertical" }} />
             <span style={help}>
-              Only these really get mail; every other mail is kept in the log. One address on each line, or a whole domain written as @domain (up to {TEST_LIST_MAX}).{" "}
-              {s.production
-                ? "This is the live app: leave the list empty to mail everyone."
-                : "This is a development copy: with an empty list it mails nobody, so real sellers can't be mailed by accident."}{" "}
-              {SOURCE_TEXT[s.onlyToSource]}.
+              Who gets mail while Test is chosen. One address on each line, or a whole domain written as @domain (up to {TEST_LIST_MAX}). Not used in Live. {SOURCE_TEXT[s.onlyToSource]}.
             </span>
             {errors.onlyTo && <span style={problem}>{errors.onlyTo}</span>}
           </label>
@@ -428,7 +444,7 @@ function SettingsTab({ s }: { s: Settings }) {
       </s-section>
 
       <s-section heading="Check these settings">
-        <s-paragraph>Checks the saved settings: what is filled in, whether Resend accepts the key, whether the sender&apos;s domain is verified, and who would really get mail. It sends nothing.</s-paragraph>
+        <s-paragraph>Checks the saved settings: what is filled in, whether Resend accepts the key, whether the sender&apos;s domain is verified, and who really gets mail. It sends nothing.</s-paragraph>
         <fetcher.Form method="post">
           <input type="hidden" name="intent" value="settings_check" />
           <s-button type="submit" {...(busy("settings_check") ? { loading: true } : {})}>Check these settings</s-button>

@@ -2,17 +2,15 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import type { PrismaClient } from "@prisma/client";
 import { isValidEmail, normaliseEmail } from "../vendors/vendors.server";
 import { TEST_LIST_MAX } from "./rules";
-import { mailBaseUrl, sendingMode, type Env } from "./transport.server";
+import { mailBaseUrl, mailMode, sendingMode, type Env, type MailMode } from "./transport.server";
 
 /**
  * Mail settings entered in the app (Mail → Settings): the Resend key, the
- * sender, the reply address, the test list and the webhook secret.
+ * sender, the reply address, Test or Live, the test list and the webhook secret.
  *
  * A value saved here is used in place of the same value in the server's
- * environment; a value left empty falls back to the environment. Whether the
- * app is "in production" is NOT a setting: it comes from the server, so the
- * page can't switch off the rule that a development store only mails its
- * test list.
+ * environment; a value left empty falls back to the environment. Once
+ * anything is saved here, Test or Live is whatever the page says.
  *
  * The key and the webhook secret are encrypted before they are stored, with a
  * key derived from a server secret, and never leave the server again.
@@ -61,6 +59,7 @@ export async function mailEnv(db: PrismaClient, shop: string, env: Env = process
     ...(s.fromAddress ? { PORTAL_EMAIL_FROM: fromLine(s.fromName, s.fromAddress) } : {}),
     ...(s.replyTo ? { PORTAL_EMAIL_REPLY_TO: s.replyTo } : {}),
     ...(s.onlyTo.length ? { MAIL_ONLY_TO: s.onlyTo.join(",") } : {}),
+    MAIL_MODE: s.mode === "live" ? "live" : "test",
   };
 }
 
@@ -93,9 +92,9 @@ export async function mailSettings(db: PrismaClient, shop: string, env: Env = pr
     onlyToSource: source(s?.onlyTo.length, serverList.length),
     webhook: { source: source(hookReadable, env.RESEND_WEBHOOK_SECRET), hint: hookReadable ? s!.webhookSecretHint : null, unreadable: !!s?.webhookSecretEnc && !hookReadable },
     webhookUrl: base ? `${base}/webhooks/resend` : null,
-    production: env.NODE_ENV === "production",
+    mode: mailMode(merged),
     canStoreSecrets: cipherKey(env) !== null,
-    mode: sendingMode(merged),
+    sending: sendingMode(merged),
     updatedBy: s?.updatedBy?.replace(/^admin:/, "") ?? null,
     updatedAt: s?.updatedAt.toISOString() ?? null,
   };
@@ -104,6 +103,8 @@ export async function mailSettings(db: PrismaClient, shop: string, env: Env = pr
 export type SettingsInput = {
   apiKey?: string; removeApiKey?: boolean;
   fromName?: string; fromAddress?: string; replyTo?: string; onlyTo?: string;
+  /** "test" or "live". Left out, the saved mode stays as it is. */
+  mode?: string;
   webhookSecret?: string; removeWebhookSecret?: boolean;
 };
 type SaveResult = { ok: true; message: string } | { ok: false; error: string; errors: Record<string, string> };
@@ -118,7 +119,7 @@ export function cleanTestList(raw: string): { list: string[]; bad: string[] } {
 /**
  * Saves the settings. An empty key or webhook secret keeps the saved one
  * (tick "remove" to delete it); every other field is saved as given, and an
- * empty one goes back to the server's value.
+ * empty one goes back to the server's value. Test or Live is saved as chosen.
  */
 export async function saveMailSettings(db: PrismaClient, shop: string, input: SettingsInput, actor: string, env: Env = process.env): Promise<SaveResult> {
   const errors: Record<string, string> = {};
@@ -139,13 +140,16 @@ export async function saveMailSettings(db: PrismaClient, shop: string, input: Se
   if (replyTo && !isValidEmail(replyTo)) errors.replyTo = "Enter a valid email address.";
   if (test.bad.length) errors.onlyTo = `${test.bad.map((b) => `“${b.slice(0, 60)}”`).join(", ")} ${test.bad.length === 1 ? "isn't" : "aren't"} an email address or an @domain.`;
   else if (test.list.length > TEST_LIST_MAX) errors.onlyTo = `Up to ${TEST_LIST_MAX} entries.`;
+  if (input.mode !== undefined && input.mode !== "test" && input.mode !== "live") errors.mode = "Choose Test or Live.";
   if (Object.keys(errors).length) return { ok: false, error: "Check the highlighted fields. Nothing was saved.", errors };
 
   const before = await db.mailSetting.findUnique({ where: { shop } });
+  const modeBefore: MailMode = before ? (before.mode === "live" ? "live" : "test") : mailMode(env);
+  const mode: MailMode = input.mode === undefined ? modeBefore : (input.mode as MailMode);
   const data = {
     ...(apiKey ? { apiKeyEnc: seal(apiKey, env), apiKeyHint: apiKey.slice(-4) } : input.removeApiKey ? { apiKeyEnc: null, apiKeyHint: null } : {}),
     ...(webhookSecret ? { webhookSecretEnc: seal(webhookSecret, env), webhookSecretHint: webhookSecret.slice(-4) } : input.removeWebhookSecret ? { webhookSecretEnc: null, webhookSecretHint: null } : {}),
-    fromName: fromAddress ? fromName || null : null, fromAddress: fromAddress || null, replyTo: replyTo || null, onlyTo: test.list, updatedBy: actor,
+    fromName: fromAddress ? fromName || null : null, fromAddress: fromAddress || null, replyTo: replyTo || null, onlyTo: test.list, mode, updatedBy: actor,
   };
   await db.mailSetting.upsert({ where: { shop }, create: { shop, ...data }, update: data });
 
@@ -156,9 +160,11 @@ export async function saveMailSettings(db: PrismaClient, shop: string, input: Se
     ...((before?.fromAddress ?? "") !== fromAddress || (before?.fromName ?? "") !== (fromAddress ? fromName : "") ? ["sender"] : []),
     ...((before?.replyTo ?? "") !== replyTo ? ["reply address"] : []),
     ...((before?.onlyTo ?? []).join(",") !== test.list.join(",") ? ["test list"] : []),
+    ...(mode !== modeBefore ? [mode === "live" ? "switched to Live" : "switched to Test"] : []),
   ];
   if (changed.length) await db.auditLog.create({ data: { shop, actor, action: "mail.settings_updated", target: "mail", detail: { changed } } });
-  return { ok: true, message: changed.length ? `Saved: ${changed.join(", ")}.` : "Nothing was changed." };
+  const now = mode === modeBefore ? "" : mode === "live" ? " Live is on: sellers and the team now get their mails." : " Test is on: only the test list gets mail.";
+  return { ok: true, message: changed.length ? `Saved: ${changed.join(", ")}.${now}` : "Nothing was changed." };
 }
 
 type ResendAnswer = { name?: string; message?: string; data?: { name?: string; status?: string }[] } | null;
@@ -232,15 +238,11 @@ export async function checkMailSettings(db: PrismaClient, shop: string, env: Env
   if (from) out.push({ what: "Reply address", tone: "ok", text: `A reply to a mail goes to ${merged.PORTAL_EMAIL_REPLY_TO || from}.` });
 
   const list = s.onlyTo;
-  if (s.production) {
-    out.push(list.length
-      ? { what: "Who really gets mail", tone: "warn", text: `Only the test list: ${list.join(", ")}. Every other mail is kept in the log. Empty the list to mail everyone.` }
-      : { what: "Who really gets mail", tone: key && from ? "ok" : "bad", text: key && from ? "Everyone: sellers and the team." : "Nobody, until the key and the sender are set." });
-  } else {
-    out.push(list.length
-      ? { what: "Who really gets mail", tone: key && from ? "ok" : "bad", text: key && from ? `This is a development copy, so only the test list: ${list.join(", ")}. Every other mail is kept in the log.` : "Nobody, until the key and the sender are set." }
-      : { what: "Who really gets mail", tone: "warn", text: "Nobody. This is a development copy, and it only mails addresses on the test list, which is empty. Every mail is kept in the log." });
-  }
+  const ready = Boolean(key && from);
+  if (!ready) out.push({ what: "Who really gets mail", tone: "bad", text: "Nobody, until the key and the sender are set." });
+  else if (s.mode === "live") out.push({ what: "Who really gets mail", tone: "ok", text: "Everyone: Live is on, so every seller and the team get their mails." });
+  else if (list.length) out.push({ what: "Who really gets mail", tone: "warn", text: `Only the test list: ${list.join(", ")}. Test is on, so every other mail is kept in the log. Switch to Live when sellers should get their mails.` });
+  else out.push({ what: "Who really gets mail", tone: "warn", text: "Nobody. Test is on and the test list is empty, so every mail is kept in the log." });
 
   out.push(s.webhook.unreadable
     ? { what: "Delivery reports", tone: "bad", text: "A signing secret is saved but can no longer be read. Enter it again." }
