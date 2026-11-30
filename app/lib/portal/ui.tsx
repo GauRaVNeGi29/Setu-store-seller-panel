@@ -166,11 +166,16 @@ export function BrandValuesField({ name, label, value, error, hint }: { name: st
   );
 }
 
-export function DevEmailPreview({ preview }: { preview?: { subject: string; link?: string } }) {
+/**
+ * Development only: a mail with a one-time link that wasn't really sent, shown
+ * on the page with the reason (no mail service, or the address isn't on the
+ * test list), so the link can still be used.
+ */
+export function DevEmailPreview({ preview }: { preview?: { subject: string; link?: string; reason?: string } }) {
   if (!preview) return null;
   return (
     <div className="vp-msg vp-msg--dev" role="status">
-      Development only: no email service is set up, so here is the email that would have been sent (&ldquo;{preview.subject}&rdquo;).
+      Development only. {preview.reason ?? "This email was not really sent."} Here is the email that would have been sent (&ldquo;{preview.subject}&rdquo;).
       {preview.link && (
         <>
           {" "}

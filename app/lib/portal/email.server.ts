@@ -21,7 +21,9 @@ export function showDevEmailsOnPage(env: Env = process.env) {
   return env.NODE_ENV !== "production" && env.PORTAL_DEV_SHOW_EMAILS === "true";
 }
 
-export type Sent = { delivered: "email" | "console"; devPreview?: { subject: string; link?: string } };
+/** `reason`: why the mail wasn't really sent (no mail service, or the address isn't on the test list). */
+export type DevPreview = { subject: string; link?: string; reason?: string };
+export type Sent = { delivered: "email" | "console"; devPreview?: DevPreview };
 
 type Target = { shop: string; to: string; name: string | null; vendorId?: string | null };
 
@@ -29,7 +31,7 @@ async function finish(r: { delivered: boolean; note: string | null; subject: str
   if (r.delivered) return { delivered: "email" };
   if (env.NODE_ENV === "production") throw new Error(r.note ?? "The mail couldn't be sent");
   console.log(`\n[vendor-portal] DEV ONLY – email to ${to}: ${r.subject}${r.link ? `\n  ${r.link}` : ""}\n`);
-  return { delivered: "console", ...(showDevEmailsOnPage(env) ? { devPreview: { subject: r.subject, link: r.link ?? undefined } } : {}) };
+  return { delivered: "console", ...(showDevEmailsOnPage(env) ? { devPreview: { subject: r.subject, link: r.link ?? undefined, reason: r.note ?? undefined } } : {}) };
 }
 
 export async function sendPasswordReset(db: PrismaClient, t: Target, link: string, env: Env = process.env) {
