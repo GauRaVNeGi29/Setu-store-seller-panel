@@ -1,9 +1,10 @@
 import type { ActionFunctionArgs, LinksFunction, LoaderFunctionArgs, MetaFunction } from "react-router";
-import { Form, Link, redirect, useActionData, useNavigation, useSearchParams } from "react-router";
+import { Form, Link, redirect, useActionData, useLoaderData, useNavigation, useSearchParams } from "react-router";
 import db from "../db.server";
 import { clientIp, getIdentity, readSessionToken, sessionCookie, signIn } from "../lib/portal/auth.server";
 import { portalShop } from "../lib/portal/context.server";
 import { AuthLayout, Field, portalLinks } from "../lib/portal/ui";
+import { portalLook } from "../lib/settings/look.server";
 
 /** /portal/login – email + password. One generic error for every failure. */
 
@@ -13,7 +14,7 @@ export const meta: MetaFunction = () => [{ title: "Sign in · Setu Store vendor 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const me = await getIdentity(db, portalShop(), readSessionToken(request));
   if (me) throw redirect(me.user.status === "active" ? "/portal" : "/portal/pending");
-  return null;
+  return { look: await portalLook(db, portalShop()) };
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
@@ -34,6 +35,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function Login() {
+  const { look } = useLoaderData<typeof loader>();
   const data = useActionData<typeof action>();
   const busy = useNavigation().state !== "idle";
   const [params] = useSearchParams();
@@ -41,7 +43,7 @@ export default function Login() {
   const welcome = params.get("welcome") === "1";
 
   return (
-    <AuthLayout title="Sign in" lead="Welcome back. Sign in to see your orders and what to ship.">
+    <AuthLayout look={look} title={look.signInTitle} lead={look.signInLead}>
       {welcome && <p className="vp-msg vp-msg--ok" role="status">Your password is set. Sign in to get started.</p>}
       {changed && <p className="vp-msg vp-msg--ok" role="status">Your password has been changed. Sign in with the new one.</p>}
       {data?.error && <p className="vp-msg vp-msg--error" role="alert">{data.error}</p>}

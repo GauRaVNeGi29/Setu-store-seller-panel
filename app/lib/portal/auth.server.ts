@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import type { PrismaClient, Prisma } from "@prisma/client";
 import { normaliseEmail, isValidEmail } from "../vendors/vendors.server";
 import { mailLoginLocked, mailPasswordChanged, mailSignupReceived } from "../mail/notify.server";
+import { acceptTerms, currentTerms } from "../terms/terms.server";
 
 /**
  * Vendor sign-in (email + password), sign-up, password reset and sessions.
@@ -91,6 +92,8 @@ export type SignupInput = {
   email: string;
   password: string;
   phone: string;
+  /** The version of the seller terms the person ticked "I accept" for; empty when they didn't. */
+  termsVersion?: string;
 };
 
 export type SignupResult =
@@ -123,6 +126,13 @@ export function validateSignup(raw: SignupInput) {
  */
 export async function signUp(db: PrismaClient, raw: SignupInput, ctx: Ctx): Promise<SignupResult> {
   const { v, errors } = validateSignup(raw);
+  // With seller terms published, nobody registers without accepting the version in effect.
+  const terms = await currentTerms(db, ctx.shop);
+  if (terms && Number(raw.termsVersion) !== terms.version) {
+    errors.terms = raw.termsVersion
+      ? "The Seller Terms and Conditions were updated while you were filling this in. Please read the new version and accept it."
+      : "Please read and accept the Seller Terms and Conditions to create your account.";
+  }
   if (Object.keys(errors).length) return { ok: false, errors };
   const now = ctx.now ?? new Date();
 
@@ -152,6 +162,7 @@ export async function signUp(db: PrismaClient, raw: SignupInput, ctx: Ctx): Prom
     });
   }
   await db.auditLog.create({ data: { shop: ctx.shop, actor: `portal:${v.email}`, action: "signup.created", target: `user:${user.id}`, detail: { status: user.status, invited: Boolean(existing), ip: ctx.ip ?? null } } });
+  if (terms) await acceptTerms(db, ctx.shop, user.id, terms.version, "signup", { ip: ctx.ip, userAgent: ctx.userAgent, now });
   // A person the team invited is active at once and already has their welcome mail.
   if (user.status === "pending") await mailSignupReceived(db, ctx.shop, user);
 
@@ -350,7 +361,11 @@ export type PortalIdentity = {
   sessionId: string;
   /** Set for a Setu Store team member viewing this vendor's portal from Shopify admin: read-only. */
   teamViewer: string | null;
-  user: { id: string; email: string; name: string | null; status: "active" | "pending"; role: "owner" | "staff"; access: "view" | "edit" };
+  user: {
+    id: string; email: string; name: string | null; status: "active" | "pending"; role: "owner" | "staff"; access: "view" | "edit";
+    /** The newest version of the seller terms this person has accepted, or null. */
+    termsVersion: number | null;
+  };
   vendor: { id: string; vendorName: string; displayName: string } | null; // null while pending
 };
 
@@ -373,7 +388,7 @@ export async function getIdentity(db: PrismaClient, shop: string, token: string 
   if (now.getTime() - s.lastSeenAt.getTime() > TOUCH_EVERY_MS) {
     await db.portalSession.update({ where: { id: s.id }, data: { lastSeenAt: now } });
   }
-  return { sessionId: s.id, teamViewer: s.teamViewer, user: { id: u.id, email: u.email, name: u.name, status: u.status, role: u.role, access: u.access }, vendor };
+  return { sessionId: s.id, teamViewer: s.teamViewer, user: { id: u.id, email: u.email, name: u.name, status: u.status, role: u.role, access: u.access, termsVersion: u.termsVersion }, vendor };
 }
 
 export async function endSession(db: PrismaClient, token: string | null) {

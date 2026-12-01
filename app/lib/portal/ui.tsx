@@ -1,8 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
 import styles from "../../styles/portal.css?url";
 import { BridgeArch, IconCheck } from "./icons";
 import { BRAND_VALUES_MAX, SUGGESTED_BRAND_VALUES, splitBrandValues, toggleBrandValue } from "../vendors/values";
+import { DEFAULT_LOOK, shades, type Look } from "../settings/look";
+import { parseTerms, termsDate, termsHeadings } from "../terms/format";
 
 /** Fonts and stylesheet for every portal page: Setu Store's storefront faces. */
 export const portalLinks = () => [
@@ -23,30 +25,152 @@ export const Wordmark = ({ sub, to = "/portal" }: { sub?: string; to?: string })
   </Link>
 );
 
-/** Split screen for sign in, sign up and password pages: Setu Store green on the left, the form on the right. */
-export function AuthLayout({ title, lead, wide, children }: { title: string; lead?: ReactNode; wide?: boolean; children: ReactNode }) {
+/** The colours a page takes from the team's brand colour. Nothing is set for the built-in colour, so that look stays exactly as designed. */
+export function lookStyle(look: Look): CSSProperties | undefined {
+  if (look.brandColor === DEFAULT_LOOK.brandColor) return undefined;
+  const s = shades(look.brandColor);
+  return { "--green": s.main, "--green-deep": s.deep, "--green-wash": s.wash, "--on-panel-soft": s.onPanelSoft } as CSSProperties;
+}
+
+/**
+ * Split screen for sign in, sign up and password pages: the brand colour on
+ * the left, the form on the right. The words and the colour come from the
+ * Settings page of the app (`look`); without it the built-in ones are used.
+ */
+export function AuthLayout({ title, lead, wide, look = DEFAULT_LOOK, children }: { title: string; lead?: ReactNode; wide?: boolean; look?: Look; children: ReactNode }) {
   return (
-    <div className="vp-auth">
+    <div className="vp-auth" style={lookStyle(look)}>
       <aside className="vp-auth-side">
         <BridgeArch className="vp-auth-arch" />
-        <Wordmark to="/portal/login" />
+        <Wordmark to="/portal/login" sub={look.portalLabel} />
         <div>
-          <p className="vp-auth-quote">Your Setu Store orders, in one place.</p>
+          <p className="vp-auth-quote">{look.panelHeading}</p>
           <ul className="vp-auth-points">
-            <li><IconCheck />See every order that includes your products, as it arrives.</li>
-            <li><IconCheck />Get a pick list of what to pack, oldest order first.</li>
-            <li><IconCheck />Follow what you&apos;ve sold after discounts and refunds.</li>
+            {look.panelPoints.map((p) => <li key={p}><IconCheck />{p}</li>)}
           </ul>
         </div>
-        <p className="vp-auth-foot">For brands selling wholesale on Setu Store.</p>
+        <p className="vp-auth-foot">{look.panelFoot}</p>
       </aside>
       <main className="vp-auth-main">
         <div className={`vp-auth-form${wide ? " vp-auth-form--wide" : ""}`}>
           <h1 className="vp-h1">{title}</h1>
           {lead && <p className="vp-lead">{lead}</p>}
           {children}
+          {look.helpText && <p className="vp-auth-help">{look.helpText}</p>}
         </div>
       </main>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Seller Terms and Conditions
+// ---------------------------------------------------------------------------
+
+export type TermsView = { version: number; title: string; body: string; publishedAt: string };
+
+export const termsMeta = (t: TermsView) => `Version ${t.version}, in effect from ${termsDate(t.publishedAt)}`;
+
+/** The terms as readable sections, with a short list of the sections on top when there are several. */
+export function TermsText({ terms, idPrefix = "terms" }: { terms: TermsView; idPrefix?: string }) {
+  const blocks = parseTerms(terms.body);
+  const heads = termsHeadings(blocks);
+  return (
+    <div className="vp-terms">
+      {heads.length >= 4 && (
+        <nav className="vp-terms-toc" aria-label="Sections of these terms">
+          <p>In these terms</p>
+          <ol>{heads.map((h) => <li key={h.id}><a href={`#${idPrefix}-${h.id}`}>{h.text.replace(/^\d+[.)]\s*/, "")}</a></li>)}</ol>
+        </nav>
+      )}
+      {blocks.map((b, i) =>
+        b.kind === "heading" ? <h3 key={i} id={`${idPrefix}-${b.id}`} tabIndex={-1}>{b.text}</h3>
+          : b.kind === "list" ? <ul key={i}>{b.items.map((item, n) => <li key={n}>{item}</li>)}</ul>
+            : <p key={i}>{b.text}</p>,
+      )}
+    </div>
+  );
+}
+
+/**
+ * On the registration form: the "I accept" tick and the terms in a window over
+ * the page. The tick is required, and the server checks it again. Without
+ * scripts the link simply opens the terms on their own page.
+ */
+export function TermsField({ terms, error, defaultChecked }: { terms: TermsView; error?: string; defaultChecked?: boolean }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const box = useRef<HTMLInputElement>(null);
+  const open = (e: { preventDefault(): void }) => {
+    const d = dialog.current;
+    if (!d || typeof d.showModal !== "function") return; // no dialog support: follow the link
+    e.preventDefault();
+    d.showModal();
+    d.querySelector<HTMLElement>(".vp-dialog-body")?.scrollTo(0, 0);
+  };
+  const close = () => dialog.current?.close();
+  // A section picked from the list scrolls the window's own text, not the page behind it.
+  const jump = (e: { target: EventTarget; preventDefault(): void }) => {
+    const link = (e.target as HTMLElement).closest?.("a[href^='#dlg-']");
+    const body = dialog.current?.querySelector<HTMLElement>(".vp-dialog-body");
+    const to = link && body ? body.querySelector<HTMLElement>(`[id="${link.getAttribute("href")!.slice(1)}"]`) : null;
+    if (!to || !body) return;
+    e.preventDefault();
+    body.scrollTo({ top: to.offsetTop - 14, behavior: "smooth" });
+    to.focus({ preventScroll: true });
+  };
+  const accept = () => {
+    if (box.current) box.current.checked = true;
+    close();
+    box.current?.focus();
+  };
+  return (
+    <>
+      <div className="vp-terms-check" data-invalid={error ? "" : undefined}>
+        <input ref={box} type="checkbox" id="terms" name="terms" value="on" required defaultChecked={defaultChecked}
+          aria-invalid={error ? true : undefined} aria-describedby={`terms-meta${error ? " terms-error" : ""}`} />
+        <div>
+          <label htmlFor="terms">I have read and accept the</label>{" "}
+          <a href="/portal/terms" target="_blank" rel="noopener" onClick={open} aria-haspopup="dialog">{terms.title}</a>
+          <p id="terms-meta" className="vp-hint">{termsMeta(terms)}.</p>
+          {error && <p id="terms-error" className="vp-field-error">{error}</p>}
+        </div>
+      </div>
+      <input type="hidden" name="termsVersion" value={terms.version} />
+
+      {/* Closing with Esc or the buttons is built into <dialog>; a click on the dimmed page around it closes it too. */}
+      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
+      <dialog ref={dialog} className="vp-dialog" aria-labelledby="terms-title" onClick={(e) => { if (e.target === dialog.current) close(); }}>
+        <header className="vp-dialog-head">
+          <div>
+            <h2 id="terms-title" className="vp-dialog-title">{terms.title}</h2>
+            <p className="vp-dialog-meta">{termsMeta(terms)}</p>
+          </div>
+          <button type="button" className="vp-dialog-x" onClick={close} aria-label="Close the terms">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+          </button>
+        </header>
+        {/* A long text that scrolls must be reachable by keyboard, so the scrolling part takes focus. */}
+        {/* The click handler only catches clicks on the section links inside, which work by keyboard as links do. */}
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex, jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
+        <div className="vp-dialog-body" tabIndex={0} role="region" aria-label="The terms" onClick={jump}>
+          <TermsText terms={terms} idPrefix="dlg" />
+        </div>
+        <footer className="vp-dialog-foot">
+          <a className="vp-small" href="/portal/terms" target="_blank" rel="noopener">Open on its own page</a>
+          <button type="button" className="vp-btn vp-btn--quiet" onClick={close}>Close</button>
+          <button type="button" className="vp-btn" onClick={accept}>I accept these terms</button>
+        </footer>
+      </dialog>
+    </>
+  );
+}
+
+/** A plain reading page: the terms on their own, and the step where someone with an account accepts a new version. */
+export function DocLayout({ look = DEFAULT_LOOK, children }: { look?: Look; children: ReactNode }) {
+  return (
+    <div className="vp-doc" style={lookStyle(look)}>
+      <header className="vp-doc-top"><Wordmark to="/portal/login" sub={look.portalLabel} /></header>
+      <main className="vp-doc-main">{children}</main>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { clearSessionCookie, clientIp, resetLinkInfo, resetPassword } from "../l
 import { portalShop } from "../lib/portal/context.server";
 import { MIN_PASSWORD } from "../lib/portal/rules";
 import { AuthLayout, Field, portalLinks } from "../lib/portal/ui";
+import { portalLook } from "../lib/settings/look.server";
 
 /** /portal/reset?token=… – choose a new password. Ends every session of that person. */
 
@@ -14,7 +15,7 @@ export const meta: MetaFunction = () => [{ title: "Choose a new password · Setu
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const token = new URL(request.url).searchParams.get("token") ?? "";
   const info = await resetLinkInfo(db, portalShop(), token);
-  return { token, valid: info.valid, invite: info.valid && info.invite, email: info.valid ? info.email : null };
+  return { token, valid: info.valid, invite: info.valid && info.invite, email: info.valid ? info.email : null, look: await portalLook(db, portalShop()) };
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
@@ -29,13 +30,13 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function Reset() {
-  const { token, valid, invite, email } = useLoaderData<typeof loader>();
+  const { token, valid, invite, email, look } = useLoaderData<typeof loader>();
   const data = useActionData<typeof action>();
   const busy = useNavigation().state !== "idle";
 
   if (!valid) {
     return (
-      <AuthLayout title="This link has expired" lead="Links work once. Reset links expire after 30 minutes, invite links after 7 days. Ask for a new one with the email you were invited with.">
+      <AuthLayout look={look} title="This link has expired" lead="Links work once. Reset links expire after 30 minutes, invite links after 7 days. Ask for a new one with the email you were invited with.">
         <Link className="vp-btn vp-btn--block" to="/portal/forgot">Send a new link</Link>
         <p className="vp-auth-alt"><Link to="/portal/login">Back to sign in</Link></p>
       </AuthLayout>
@@ -43,6 +44,7 @@ export default function Reset() {
   }
   return (
     <AuthLayout
+      look={look}
       title={invite ? "Welcome – choose your password" : "Choose a new password"}
       lead={invite
         ? <>You&apos;ll sign in as <b>{email}</b>. Once your password is set, sign in to see your team&apos;s orders.</>

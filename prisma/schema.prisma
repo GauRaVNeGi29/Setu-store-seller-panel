@@ -227,6 +227,10 @@ model VendorUser {
   changeRequests VendorChangeRequest[]
   handoffs       PortalHandoff[]
 
+  /// The newest version of the seller terms this person has accepted (null: none).
+  termsVersion     Int?
+  termsAcceptances TermsAcceptance[]
+
   @@unique([shop, email])
   @@index([shop, status])
 }
@@ -458,6 +462,67 @@ model ShopSetting {
   updatedBy String? // "admin:<team member>"
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+/// Settings page of the app: how the portal's sign-in pages look and read, and
+/// the draft of the seller terms that is being written. Every field is
+/// optional: an empty one means "use the built-in wording / colour".
+model PortalSetting {
+  shop String @id
+
+  // Sign-in, registration and password pages.
+  brandColor   String? // "#2c4d38": the side panel and the buttons on those pages
+  portalLabel  String? // small label under "Setu Store" (built-in: "Vendor portal")
+  panelHeading String? // the large line on the side panel
+  panelPoints  String[] @default([]) // up to three short points under it
+  panelFoot    String? // the small line at the bottom of the side panel
+  signInTitle  String?
+  signInLead   String?
+  signUpTitle  String?
+  signUpLead   String?
+  helpText     String? // shown under the form, e.g. who to write to for help
+
+  // Seller terms: the draft being edited. Publishing copies it into TermsVersion.
+  termsDraftTitle String?
+  termsDraftBody  String?   @db.Text
+  termsDraftAt    DateTime?
+  termsDraftBy    String?
+
+  updatedBy String? // "admin:<team member>"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Seller Terms and Conditions. Each publish is a new version that is never
+/// changed afterwards, so what a seller accepted can always be shown.
+model TermsVersion {
+  id      String @id @default(cuid())
+  shop    String
+  version Int
+  title   String
+  body    String @db.Text
+  /// People who already have an account must accept this version when they next sign in.
+  mustAccept  Boolean  @default(true)
+  publishedBy String?
+  publishedAt DateTime @default(now())
+
+  @@unique([shop, version])
+}
+
+/// Who accepted which version, when and from where.
+model TermsAcceptance {
+  id           String     @id @default(cuid())
+  shop         String
+  vendorUserId String
+  vendorUser   VendorUser @relation(fields: [vendorUserId], references: [id], onDelete: Cascade)
+  version      Int
+  via          String // "signup" or "sign-in"
+  ip           String?
+  userAgent    String?
+  acceptedAt   DateTime   @default(now())
+
+  @@unique([vendorUserId, version])
+  @@index([shop, version])
 }
 
 /// How mail is sent for a shop, entered on the Mail page of the app. A value

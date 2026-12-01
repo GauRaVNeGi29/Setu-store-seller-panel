@@ -578,6 +578,108 @@ async def main():
         check("Mobile", "Reviews is reachable on a phone from the dashboard", await m.locator("a.vp-ratingline:visible").count() == 1)
         await mc.close()
 
+        # ------------------------------------------------------------ seller terms and the sign-in pages' settings
+        # Last, because from here on everyone has terms to accept.
+        subprocess.run(["npx", "tsx", "tests/e2e/helper.mts", "clear-logins"], cwd=REPO, env=ENV, capture_output=True)
+        published = admin("publish-terms")
+        check("Seller terms", "the team publishes version 1", bool(published and published.get("ok") and published.get("version") == 1), str(published))
+        admin("look", "#1f3a5f", "Welcome back to Setu Store", "Need help? Write to the Setu Store team.")
+
+        tc2 = await browser.new_context(**desk); t = await tc2.new_page(); watch(t, "terms")
+        await go(t, "/portal/login")
+        body = await text(t)
+        panel = await t.evaluate("getComputedStyle(document.querySelector('.vp-auth-side')).backgroundColor")
+        check("Settings", "the sign-in page shows the team's title, help line and brand colour",
+              "Welcome back to Setu Store" in body and "Need help? Write to the Setu Store team." in body and panel == "rgb(31, 58, 95)", panel)
+        await t.screenshot(path=f"{SHOTS}/settings-signin.png")
+
+        await go(t, "/portal/signup")
+        check("Seller terms", "the registration form asks to accept the terms, unticked, with the version in effect",
+              await t.locator("#terms").count() == 1 and not await t.locator("#terms").is_checked() and "Version 1, in effect from" in await text(t))
+        check("Seller terms", "the terms window is closed until asked for", not await t.locator("dialog.vp-dialog").is_visible())
+        await t.fill("#name", "Tara Terms"); await t.fill("#email", "tara@terms.example"); await t.fill("#phone", "+91 98765 00000"); await t.fill("#password", PW)
+        await submit(t, "button[type=submit]")
+        check("Seller terms", "no account without accepting: the form comes back saying so, with what was typed",
+              "/portal/signup" in t.url and "Please read and accept the Seller Terms and Conditions" in await text(t) and await t.input_value("#name") == "Tara Terms")
+        check("Seller terms", "nothing was created", admin("user", "tara@terms.example") is None)
+
+        await t.click(".vp-terms-check a")
+        dlg = t.locator("dialog.vp-dialog")
+        await dlg.wait_for(state="visible", timeout=4000)
+        dtext = await dlg.inner_text()
+        check("Seller terms", "the link opens the terms in a window over the page, on the same tab",
+              "/portal/signup" in t.url and len(tc2.pages) == 1 and "Seller Terms and Conditions" in dtext and "Version 1, in effect from" in dtext)
+        check("Seller terms", "the window lists the sections and shows headings, paragraphs and points",
+              "In these terms" in dtext and await dlg.locator(".vp-terms-toc li").count() >= 12 and await dlg.locator(".vp-terms h3").count() >= 12
+              and await dlg.locator(".vp-terms ul li").count() >= 10 and "[" not in dtext)
+        box = await dlg.bounding_box()
+        check("Seller terms", "the window fits the screen with its buttons always in view",
+              box["width"] <= 780 and box["height"] <= 900 * 0.9 and await dlg.locator(".vp-dialog-foot .vp-btn").last.is_visible(), str(box))
+        await t.wait_for_timeout(400)
+        await t.screenshot(path=f"{SHOTS}/terms-dialog.png")
+        await dlg.locator(".vp-terms-toc a").nth(8).click()
+        await t.wait_for_timeout(900)
+        top = await dlg.locator(".vp-dialog-body").evaluate("e => e.scrollTop")
+        behind = await t.evaluate("window.scrollY")
+        check("Seller terms", "a section in the list jumps to it inside the window, and the page behind stays put", top > 300 and behind == 0 and "#" not in t.url, f"scrollTop {top}, page {behind}, {t.url}")
+        await t.screenshot(path=f"{SHOTS}/terms-dialog-scrolled.png")
+        await t.keyboard.press("Escape")
+        check("Seller terms", "Esc closes the window without accepting", not await dlg.is_visible() and not await t.locator("#terms").is_checked())
+        await t.click(".vp-terms-check a")
+        await dlg.wait_for(state="visible", timeout=4000)
+        await dlg.locator("button:has-text('I accept these terms')").click()
+        check("Seller terms", "“I accept these terms” closes the window and ticks the box", not await dlg.is_visible() and await t.locator("#terms").is_checked())
+        await t.fill("#password", PW)
+        await submit(t, "button[type=submit]")
+        try:
+            await t.wait_for_url(lambda u: "/portal/pending" in u, timeout=6000)
+        except Exception:
+            pass
+        u = admin("user", "tara@terms.example")
+        check("Seller terms", "with the terms accepted the account is created and the acceptance recorded", "/portal/pending" in t.url and bool(u) and u.get("termsVersion") == 1, f"{t.url} {u}")
+
+        await go(t, "/portal/terms")
+        check("Seller terms", "the terms can be read on a page of their own", "Seller Terms and Conditions" in await text(t) and await t.locator(".vp-terms h3").count() >= 12)
+        await tc2.close()
+
+        # Someone who already had an account is asked at their next sign-in.
+        ec = await browser.new_context(**desk); ex = await ec.new_page(); watch(ex, "terms-existing")
+        await login(ex, "owner@urban.example", PW2)
+        check("Seller terms", "an existing seller is taken to the terms before anything else", ex.url.endswith("/portal/terms/accept") and "Please read Setu Store's seller terms" in await text(ex), ex.url)
+        await go(ex, "/portal/orders")
+        check("Seller terms", "no other page opens until they accept", ex.url.endswith("/portal/terms/accept"), ex.url)
+        await ex.screenshot(path=f"{SHOTS}/terms-accept.png")
+        await ex.check("input[name=accept]")
+        await submit(ex, "button:has-text('Accept and continue')")
+        try:
+            await ex.wait_for_url(lambda u: u.rstrip("/").endswith("/portal"), timeout=6000)
+        except Exception:
+            pass
+        check("Seller terms", "after accepting they are in, and are not asked again", ex.url.rstrip("/").endswith("/portal") and (admin("user", "owner@urban.example") or {}).get("termsVersion") == 1, ex.url)
+        await go(ex, "/portal/orders")
+        check("Seller terms", "the portal opens as usual afterwards", ex.url.endswith("/portal/orders"), ex.url)
+        await ec.close()
+
+        # On a phone the terms take the whole screen.
+        pc = await browser.new_context(**mob); ph = await pc.new_page(); watch(ph, "terms-mobile")
+        await go(ph, "/portal/signup")
+        await ph.click(".vp-terms-check a")
+        mdlg = ph.locator("dialog.vp-dialog")
+        await mdlg.wait_for(state="visible", timeout=4000)
+        mbox = await mdlg.bounding_box()
+        sw = await ph.evaluate("document.documentElement.scrollWidth")
+        check("Seller terms", "on a phone the terms fill the screen, with no sideways scrolling and the buttons in view",
+              round(mbox["width"]) == 390 and mbox["height"] >= 800 and sw <= 390 and await mdlg.locator("button:has-text('I accept these terms')").is_visible(), f"{mbox} sw {sw}")
+        await ph.wait_for_timeout(400)
+        await ph.screenshot(path=f"{SHOTS}/terms-dialog-mobile.png")
+        await pc.close()
+
+        # Without scripts the link still leads to the terms, and the form still refuses without the tick.
+        nc = await browser.new_context(**desk, java_script_enabled=False); nj = await nc.new_page()
+        await nj.goto(B + "/portal/signup")
+        check("Seller terms", "without scripts the link goes to the terms page", await nj.locator(".vp-terms-check a").get_attribute("href") == "/portal/terms")
+        await nc.close()
+
         await browser.close()
 
     # ------------------------------------------------------------ report
