@@ -178,6 +178,8 @@ model Vendor {
   commissions    VendorCommission[]
   reviews        VendorReview[]
   syncApp        VendorSyncApp?
+  variantMappings VariantMapping[]
+  matchRuns      MatchRun[]
 
   @@unique([shop, vendorName])
 }
@@ -610,4 +612,75 @@ model SyncOAuthState {
   createdAt DateTime      @default(now())
 
   @@index([appId])
+}
+
+// ---------------------------------------------------------------------------
+// Inventory sync: which vendor variant is which Setu Store variant
+// ---------------------------------------------------------------------------
+
+enum MatchMethod {
+  sku // the same SKU on both sides
+  barcode // the same barcode on both sides
+  fuzzy // similar title and options; a person must approve it
+  manual // paired by hand by the team
+}
+
+enum MappingStatus {
+  proposed // found by the matcher; fuzzy ones wait here for approval
+  approved // syncs (once stage 4 writes); sku/barcode matches arrive approved
+  rejected // the team said these are not the same item; never re-proposed
+}
+
+/// One vendor variant paired with one Setu Store variant. Only approved rows
+/// ever drive a stock change. Numeric IDs are the number part of the gid.
+model VariantMapping {
+  id       String @id @default(cuid())
+  shop     String
+  vendorId String
+  vendor   Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  vendorVariantId       BigInt
+  vendorInventoryItemId BigInt
+  vendorSku             String?
+  vendorBarcode         String?
+  vendorTitle           String // "Druzy Agate Ring – Ocean", for people
+
+  setuVariantId       BigInt
+  setuInventoryItemId BigInt
+  setuSku             String?
+  setuTitle           String
+
+  matchMethod MatchMethod
+  confidence  Int // 0–100; 100 for sku/barcode/manual
+  status      MappingStatus @default(proposed)
+  decidedBy   String? // "admin:<email>" who approved or rejected
+  decidedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([shop, vendorVariantId])
+  @@unique([shop, setuVariantId])
+  @@index([vendorId, status])
+}
+
+/// One run of the matcher for one vendor: what it saw and what stayed unmapped.
+model MatchRun {
+  id       String   @id @default(cuid())
+  shop     String
+  vendorId String
+  vendor   Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  at       DateTime @default(now())
+
+  vendorVariants Int
+  setuVariants   Int
+  newSku         Int
+  newBarcode     Int
+  newFuzzy       Int
+
+  /// Variants with no partner, for the unmapped report:
+  /// [{ side: "vendor" | "setu", title, sku }]
+  unmapped Json
+
+  @@index([vendorId, at])
 }

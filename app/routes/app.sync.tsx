@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { useFetcher, useLoaderData } from "react-router";
+import { Link, useFetcher, useLoaderData } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
@@ -19,11 +19,13 @@ import { cell, headRow, input, muted, table, when } from "../lib/admin/ui";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
-  return {
-    apps: await listSyncApps(db, session.shop),
-    vendors: await vendorsWithoutSyncApp(db, session.shop),
-    baseUrl: portalBaseUrl(request),
-  };
+  const [apps, vendors, pending] = await Promise.all([
+    listSyncApps(db, session.shop),
+    vendorsWithoutSyncApp(db, session.shop),
+    db.variantMapping.groupBy({ by: ["vendorId"], where: { shop: session.shop, status: "proposed" }, _count: true }),
+  ]);
+  const toApprove = Object.fromEntries(pending.map((p) => [p.vendorId, p._count]));
+  return { apps, vendors, toApprove, baseUrl: portalBaseUrl(request) };
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
@@ -91,7 +93,7 @@ function AddForm({ vendors }: { vendors: { id: string; name: string }[] }) {
 }
 
 export default function SyncPage() {
-  const { apps, vendors, baseUrl } = useLoaderData<typeof loader>();
+  const { apps, vendors, toApprove, baseUrl } = useLoaderData<typeof loader>();
   const fetcher = useFetcher<typeof action>();
   return (
     <s-page heading="Inventory sync">
@@ -118,6 +120,7 @@ export default function SyncPage() {
                 <th style={cell}>Secret</th>
                 <th style={cell}>Status</th>
                 <th style={cell}>Installed</th>
+                <th style={cell}>Matches</th>
                 <th style={cell}>Problem</th>
                 <th style={cell}></th>
               </tr>
@@ -134,6 +137,10 @@ export default function SyncPage() {
                     {a.status === "installed" && <div style={{ fontSize: 12, ...muted }}>token good until {when(a.tokenGoodUntil)}</div>}
                   </td>
                   <td style={cell}>{when(a.installedAt)}</td>
+                  <td style={cell}>
+                    <Link to={`/app/sync/matches?vendor=${encodeURIComponent(a.vendorId)}`}>Matches</Link>
+                    {toApprove[a.vendorId] ? <span style={{ marginLeft: 6, fontSize: 12, color: "#8a1f11" }}>{toApprove[a.vendorId]} to approve</span> : null}
+                  </td>
                   <td style={{ ...cell, color: a.lastAuthError ? "#8a1f11" : undefined }}>{a.lastAuthError ?? "—"}</td>
                   <td style={cell}>
                     <fetcher.Form method="post" onSubmit={(e) => { if (!confirm("Remove this sync app and its stored credentials?")) e.preventDefault(); }}>

@@ -17,7 +17,9 @@ const BASE = "https://portal.setustore.test";
 afterAll(() => db.$disconnect());
 
 beforeEach(async () => {
-  await db.vendorSyncApp.deleteMany({ where: { shop } });
+  // Also by domain: the install flow looks apps up by their store domain alone,
+  // so a row left behind under any other test shop would shadow this file's app.
+  await db.vendorSyncApp.deleteMany({ where: { OR: [{ shop }, { vendorDomain: VENDOR_DOMAIN }] } });
   await db.vendor.deleteMany({ where: { shop } });
   await db.auditLog.deleteMany({ where: { shop } });
 });
