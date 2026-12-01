@@ -60,7 +60,7 @@ export function storeTotals(vendors: VendorSummary[]) {
 }
 
 /** Events that happen all day and say little on their own: left out of the Dashboard's short list. */
-const ROUTINE = ["order.synced", "order.removed", "login.success", "login.failed"];
+const ROUTINE = ["order.synced", "order.removed", "login.success", "login.failed", "terms.accepted"];
 
 /** The latest entries in the activity record. `notable` leaves out routine ones (each order copied, each sign-in). */
 export async function recentActivity(db: PrismaClient, shop: string, take = 15, notable = false) {

@@ -7,11 +7,15 @@ import { reviewBusinessChange } from "../../app/lib/vendors/team.server";
 import { setCommissionRate } from "../../app/lib/commission/commission.server";
 import { signUp, signIn, createTeamHandoff } from "../../app/lib/portal/auth.server";
 import { submitReview, setReviewHidden } from "../../app/lib/reviews/reviews.server";
+import { publishTerms } from "../../app/lib/terms/terms.server";
+import { TERMS_STARTER } from "../../app/lib/terms/format";
+import { saveLook } from "../../app/lib/settings/look.server";
 const db = new PrismaClient(); const shop = "seller-panel-dev.myshopify.com";
 const [cmd, a, b, c, d, e, f] = process.argv.slice(2);
 if (cmd === "seed" && /neon\.tech|q0zr1f/.test(process.env.DATABASE_URL ?? "")) throw new Error("Refusing to wipe a real database");
 if (cmd === "seed") {
   await db.portalSession.deleteMany({}); await db.passwordReset.deleteMany({}); await db.vendorChangeRequest.deleteMany({});
+  await db.termsAcceptance.deleteMany({}); await db.termsVersion.deleteMany({}); await db.portalSetting.deleteMany({});
   await db.vendorUser.deleteMany({}); await db.vendor.deleteMany({}); await db.loginAttempt.deleteMany({}); await db.vendorOrderLine.deleteMany({}); await db.auditLog.deleteMany({});
   for (const o of fixture.orders as any) await saveOrder(db, shop, o, "seed");
   const urban = await enableVendor(db, shop, "Urban Store", "admin:e2e");
@@ -47,9 +51,16 @@ if (cmd === "seed") {
   console.log(JSON.stringify(await setReviewHidden(db, shop, v.id, r.id, true, "admin:team@setustore.test", c)));
 } else if (cmd === "clear-logins") {
   await db.loginAttempt.deleteMany({});
+} else if (cmd === "publish-terms") {
+  // publish-terms [extra line]: the team publishes the seller terms (the outline with its blanks filled in), for everyone to accept
+  const text = TERMS_STARTER.replace(/\[[^\]\n]+\]/g, (m) => (/email/.test(m) ? "the Setu Store team" : /rate/.test(m) ? "15" : /city/.test(m) ? "Ludhiana" : "as agreed with you in writing")) + (a ? `\n${a}\n` : "");
+  console.log(JSON.stringify(await publishTerms(db, shop, "", text, true, "admin:team@setustore.test")));
+} else if (cmd === "look") {
+  // look <colour> <sign-in title> <help line>: the team changes how the sign-in pages look
+  console.log(JSON.stringify(await saveLook(db, shop, { brandColor: a, signInTitle: b, helpText: c }, "admin:team@setustore.test")));
 } else if (cmd === "user") {
   const u = await db.vendorUser.findFirst({ where: { shop, email: a } });
-  console.log(JSON.stringify(u && { status: u.status, role: u.role, access: u.access }));
+  console.log(JSON.stringify(u && { status: u.status, role: u.role, access: u.access, ...(u.termsVersion ? { termsVersion: u.termsVersion } : {}) }));
 } else if (cmd === "vendor") {
   const v = await db.vendor.findFirstOrThrow({ where: { shop, vendorName: a } });
   console.log(JSON.stringify({ displayName: v.displayName, companyName: v.companyName, city: v.city, description: v.description }));
