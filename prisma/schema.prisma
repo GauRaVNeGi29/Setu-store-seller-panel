@@ -587,9 +587,10 @@ model VendorSyncApp {
   /// While true (the default), reconcile runs only record what they would
   /// change; nothing is written to Setu Store. Going live is a deliberate act.
   dryRun Boolean @default(true)
-  /// Held back from what the vendor really has, so Setu Store never sells the
-  /// piece the vendor just sold on her own store. Never below 0 after subtraction.
-  safetyBuffer Int @default(1)
+  /// Held back from what the vendor really has. 0 (the default, owner's call
+  /// 1 Dec 2026): Setu Store copies the exact count. Raise it per vendor if a
+  /// fast-selling vendor ever oversells in the sync lag window.
+  safetyBuffer Int @default(0)
 
   // The expiring offline token pair, encrypted. Both replaced on every refresh.
   accessTokenEnc        String?
