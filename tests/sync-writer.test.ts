@@ -26,6 +26,8 @@ describe("the Setu Store writer", () => {
     const r = await writerWith(fake)("shop.myshopify.com", [{ inventoryItemId: 123n, newQty: 7, oldQty: 2 }]);
     expect(r).toEqual({ ok: true });
     const write = fake.calls.find((c) => c.query.includes("inventorySetQuantities"))!;
+    expect(write.query).toContain("@idempotent(key: $idempotencyKey)");
+    expect(String(write.variables.idempotencyKey)).toMatch(/[0-9a-f-]{36}/);
     const input = write.variables.input as { name: string; reason: string; quantities: Record<string, unknown>[] };
     expect(input.name).toBe("available");
     expect(input.reason).toBe("correction");
