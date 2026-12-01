@@ -1,7 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { CatalogVariant } from "../app/lib/sync/match";
-import { noWriterYet, reconcileAll, reconcileVendor, recentRuns, CAP_MIN_PAIRS, type ReconcileDeps, type SetuWriter } from "../app/lib/sync/reconcile.server";
+import { reconcileAll, reconcileVendor, recentRuns, CAP_MIN_PAIRS, type ReconcileDeps, type SetuWriter } from "../app/lib/sync/reconcile.server";
 import { sealSecret } from "../app/lib/sync/secrets.server";
 
 const db = new PrismaClient();
@@ -59,7 +59,8 @@ async function vendorWith(opts: { dryRun?: boolean; buffer?: number; pairs: { ve
   return vendor;
 }
 
-const deps = (vendorSide: CatalogVariant[], setuSide: CatalogVariant[], writer: SetuWriter = noWriterYet): ReconcileDeps => ({
+const refusingWriter: SetuWriter = async () => ({ ok: false, error: "refused by this test" });
+const deps = (vendorSide: CatalogVariant[], setuSide: CatalogVariant[], writer: SetuWriter = refusingWriter): ReconcileDeps => ({
   pullSetu: async () => setuSide,
   pullVendor: async () => ({ ok: true, variants: vendorSide }),
   writer,
@@ -140,7 +141,7 @@ describe("live mode (stage 4 preview)", () => {
     const r = await reconcileVendor(db, shop, vendor.id, "manual:test",
       deps([good.vendor], [good.setu], async (_shop, changes) => { written.push(...changes); return { ok: true }; }));
     expect(r).toMatchObject({ changes: 1, error: undefined });
-    expect(written).toEqual([{ inventoryItemId: good.setu.inventoryItemId, newQty: 7 }]);
+    expect(written).toEqual([{ inventoryItemId: good.setu.inventoryItemId, newQty: 7, oldQty: 2 }]);
     const [run] = await recentRuns(db, shop, vendor.id);
     expect(run.changes[0].applied).toBe(true);
   });
@@ -157,13 +158,25 @@ describe("live mode (stage 4 preview)", () => {
     expect(changes.every((c) => !c.applied)).toBe(true);
   });
 
-  it("without a real writer (stage 3), a live run records the refusal and applies nothing", async () => {
+  it("a refused write records the refusal and applies nothing", async () => {
     const p = pair(8, 2);
     const vendor = await vendorWith({ dryRun: false, pairs: [p] });
     const r = await reconcileVendor(db, shop, vendor.id, "manual:test", deps([p.vendor], [p.setu]));
-    expect(r.error).toContain("stage 4");
+    expect(r.error).toContain("refused");
     const [run] = await recentRuns(db, shop, vendor.id);
     expect(run.changes[0].applied).toBe(false);
+  });
+
+  it("a deliberate override lifts the cap for one run", async () => {
+    const pairs = Array.from({ length: CAP_MIN_PAIRS }, (_, i) => pair(10, 0, `Ring ${i}`));
+    let wrote = 0;
+    const vendor = await vendorWith({ dryRun: false, pairs });
+    const r = await reconcileVendor(db, shop, vendor.id, "manual:test override",
+      deps(pairs.map((p) => p.vendor), pairs.map((p) => p.setu), async () => { wrote += 1; return { ok: true }; }), { allowLarge: true });
+    expect(r.capTriggered).toBe(false);
+    expect(wrote).toBe(1);
+    const changes = await db.syncChange.findMany({ where: { shop } });
+    expect(changes.every((c) => c.applied)).toBe(true);
   });
 });
 

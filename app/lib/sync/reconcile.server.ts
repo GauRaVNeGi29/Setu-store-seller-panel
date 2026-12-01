@@ -3,6 +3,7 @@ import type { CatalogVariant } from "./match";
 import { setuCatalog, vendorCatalog } from "./catalog.server";
 import type { Fetcher } from "./oauth.server";
 import { mailInventorySyncProblem } from "../mail/notify.server";
+import { liveSetuWriter } from "./writer.server";
 
 /**
  * One reconcile pass: for every APPROVED pair, what should Setu Store's
@@ -30,7 +31,7 @@ export const CAP_MIN_PAIRS = 20;
 
 export type SetuWriter = (
   shop: string,
-  changes: { inventoryItemId: bigint; newQty: number }[],
+  changes: { inventoryItemId: bigint; newQty: number; oldQty: number }[],
 ) => Promise<{ ok: true } | { ok: false; error: string }>;
 
 export type ReconcileDeps = {
@@ -44,13 +45,10 @@ export type ReconcileDeps = {
   fetcher: Fetcher;
 };
 
-/** Stage 3 ships without a live writer on purpose. */
-export const noWriterYet: SetuWriter = async () => ({ ok: false, error: "Writing to Setu Store isn't switched on yet (stage 4)." });
-
 const realDeps = (): ReconcileDeps => ({
   pullSetu: setuCatalog,
   pullVendor: vendorCatalog,
-  writer: noWriterYet,
+  writer: liveSetuWriter,
   fetcher: fetch as unknown as Fetcher,
 });
 
@@ -73,6 +71,7 @@ export async function reconcileVendor(
   vendorId: string,
   trigger: string,
   deps: ReconcileDeps = realDeps(),
+  opts: { allowLarge?: boolean } = {},
 ): Promise<ReconcileOutcome> {
   const vendor = await db.vendor.findFirst({ where: { id: vendorId, shop }, include: { syncApp: true } });
   if (!vendor) return { vendorId, vendorName: "?", ran: false, note: "unknown vendor" };
@@ -128,13 +127,15 @@ export async function reconcileVendor(
     }
   }
 
-  const capTriggered = pairs.length >= CAP_MIN_PAIRS && wanted.length > Math.ceil(pairs.length * CAP_SHARE);
+  const overCap = pairs.length >= CAP_MIN_PAIRS && wanted.length > Math.ceil(pairs.length * CAP_SHARE);
+  // A deliberate override (a person chose to allow a large change) lifts the cap for this run.
+  const capTriggered = overCap && !opts.allowLarge;
 
   // A live run that trips the cap stops before writing anything.
   let applied = false;
   let error: string | null = null;
   if (mode === "live" && !capTriggered && wanted.length) {
-    const wrote = await deps.writer(shop, wanted.map((w) => ({ inventoryItemId: w.setuInventoryItemId, newQty: w.newQty })));
+    const wrote = await deps.writer(shop, wanted.map((w) => ({ inventoryItemId: w.setuInventoryItemId, newQty: w.newQty, oldQty: w.oldQty })));
     if (wrote.ok) applied = true;
     else error = wrote.error;
   }
