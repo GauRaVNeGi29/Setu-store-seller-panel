@@ -25,6 +25,7 @@ const variant = (o: Partial<CatalogVariant> & { productTitle: string }): Catalog
   barcode: null,
   variantTitle: "Default Title",
   options: [],
+  available: null,
   ...o,
 });
 

@@ -22,7 +22,7 @@ const VARIANTS_QUERY = `#graphql
     productVariants(first: ${PAGE}, after: $cursor, query: $query) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        id sku barcode title
+        id sku barcode title inventoryQuantity
         selectedOptions { name value }
         product { title }
         inventoryItem { id }
@@ -35,6 +35,7 @@ type VariantNode = {
   sku: string | null;
   barcode: string | null;
   title: string;
+  inventoryQuantity: number | null;
   selectedOptions: { name: string; value: string }[];
   product: { title: string };
   inventoryItem: { id: string };
@@ -50,6 +51,7 @@ const toVariant = (n: VariantNode): CatalogVariant => ({
   productTitle: n.product.title,
   variantTitle: n.title,
   options: n.selectedOptions.map((o) => o.value),
+  available: n.inventoryQuantity,
 });
 
 /** Pages through productVariants on whatever store the AdminGraphql speaks to. */

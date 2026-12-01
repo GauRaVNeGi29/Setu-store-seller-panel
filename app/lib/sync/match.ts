@@ -17,6 +17,8 @@ export type CatalogVariant = {
   productTitle: string;
   variantTitle: string; // "Ocean", "16 inch", "Default Title"
   options: string[]; // selected option values, in option order
+  /** Available to sell, summed across the store's locations. Null when not tracked. */
+  available: number | null;
 };
 
 export type Match = {

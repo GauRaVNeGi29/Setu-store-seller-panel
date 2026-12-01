@@ -180,6 +180,7 @@ model Vendor {
   syncApp        VendorSyncApp?
   variantMappings VariantMapping[]
   matchRuns      MatchRun[]
+  syncRuns       SyncRun[]
 
   @@unique([shop, vendorName])
 }
@@ -583,6 +584,13 @@ model VendorSyncApp {
   installedAt   DateTime?
   uninstalledAt DateTime?
 
+  /// While true (the default), reconcile runs only record what they would
+  /// change; nothing is written to Setu Store. Going live is a deliberate act.
+  dryRun Boolean @default(true)
+  /// Held back from what the vendor really has, so Setu Store never sells the
+  /// piece the vendor just sold on her own store. Never below 0 after subtraction.
+  safetyBuffer Int @default(1)
+
   // The expiring offline token pair, encrypted. Both replaced on every refresh.
   accessTokenEnc        String?
   accessTokenExpiresAt  DateTime?
@@ -683,4 +691,57 @@ model MatchRun {
   unmapped Json
 
   @@index([vendorId, at])
+}
+
+// ---------------------------------------------------------------------------
+// Inventory sync: reconcile runs and every change they make (or would make)
+// ---------------------------------------------------------------------------
+
+enum SyncRunMode {
+  dry // compares and records; writes nothing
+  live // writes to Setu Store (stage 4)
+}
+
+/// One reconcile pass for one vendor: what was compared and how it ended.
+model SyncRun {
+  id       String      @id @default(cuid())
+  shop     String
+  vendorId String
+  vendor   Vendor      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  at       DateTime    @default(now())
+  mode     SyncRunMode
+  trigger  String // "manual:admin:<email>" or "schedule"
+
+  variantsChecked Int     @default(0) // approved pairs compared
+  changes         Int     @default(0) // pairs whose quantity differed
+  /// Pairs whose vendor variant was missing from the vendor's catalogue this
+  /// run. Never zeroed: a missing read is not "sold out".
+  missing         Int     @default(0)
+  /// More than the cap share of pairs differed. A dry run still records them
+  /// all; a live run stops before writing anything.
+  capTriggered    Boolean @default(false)
+  error           String? // why the run stopped early; null when it finished
+
+  changeRows SyncChange[]
+
+  @@index([vendorId, at])
+  @@index([shop, at])
+}
+
+/// One quantity difference found by a run: what Setu Store shows and what it
+/// should show. `applied` stays false in dry runs and capped live runs.
+model SyncChange {
+  id    String  @id @default(cuid())
+  runId String
+  run   SyncRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  shop  String
+
+  title               String // "Druzy Agate Ring – Ocean"
+  sku                 String?
+  setuInventoryItemId BigInt
+  oldQty              Int // on Setu Store at the time of the run
+  newQty              Int // vendor's available − safety buffer, floor 0
+  applied             Boolean @default(false)
+
+  @@index([runId])
 }
