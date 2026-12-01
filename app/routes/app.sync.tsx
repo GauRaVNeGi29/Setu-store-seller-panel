@@ -1,0 +1,166 @@
+import { useEffect, useState } from "react";
+import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
+import { useFetcher, useLoaderData } from "react-router";
+import { useAppBridge } from "@shopify/app-bridge-react";
+import { boundary } from "@shopify/shopify-app-react-router/server";
+import { authenticate } from "../shopify.server";
+import db from "../db.server";
+import { createSyncApp, listSyncApps, removeSyncApp, vendorsWithoutSyncApp } from "../lib/sync/apps.server";
+import { syncScopesText } from "../lib/sync/scopes";
+import { portalBaseUrl } from "../lib/portal/context.server";
+import { cell, headRow, input, muted, table, when } from "../lib/admin/ui";
+
+/**
+ * Inventory sync: one read-only app per vendor, installed on the vendor's own
+ * Shopify store, keeps that vendor's stock on Setu Store up to date. This
+ * page is where the team registers each app's credentials (created in the
+ * Dev Dashboard) and watches where every vendor stands.
+ */
+
+export const loader = async ({ request }: LoaderFunctionArgs) => {
+  const { session } = await authenticate.admin(request);
+  return {
+    apps: await listSyncApps(db, session.shop),
+    vendors: await vendorsWithoutSyncApp(db, session.shop),
+    baseUrl: portalBaseUrl(request),
+  };
+};
+
+export const action = async ({ request }: ActionFunctionArgs) => {
+  const { session } = await authenticate.admin(request);
+  const actor = `admin:${session.onlineAccessInfo?.associated_user?.email ?? "staff"}`;
+  const form = await request.formData();
+  const intent = form.get("intent");
+
+  if (intent === "add") {
+    const r = await createSyncApp(db, session.shop, {
+      vendorId: String(form.get("vendorId") ?? ""),
+      vendorDomain: String(form.get("vendorDomain") ?? ""),
+      clientId: String(form.get("clientId") ?? ""),
+      clientSecret: String(form.get("clientSecret") ?? ""),
+    }, actor);
+    return r.ok ? { ok: true, message: "Sync app saved." } : { ok: false, error: r.error };
+  }
+  if (intent === "remove") {
+    const ok = await removeSyncApp(db, session.shop, String(form.get("id") ?? ""), actor);
+    return ok ? { ok: true, message: "Sync app removed." } : { ok: false, error: "Unknown sync app." };
+  }
+  return { ok: false, error: "Unknown action" };
+};
+
+const STATUS_TEXT: Record<string, string> = {
+  configured: "Waiting for the vendor to install",
+  installed: "Connected",
+  needs_reinstall: "Needs a new install",
+  uninstalled: "Removed by the vendor",
+};
+
+function AddForm({ vendors }: { vendors: { id: string; name: string }[] }) {
+  const fetcher = useFetcher<typeof action>();
+  const shopify = useAppBridge();
+  useEffect(() => {
+    if (fetcher.state === "idle" && fetcher.data) {
+      if (fetcher.data.ok) shopify.toast.show(fetcher.data.message ?? "Saved");
+      else shopify.toast.show(fetcher.data.error ?? "That didn't work", { isError: true });
+    }
+  }, [fetcher.state, fetcher.data, shopify]);
+  const [domain, setDomain] = useState("");
+  return (
+    <fetcher.Form method="post">
+      <input type="hidden" name="intent" value="add" />
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end" }}>
+        <label style={{ fontSize: 13 }}>Vendor<br />
+          <select name="vendorId" required style={{ ...input, minWidth: 180 }}>
+            <option value="">Choose…</option>
+            {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+          </select>
+        </label>
+        <label style={{ fontSize: 13 }}>Their store (.myshopify.com)<br />
+          <input name="vendorDomain" required placeholder="wearzing.myshopify.com" value={domain} onChange={(e) => setDomain(e.target.value)} style={{ ...input, minWidth: 230 }} />
+        </label>
+        <label style={{ fontSize: 13 }}>Client ID<br />
+          <input name="clientId" required autoComplete="off" style={{ ...input, minWidth: 230 }} />
+        </label>
+        <label style={{ fontSize: 13 }}>Client secret<br />
+          <input name="clientSecret" required type="password" autoComplete="off" style={{ ...input, minWidth: 230 }} />
+        </label>
+        <s-button type="submit" {...(fetcher.state !== "idle" ? { loading: true } : {})}>Save</s-button>
+      </div>
+    </fetcher.Form>
+  );
+}
+
+export default function SyncPage() {
+  const { apps, vendors, baseUrl } = useLoaderData<typeof loader>();
+  const fetcher = useFetcher<typeof action>();
+  return (
+    <s-page heading="Inventory sync">
+      <s-section heading="How it works">
+        <s-paragraph>
+          Each vendor gets their own app (&ldquo;Setu Store Sync &ndash; vendor&rdquo;), created in the Shopify Dev
+          Dashboard with <b>custom distribution</b> for their store and only the scopes <b>{syncScopesText}</b>. Set
+          the app URL to <code>{baseUrl}/sync/install</code> and the redirect URL to <code>{baseUrl}/sync/callback</code>,
+          save the credentials here, then send the vendor the Dev Dashboard install link. One click there connects
+          their stock; the connection can only ever read.
+        </s-paragraph>
+      </s-section>
+
+      <s-section heading={`Vendor apps (${apps.length})`}>
+        {apps.length === 0 ? (
+          <s-paragraph>No sync apps yet. Add the first one below.</s-paragraph>
+        ) : (
+          <table style={table}>
+            <thead>
+              <tr style={headRow}>
+                <th style={cell}>Vendor</th>
+                <th style={cell}>Their store</th>
+                <th style={cell}>Client ID</th>
+                <th style={cell}>Secret</th>
+                <th style={cell}>Status</th>
+                <th style={cell}>Installed</th>
+                <th style={cell}>Problem</th>
+                <th style={cell}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {apps.map((a) => (
+                <tr key={a.id}>
+                  <td style={cell}>{a.vendorName}</td>
+                  <td style={cell}>{a.vendorDomain}</td>
+                  <td style={cell}><code style={{ fontSize: 12 }}>{a.clientId}</code></td>
+                  <td style={cell}><span style={muted}>&bull;&bull;&bull;&bull;{a.clientSecretHint}</span></td>
+                  <td style={cell}>
+                    {STATUS_TEXT[a.status] ?? a.status}
+                    {a.status === "installed" && <div style={{ fontSize: 12, ...muted }}>token good until {when(a.tokenGoodUntil)}</div>}
+                  </td>
+                  <td style={cell}>{when(a.installedAt)}</td>
+                  <td style={{ ...cell, color: a.lastAuthError ? "#8a1f11" : undefined }}>{a.lastAuthError ?? "—"}</td>
+                  <td style={cell}>
+                    <fetcher.Form method="post" onSubmit={(e) => { if (!confirm("Remove this sync app and its stored credentials?")) e.preventDefault(); }}>
+                      <input type="hidden" name="intent" value="remove" />
+                      <input type="hidden" name="id" value={a.id} />
+                      <s-button type="submit" variant="tertiary" tone="critical">Remove</s-button>
+                    </fetcher.Form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </s-section>
+
+      <s-section heading="Add a vendor app">
+        {vendors.length === 0 && apps.length > 0 ? (
+          <s-paragraph>Every vendor already has a sync app.</s-paragraph>
+        ) : (
+          <AddForm vendors={vendors} />
+        )}
+        <s-paragraph>
+          The client secret is stored encrypted and never shown again; only its last four characters stay readable.
+        </s-paragraph>
+      </s-section>
+    </s-page>
+  );
+}
+
+export const headers: HeadersFunction = (headersArgs) => boundary.headers(headersArgs);
