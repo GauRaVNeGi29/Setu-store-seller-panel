@@ -5,7 +5,8 @@ import { useAppBridge } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
-import { createSyncApp, listSyncApps, removeSyncApp, syncScopesText, vendorsWithoutSyncApp } from "../lib/sync/apps.server";
+import { createSyncApp, listSyncApps, removeSyncApp, vendorsWithoutSyncApp } from "../lib/sync/apps.server";
+import { syncScopesText } from "../lib/sync/scopes";
 import { portalBaseUrl } from "../lib/portal/context.server";
 import { cell, headRow, input, muted, table, when } from "../lib/admin/ui";
 

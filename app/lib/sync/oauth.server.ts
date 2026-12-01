@@ -24,7 +24,8 @@ import { sealSecret, unsealSecret, type Env } from "./secrets.server";
  * matching write_* (a write grant includes its read), so the check allows that.
  */
 
-export const SYNC_SCOPES = ["read_products", "read_inventory"] as const;
+export { SYNC_SCOPES } from "./scopes";
+import { SYNC_SCOPES } from "./scopes";
 
 const STATE_MINUTES = 10;
 

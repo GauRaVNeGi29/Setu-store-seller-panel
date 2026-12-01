@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { sealSecret, secretHint, type Env } from "./secrets.server";
-import { isVendorShopDomain, normaliseShop, SYNC_SCOPES } from "./oauth.server";
+import { isVendorShopDomain, normaliseShop } from "./oauth.server";
 
 /**
  * The team's view of the per-vendor sync apps: create one when the app has
@@ -90,5 +90,3 @@ export async function vendorsWithoutSyncApp(db: PrismaClient, shop: string) {
   });
   return vendors.map((v) => ({ id: v.id, name: v.displayName || v.vendorName }));
 }
-
-export const syncScopesText = SYNC_SCOPES.join(", ");
