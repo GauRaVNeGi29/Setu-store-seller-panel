@@ -6,6 +6,7 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { createSyncApp, listSyncApps, removeSyncApp, vendorsWithoutSyncApp } from "../lib/sync/apps.server";
+import { reconcileAll } from "../lib/sync/reconcile.server";
 import { syncScopesText } from "../lib/sync/scopes";
 import { portalBaseUrl } from "../lib/portal/context.server";
 import { cell, headRow, input, muted, table, when } from "../lib/admin/ui";
@@ -46,6 +47,16 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   if (intent === "remove") {
     const ok = await removeSyncApp(db, session.shop, String(form.get("id") ?? ""), actor);
     return ok ? { ok: true, message: "Sync app removed." } : { ok: false, error: "Unknown sync app." };
+  }
+  if (intent === "reconcile") {
+    const outcomes = await reconcileAll(db, session.shop, `manual:${actor}`);
+    const ran = outcomes.filter((o) => o.ran);
+    if (!ran.length) return { ok: false, error: "No connected vendor has approved pairs yet." };
+    const problems = ran.filter((o) => o.error);
+    const changes = ran.reduce((n, o) => n + (o.changes ?? 0), 0);
+    return problems.length
+      ? { ok: false, error: `${problems.length} vendor(s) had problems — see the runs page.` }
+      : { ok: true, message: `Compared ${ran.length} vendor(s): ${changes} change(s) found. See the runs page.` };
   }
   return { ok: false, error: "Unknown action" };
 };
@@ -95,6 +106,13 @@ function AddForm({ vendors }: { vendors: { id: string; name: string }[] }) {
 export default function SyncPage() {
   const { apps, vendors, toApprove, baseUrl } = useLoaderData<typeof loader>();
   const fetcher = useFetcher<typeof action>();
+  const shopify = useAppBridge();
+  useEffect(() => {
+    if (fetcher.state === "idle" && fetcher.data) {
+      if (fetcher.data.ok) shopify.toast.show(fetcher.data.message ?? "Done");
+      else shopify.toast.show(fetcher.data.error ?? "That didn't work", { isError: true });
+    }
+  }, [fetcher.state, fetcher.data, shopify]);
   return (
     <s-page heading="Inventory sync">
       <s-section heading="How it works">
@@ -154,6 +172,18 @@ export default function SyncPage() {
             </tbody>
           </table>
         )}
+      </s-section>
+
+      <s-section heading="Reconcile">
+        <s-paragraph>
+          A reconcile compares every approved pair&apos;s quantity: Setu Store should show the vendor&apos;s available
+          minus the safety buffer. While a vendor is in <b>dry run</b> (all are, for now), runs only record what they
+          would change — nothing is written. <Link to="/app/sync/runs">See all runs</Link>
+        </s-paragraph>
+        <fetcher.Form method="post">
+          <input type="hidden" name="intent" value="reconcile" />
+          <s-button type="submit" {...(fetcher.state !== "idle" ? { loading: true } : {})}>Run a reconcile now (dry)</s-button>
+        </fetcher.Form>
       </s-section>
 
       <s-section heading="Add a vendor app">

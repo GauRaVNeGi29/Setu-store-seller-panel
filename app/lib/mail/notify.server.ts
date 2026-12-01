@@ -204,6 +204,11 @@ export const mailSyncFailed = (db: PrismaClient, shop: string, error: string, no
 export const mailStoreCopyFailed = (db: PrismaClient, shop: string, what: string, error: string, now = new Date()) =>
   safely("store copy failed", async () => queueMail(db, shop, "admin_store_copy_failed", await teamAddresses(db, shop), { what, error }, { dedupe: `admin_store_copy_failed:${what}:${dayKey(now)}` }));
 
+/** A vendor's inventory sync failed, lost access, or wants a suspiciously large change: tell the team, once a day per vendor. */
+export const mailInventorySyncProblem = (db: PrismaClient, shop: string, vendorId: string, brand: string, problem: string, now = new Date()) =>
+  safely("inventory sync problem", async () =>
+    queueMail(db, shop, "admin_inventory_sync", await teamAddresses(db, shop), { brand, problem }, { vendorId, dedupe: `admin_inventory_sync:${vendorId}:${dayKey(now)}` }));
+
 /** A seller's address refused a mail: tell the team, once a day for each address. */
 export const mailBounced = (db: PrismaClient, shop: string, m: { toEmail: string; template: string; vendorId: string | null; audience: string }, now = new Date()) => safely("bounce", async () => {
   if (m.audience !== "seller") return;
