@@ -25,7 +25,7 @@ const VARIANTS_QUERY = `#graphql
         id sku barcode title inventoryQuantity
         selectedOptions { name value }
         product { title }
-        inventoryItem { id }
+        inventoryItem { id tracked }
       }
     }
   }`;
@@ -38,7 +38,7 @@ type VariantNode = {
   inventoryQuantity: number | null;
   selectedOptions: { name: string; value: string }[];
   product: { title: string };
-  inventoryItem: { id: string };
+  inventoryItem: { id: string; tracked: boolean };
 };
 
 export const gidNumber = (gid: string) => BigInt(gid.slice(gid.lastIndexOf("/") + 1));
@@ -51,7 +51,9 @@ const toVariant = (n: VariantNode): CatalogVariant => ({
   productTitle: n.product.title,
   variantTitle: n.title,
   options: n.selectedOptions.map((o) => o.value),
-  available: n.inventoryQuantity,
+  // An untracked variant has no meaningful count: null, so the reconcile
+  // skips its pair (reported as missing) instead of reading it as zero.
+  available: n.inventoryItem.tracked ? n.inventoryQuantity : null,
 });
 
 /** Pages through productVariants on whatever store the AdminGraphql speaks to. */
