@@ -177,6 +177,7 @@ model Vendor {
   files          VendorFile[]
   commissions    VendorCommission[]
   reviews        VendorReview[]
+  syncApp        VendorSyncApp?
 
   @@unique([shop, vendorName])
 }
@@ -607,4 +608,71 @@ model MailTemplateSetting {
   updatedAt DateTime @updatedAt
 
   @@id([shop, template])
+}
+
+// ---------------------------------------------------------------------------
+// Inventory sync: the read-only app installed on each vendor's own Shopify store
+// ---------------------------------------------------------------------------
+
+enum SyncAppStatus {
+  configured // the team saved the app's credentials; the vendor hasn't installed it yet
+  installed // the vendor installed it; the app holds a working token
+  needs_reinstall // the stored refresh token no longer works; the vendor must click the install link again
+  uninstalled // the vendor removed the app; its tokens are deleted
+}
+
+/// The "Setu Store Sync – <vendor>" app on one vendor's own Shopify store.
+/// One app per vendor (a custom-distribution install link works for a single
+/// store). The client secret and the token pair are stored encrypted
+/// (AES-256-GCM, same scheme as MailSetting) and never leave the server.
+/// Scopes are read-only: read_products and read_inventory. The tokens are
+/// expiring offline tokens (required for apps created from 1 Dec 2026): the
+/// access token lasts an hour, the refresh token 90 days and is replaced on
+/// every refresh.
+model VendorSyncApp {
+  id       String @id @default(cuid())
+  shop     String // the Setu Store shop this vendor sells on
+  vendorId String @unique
+  vendor   Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  /// The vendor's own store, e.g. "wearzing.myshopify.com" (lower-case).
+  vendorDomain String
+
+  clientId         String
+  clientSecretEnc  String // "v1:<iv>:<tag>:<data>"
+  clientSecretHint String // last 4 characters, to recognise it by
+
+  status        SyncAppStatus @default(configured)
+  installedAt   DateTime?
+  uninstalledAt DateTime?
+
+  // The expiring offline token pair, encrypted. Both replaced on every refresh.
+  accessTokenEnc        String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenEnc       String?
+  refreshTokenExpiresAt DateTime?
+  grantedScopes         String? // as returned by the token exchange
+
+  lastAuthError String? // why the last exchange or refresh failed; cleared on success
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  states SyncOAuthState[]
+
+  @@unique([shop, vendorDomain])
+}
+
+/// One OAuth attempt's `state` value. Only the hash is stored; it works once,
+/// within 10 minutes, and only for the app that started it.
+model SyncOAuthState {
+  id        String        @id @default(cuid())
+  tokenHash String        @unique
+  appId     String
+  app       VendorSyncApp @relation(fields: [appId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime      @default(now())
+
+  @@index([appId])
 }
