@@ -1,16 +1,20 @@
 import type { ActionFunctionArgs, LinksFunction, LoaderFunctionArgs, MetaFunction } from "react-router";
-import { Form, Link, redirect, useActionData, useNavigation } from "react-router";
+import { Form, Link, redirect, useActionData, useLoaderData, useNavigation } from "react-router";
 import db from "../db.server";
 import { clientIp, getIdentity, readSessionToken, sessionCookie, signUp, type SignupInput } from "../lib/portal/auth.server";
 import { portalShop } from "../lib/portal/context.server";
 import { MIN_PASSWORD } from "../lib/portal/rules";
-import { AuthLayout, Field, portalLinks } from "../lib/portal/ui";
+import { AuthLayout, Field, portalLinks, TermsField } from "../lib/portal/ui";
+import { portalLook } from "../lib/settings/look.server";
+import { currentTerms } from "../lib/terms/terms.server";
 
 /**
  * /portal/signup – create an account with the seller's own details only.
  * Business and brand details are filled in later, on My brand.
  * Invited email (added by the Setu Store team) → straight into the portal.
  * Any other email → "under review" until the team approves it.
+ * With Seller Terms and Conditions published (Settings in the app), the
+ * account is created only once the person has accepted the version in effect.
  */
 
 export const links: LinksFunction = portalLinks;
@@ -19,7 +23,9 @@ export const meta: MetaFunction = () => [{ title: "Create your account · Setu S
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const me = await getIdentity(db, portalShop(), readSessionToken(request));
   if (me) throw redirect(me.user.status === "active" ? "/portal" : "/portal/pending");
-  return null;
+  const shop = portalShop();
+  const [look, terms] = await Promise.all([portalLook(db, shop), currentTerms(db, shop)]);
+  return { look, terms };
 };
 
 const FIELDS: (keyof SignupInput)[] = ["name", "email", "phone", "password"];
@@ -28,12 +34,17 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const shop = portalShop();
   const form = await request.formData();
   const input = Object.fromEntries(FIELDS.map((k) => [k, String(form.get(k) ?? "").slice(0, 400)])) as SignupInput;
+  // The version counts only together with the tick.
+  const ticked = form.get("terms") === "on";
+  input.termsVersion = ticked ? String(form.get("termsVersion") ?? "").slice(0, 10) : "";
   const r = await signUp(db, input, { shop, ip: clientIp(request), userAgent: request.headers.get("user-agent") });
-  if (!r.ok) return { values: { ...input, password: "" }, errors: r.errors };
+  // After an error the tick is kept only if it was for the version now in effect.
+  if (!r.ok) return { values: { ...input, password: "" }, errors: r.errors, ticked: ticked && !r.errors.terms };
   return redirect(r.status === "active" ? "/portal" : "/portal/pending", { headers: { "Set-Cookie": sessionCookie(r.token, r.expiresAt) } });
 };
 
 export default function Signup() {
+  const { look, terms } = useLoaderData<typeof loader>();
   const data = useActionData<typeof action>();
   const busy = useNavigation().state !== "idle";
   const e = data?.errors ?? {};
@@ -41,10 +52,7 @@ export default function Signup() {
   const formError = e.form ?? (Object.keys(e).length ? "Please check the highlighted fields." : null);
 
   return (
-    <AuthLayout
-      title="Create your account"
-      lead="Start with your own details. You'll add your business and brand once you're in."
-    >
+    <AuthLayout look={look} title={look.signUpTitle} lead={look.signUpLead}>
       {formError && <p className="vp-msg vp-msg--error" role="alert">{formError}</p>}
       <Form method="post" noValidate>
         <Field name="name" label="Name" required autoComplete="name" defaultValue={v.name} error={e.name} />
@@ -53,6 +61,7 @@ export default function Signup() {
           hint="Add the country code if you're outside India, e.g. +91 98765 43210." />
         <Field name="password" label="Password" type="password" required autoComplete="new-password" error={e.password}
           hint={`At least ${MIN_PASSWORD} characters, with letters as well as numbers.`} />
+        {terms && <TermsField key={terms.version} terms={terms} error={e.terms} defaultChecked={data?.ticked} />}
         <button className="vp-btn vp-btn--block" type="submit" disabled={busy}>{busy ? "Creating your account…" : "Create account"}</button>
       </Form>
       <p className="vp-small vp-signup-note">

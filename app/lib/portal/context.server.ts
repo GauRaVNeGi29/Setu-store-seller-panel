@@ -1,6 +1,7 @@
 import { redirect } from "react-router";
 import db from "../../db.server";
 import { isAllowedShop } from "../guard.server";
+import { owesAcceptance } from "../terms/terms.server";
 import { getIdentity, readSessionToken, type PortalIdentity } from "./auth.server";
 
 /**
@@ -21,6 +22,7 @@ export type ActiveVendor = PortalIdentity & { shop: string; vendor: NonNullable<
 /**
  * Every page with order data starts here. Signed out → login.
  * Signed in but not yet approved → "under review" page, never order data.
+ * Seller terms published that this person hasn't accepted → the accept page.
  */
 export async function requireVendor(request: Request): Promise<ActiveVendor> {
   const shop = portalShop();
@@ -31,6 +33,8 @@ export async function requireVendor(request: Request): Promise<ActiveVendor> {
   if (identity.teamViewer && request.method !== "GET" && request.method !== "HEAD") {
     throw new Response("This is a read-only team view of the vendor portal. Nothing can be changed from it.", { status: 403 });
   }
+  // The team's read-only view looks at a seller's portal; it isn't the seller and accepts nothing.
+  if (!identity.teamViewer && (await owesAcceptance(db, shop, identity.user.termsVersion))) throw redirect("/portal/terms/accept");
   return { ...identity, shop, vendor: identity.vendor };
 }
 

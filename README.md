@@ -38,7 +38,7 @@ Custom Shopify app that will give Setu Store's vendors a secure place to see the
 
 ## The app in Shopify admin
 
-Five pages, each laid out the same way: tabs under the title, the main numbers, then tables.
+Each page is laid out the same way: tabs under the title, the main numbers, then tables.
 
 | Page | Route | What is there |
 |---|---|---|
@@ -47,6 +47,7 @@ Five pages, each laid out the same way: tabs under the title, the main numbers, 
 | **Shipping and orders** | `/app/orders` | Tabs: *Shipping* (waiting to ship by vendor, the store's delivery time, each seller's processing time and total), *Sales by vendor*, *Order sync*. |
 | **Reviews** | `/app/reviews` | Tabs: *All reviews* (every seller; narrow by seller, status or stars; hide with a reason, show again), *By seller* (rating and counts). |
 | **Mail** | `/app/mail` | Tabs: *Mails* (every mail the app sends: when, to whom, on or off, its words, send a test), *Log* (every mail and what happened to it; send again), *Team addresses* (who gets the team's mails), *Settings* (Resend key, sender, reply address, Test or Live, test list, webhook secret, and a check of them against Resend). |
+| **Settings** | `/app/settings` | Tabs: *Sign-in pages* (brand colour and wording of the portal's sign-in, registration and password pages, with a preview), *Seller terms* (write, publish and track the Seller Terms and Conditions), *Other settings* (links to the settings that live on other pages). |
 
 Shared pieces (tabs, number tiles, the review row) are in `app/lib/admin/ui.tsx`; the Dashboard's data in `app/lib/admin/dashboard.server.ts`.
 `tests/admin.render.db.test.ts` draws every page from its real loader data and writes plain-HTML copies to `.cache/admin-preview/`.
@@ -95,6 +96,16 @@ Buyers rate a seller from 1 to 5 stars, with an optional comment. Code: `app/lib
 - **Shopify app:** the vendor page lists the reviews; the team can hide one with a reason (the seller sees the reason) or show it again. Hidden reviews aren't counted. The **Reviews** page lists every seller's reviews with the same controls; *Vendors* shows each rating.
 - **Store listing:** the average and the number of reviews are copied to the seller's Marketplace seller entry (`rating`, `review_count`) for the theme.
 - **Not built yet:** the storefront form where buyers leave a review. Until then, `npm run reviews:sample` adds clearly labelled sample reviews on the development store only (`npm run reviews:sample -- remove` takes them out).
+
+## Seller terms and the sign-in pages (Settings)
+
+Code: `app/lib/terms/`, `app/lib/settings/look*.ts`, `app/routes/app.settings.tsx`, `app/routes/portal_.terms*.tsx`.
+
+- **Seller Terms and Conditions** are written on *Settings → Seller terms* as plain text (`#` starts a section heading, `-` a list point; never HTML). A draft is private to the team. **Publish** makes a new numbered version that is never changed afterwards. Text with `[square brackets]` left in it can't be published. "Start from an outline" fills an empty draft with a starting outline; it is not legal advice.
+- **Registering:** with a version published, the registration form shows an "I accept" tick and opens the terms in a window over the page (`<dialog>`; without scripts the link opens `/portal/terms`). The account is created only if the tick is for the version in effect; the server checks this, not just the browser. With nothing published, registration is as before.
+- **People who already have an account** are taken to `/portal/terms/accept` when they next open the portal, if a version published with "ask everyone to accept" is newer than what they accepted. Nothing else in the portal opens until they accept or sign out. The first version always asks everyone; a later one can be published as a small correction that asks nobody again. The team's read-only view of a seller's portal is never asked.
+- **What is kept:** each acceptance with its version, time, IP address and browser, and whether it was at registration or at sign-in (`TermsAcceptance`). *Settings → Seller terms* shows every version, how many people accepted it, and who still has to.
+- **Sign-in pages:** *Settings → Sign-in pages* sets the brand colour (side panel and buttons), the small label under "Setu Store", the side panel's headline, points and bottom line, the titles and introductions of the sign-in and registration pages, and a help line. Empty fields use the built-in wording. A colour too light for white text is refused. The rest of the portal keeps its own colours.
 
 ## Mail
 

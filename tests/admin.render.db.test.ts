@@ -45,6 +45,7 @@ const pages = {
   orders: await import("../app/routes/app.orders"),
   reviews: await import("../app/routes/app.reviews"),
   mail: await import("../app/routes/app.mail"),
+  settings: await import("../app/routes/app.settings"),
 };
 
 const db = new PrismaClient();
@@ -61,6 +62,9 @@ async function cleanup() {
   await db.mailMessage.deleteMany({ where: { shop } });
   await db.mailTemplateSetting.deleteMany({ where: { shop } });
   await db.mailSetting.deleteMany({ where: { shop } });
+  await db.termsAcceptance.deleteMany({ where: { shop } });
+  await db.termsVersion.deleteMany({ where: { shop } });
+  await db.portalSetting.deleteMany({ where: { shop } });
 }
 
 beforeAll(async () => {
@@ -193,6 +197,49 @@ describe("the team's pages draw from real data", () => {
 
     const team = await draw("mail", "/app/mail?view=team", "mail-team");
     for (const part of ["Team addresses", "Email addresses, one on each line (up to 10)", "alerts@setustore.test", "Save", "Sellers never see these addresses."]) expect(team, part).toContain(part);
+  });
+
+  it("Settings: the sign-in pages with a preview, the seller terms from draft to published, and where the other settings are", async () => {
+    const pagesView = await draw("settings", "/app/settings", "settings");
+    for (const part of [
+      "Settings", "Sign-in pages Seller terms Other settings", "Brand colour", "Small label under “Setu Store”", "Side panel", "Headline", "Up to three points under it",
+      "Sign-in page", "Registration page", "Help line under the form", "Save", "Preview", "Your Setu Store orders, in one place.", "A sketch of the page as you type.",
+    ]) expect(pagesView, part).toContain(part);
+    expect(pagesView).not.toContain("Go back to the built-in look");
+
+    const empty = await draw("settings", "/app/settings?view=terms", "settings-terms-empty");
+    for (const part of [
+      "No seller terms are published. Sellers can register without accepting anything.", "Title", "The terms", "Start from an outline", "It is not legal advice",
+      "How sellers will read it", "Nothing written yet.", "Save draft", "Publish as version 1", "This is the first version", "Publish version 1",
+    ]) expect(empty, part).toContain(part);
+    expect(empty).not.toContain("Published versions");
+
+    const { publishTerms, saveTermsDraft } = await import("../app/lib/terms/terms.server");
+    const { saveLook } = await import("../app/lib/settings/look.server");
+    const text = "# 1. About these terms\nThese terms are the agreement between Setu Store and the business that sells through it. By creating a seller account you accept them on its behalf.\n\n# 2. Orders\n- Pack each order within the processing time you gave.\n- Mark an order as shipped only once it has been handed over.";
+    await publishTerms(db, shop, "", text, true, "admin:team@setustore.test");
+    await saveTermsDraft(db, shop, "", `${text}\n\n# 3. Payment\nCommission is [rate]% of sales.`, "admin:team@setustore.test");
+    await saveLook(db, shop, { brandColor: "#1f3a5f", signInTitle: "Welcome back" }, "admin:team@setustore.test");
+    try {
+      const terms = await draw("settings", "/app/settings?view=terms&read=1", "settings-terms");
+      for (const part of [
+        "Version 1 is in effect since", "New sellers must accept it to register.", "have accepted what they need to.",
+        "1 part in [square brackets] is still to be filled in.", "Publish as version 2", "Ask everyone who already has an account to accept this version when they next sign in",
+        "Published versions", "In effect", "team@setustore.test", "Read", "1. About these terms", "Pack each order within the processing time you gave.",
+        "Still to accept", "haven't accepted version 1 yet", "owner@urban.example", "Nothing yet",
+      ]) expect(terms, part).toContain(part);
+      // The terms are text: nothing in them becomes markup.
+      expect(terms).not.toMatch(/<script/i);
+      const changed = await draw("settings", "/app/settings", "settings-own");
+      for (const part of ["Welcome back", "Go back to the built-in look", "Last changed"]) expect(changed, part).toContain(part);
+    } finally {
+      await db.termsAcceptance.deleteMany({ where: { shop } });
+      await db.termsVersion.deleteMany({ where: { shop } });
+      await db.portalSetting.deleteMany({ where: { shop } });
+    }
+
+    const other = await draw("settings", "/app/settings?view=other", "settings-other");
+    for (const part of ["Other settings", "Mail settings", "Team addresses", "Delivery time", "Commission"]) expect(other, part).toContain(part);
   });
 
   it("Mail settings: every value with where it comes from, and never the key itself", async () => {
