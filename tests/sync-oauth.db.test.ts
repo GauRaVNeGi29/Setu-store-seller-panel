@@ -104,6 +104,8 @@ describe("registering vendor apps", () => {
 describe("the install flow", () => {
   it("begins only for a configured store, with the read scopes and a state", async () => {
     await vendorWithApp();
+    // a pasted link often carries a trailing slash or the scheme; both are forgiven
+    expect(await beginInstall(db, `https://${VENDOR_DOMAIN}/`, BASE)).toContain("/admin/oauth/authorize");
     const to = await beginInstall(db, VENDOR_DOMAIN, BASE);
     expect(to).toContain(`https://${VENDOR_DOMAIN}/admin/oauth/authorize`);
     const q = new URL(to!).searchParams;
