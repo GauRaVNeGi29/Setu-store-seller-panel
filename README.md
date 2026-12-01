@@ -38,7 +38,7 @@ Custom Shopify app that will give Setu Store's vendors a secure place to see the
 
 ## The app in Shopify admin
 
-Six pages, each laid out the same way: tabs under the title, the main numbers, then tables.
+Each page is laid out the same way: tabs under the title, the main numbers, then tables.
 
 | Page | Route | What is there |
 |---|---|---|
