@@ -96,7 +96,7 @@ function service(answers: (number | "down")[] = []) {
 
 describe("the mails themselves", () => {
   it("every mail has a subject, words, and reads properly with its example", () => {
-    expect(TEMPLATE_KEYS.length).toBe(29);
+    expect(TEMPLATE_KEYS.length).toBe(30);
     for (const key of TEMPLATE_KEYS) {
       const t = TEMPLATES[key] as unknown as { sample: never; audience: string; name: string; when: string; to: string };
       const w = wordsFor(key, t.sample, "https://vendors.setustore.test");

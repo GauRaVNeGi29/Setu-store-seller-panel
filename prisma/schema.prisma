@@ -178,6 +178,9 @@ model Vendor {
   commissions    VendorCommission[]
   reviews        VendorReview[]
   syncApp        VendorSyncApp?
+  variantMappings VariantMapping[]
+  matchRuns      MatchRun[]
+  syncRuns       SyncRun[]
 
   @@unique([shop, vendorName])
 }
@@ -646,6 +649,14 @@ model VendorSyncApp {
   installedAt   DateTime?
   uninstalledAt DateTime?
 
+  /// While true (the default), reconcile runs only record what they would
+  /// change; nothing is written to Setu Store. Going live is a deliberate act.
+  dryRun Boolean @default(true)
+  /// Held back from what the vendor really has. 0 (the default, owner's call
+  /// 1 Dec 2026): Setu Store copies the exact count. Raise it per vendor if a
+  /// fast-selling vendor ever oversells in the sync lag window.
+  safetyBuffer Int @default(0)
+
   // The expiring offline token pair, encrypted. Both replaced on every refresh.
   accessTokenEnc        String?
   accessTokenExpiresAt  DateTime?
@@ -675,4 +686,128 @@ model SyncOAuthState {
   createdAt DateTime      @default(now())
 
   @@index([appId])
+}
+
+// ---------------------------------------------------------------------------
+// Inventory sync: which vendor variant is which Setu Store variant
+// ---------------------------------------------------------------------------
+
+enum MatchMethod {
+  sku // the same SKU on both sides
+  barcode // the same barcode on both sides
+  fuzzy // similar title and options; a person must approve it
+  manual // paired by hand by the team
+}
+
+enum MappingStatus {
+  proposed // found by the matcher; fuzzy ones wait here for approval
+  approved // syncs (once stage 4 writes); sku/barcode matches arrive approved
+  rejected // the team said these are not the same item; never re-proposed
+}
+
+/// One vendor variant paired with one Setu Store variant. Only approved rows
+/// ever drive a stock change. Numeric IDs are the number part of the gid.
+model VariantMapping {
+  id       String @id @default(cuid())
+  shop     String
+  vendorId String
+  vendor   Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  vendorVariantId       BigInt
+  vendorInventoryItemId BigInt
+  vendorSku             String?
+  vendorBarcode         String?
+  vendorTitle           String // "Druzy Agate Ring – Ocean", for people
+
+  setuVariantId       BigInt
+  setuInventoryItemId BigInt
+  setuSku             String?
+  setuTitle           String
+
+  matchMethod MatchMethod
+  confidence  Int // 0–100; 100 for sku/barcode/manual
+  status      MappingStatus @default(proposed)
+  decidedBy   String? // "admin:<email>" who approved or rejected
+  decidedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([shop, vendorVariantId])
+  @@unique([shop, setuVariantId])
+  @@index([vendorId, status])
+}
+
+/// One run of the matcher for one vendor: what it saw and what stayed unmapped.
+model MatchRun {
+  id       String   @id @default(cuid())
+  shop     String
+  vendorId String
+  vendor   Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  at       DateTime @default(now())
+
+  vendorVariants Int
+  setuVariants   Int
+  newSku         Int
+  newBarcode     Int
+  newFuzzy       Int
+
+  /// Variants with no partner, for the unmapped report:
+  /// [{ side: "vendor" | "setu", title, sku }]
+  unmapped Json
+
+  @@index([vendorId, at])
+}
+
+// ---------------------------------------------------------------------------
+// Inventory sync: reconcile runs and every change they make (or would make)
+// ---------------------------------------------------------------------------
+
+enum SyncRunMode {
+  dry // compares and records; writes nothing
+  live // writes to Setu Store (stage 4)
+}
+
+/// One reconcile pass for one vendor: what was compared and how it ended.
+model SyncRun {
+  id       String      @id @default(cuid())
+  shop     String
+  vendorId String
+  vendor   Vendor      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  at       DateTime    @default(now())
+  mode     SyncRunMode
+  trigger  String // "manual:admin:<email>" or "schedule"
+
+  variantsChecked Int     @default(0) // approved pairs compared
+  changes         Int     @default(0) // pairs whose quantity differed
+  /// Pairs whose vendor variant was missing from the vendor's catalogue this
+  /// run. Never zeroed: a missing read is not "sold out".
+  missing         Int     @default(0)
+  /// More than the cap share of pairs differed. A dry run still records them
+  /// all; a live run stops before writing anything.
+  capTriggered    Boolean @default(false)
+  error           String? // why the run stopped early; null when it finished
+
+  changeRows SyncChange[]
+
+  @@index([vendorId, at])
+  @@index([shop, at])
+}
+
+/// One quantity difference found by a run: what Setu Store shows and what it
+/// should show. `applied` stays false in dry runs and capped live runs.
+model SyncChange {
+  id    String  @id @default(cuid())
+  runId String
+  run   SyncRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  shop  String
+
+  title               String // "Druzy Agate Ring – Ocean"
+  sku                 String?
+  setuInventoryItemId BigInt
+  oldQty              Int // on Setu Store at the time of the run
+  newQty              Int // vendor's available − safety buffer, floor 0
+  applied             Boolean @default(false)
+
+  @@index([runId])
 }

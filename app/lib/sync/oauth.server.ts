@@ -34,7 +34,8 @@ export function isVendorShopDomain(shop: string): boolean {
   return /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shop);
 }
 
-export const normaliseShop = (shop: string) => shop.trim().toLowerCase();
+/** Lower-case, and without the stray "/" or "https://" a pasted link often carries. */
+export const normaliseShop = (shop: string) => shop.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/+$/, "");
 
 /** fetch, injectable so tests can fake Shopify's token endpoint. */
 export type Fetcher = (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{

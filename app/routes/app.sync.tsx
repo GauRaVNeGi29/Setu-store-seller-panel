@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { useFetcher, useLoaderData } from "react-router";
+import { Link, useFetcher, useLoaderData } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
-import { createSyncApp, listSyncApps, removeSyncApp, vendorsWithoutSyncApp } from "../lib/sync/apps.server";
+import { createSyncApp, listSyncApps, removeSyncApp, setSyncMode, vendorsWithoutSyncApp } from "../lib/sync/apps.server";
+import { reconcileAll } from "../lib/sync/reconcile.server";
 import { syncScopesText } from "../lib/sync/scopes";
 import { portalBaseUrl } from "../lib/portal/context.server";
 import { cell, headRow, input, muted, table, when } from "../lib/admin/ui";
@@ -19,11 +20,13 @@ import { cell, headRow, input, muted, table, when } from "../lib/admin/ui";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
-  return {
-    apps: await listSyncApps(db, session.shop),
-    vendors: await vendorsWithoutSyncApp(db, session.shop),
-    baseUrl: portalBaseUrl(request),
-  };
+  const [apps, vendors, pending] = await Promise.all([
+    listSyncApps(db, session.shop),
+    vendorsWithoutSyncApp(db, session.shop),
+    db.variantMapping.groupBy({ by: ["vendorId"], where: { shop: session.shop, status: "proposed" }, _count: true }),
+  ]);
+  const toApprove = Object.fromEntries(pending.map((p) => [p.vendorId, p._count]));
+  return { apps, vendors, toApprove, baseUrl: portalBaseUrl(request) };
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
@@ -44,6 +47,23 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   if (intent === "remove") {
     const ok = await removeSyncApp(db, session.shop, String(form.get("id") ?? ""), actor);
     return ok ? { ok: true, message: "Sync app removed." } : { ok: false, error: "Unknown sync app." };
+  }
+  if (intent === "set_mode") {
+    const dryRun = String(form.get("mode")) !== "live";
+    const ok = await setSyncMode(db, session.shop, String(form.get("id") ?? ""), dryRun, actor);
+    return ok
+      ? { ok: true, message: dryRun ? "Back to dry run: nothing will be written." : "Live: reconciles now write to Setu Store." }
+      : { ok: false, error: "Unknown sync app." };
+  }
+  if (intent === "reconcile") {
+    const outcomes = await reconcileAll(db, session.shop, `manual:${actor}`);
+    const ran = outcomes.filter((o) => o.ran);
+    if (!ran.length) return { ok: false, error: "No connected vendor has approved pairs yet." };
+    const problems = ran.filter((o) => o.error);
+    const changes = ran.reduce((n, o) => n + (o.changes ?? 0), 0);
+    return problems.length
+      ? { ok: false, error: `${problems.length} vendor(s) had problems — see the runs page.` }
+      : { ok: true, message: `Compared ${ran.length} vendor(s): ${changes} change(s) found. See the runs page.` };
   }
   return { ok: false, error: "Unknown action" };
 };
@@ -91,8 +111,15 @@ function AddForm({ vendors }: { vendors: { id: string; name: string }[] }) {
 }
 
 export default function SyncPage() {
-  const { apps, vendors, baseUrl } = useLoaderData<typeof loader>();
+  const { apps, vendors, toApprove, baseUrl } = useLoaderData<typeof loader>();
   const fetcher = useFetcher<typeof action>();
+  const shopify = useAppBridge();
+  useEffect(() => {
+    if (fetcher.state === "idle" && fetcher.data) {
+      if (fetcher.data.ok) shopify.toast.show(fetcher.data.message ?? "Done");
+      else shopify.toast.show(fetcher.data.error ?? "That didn't work", { isError: true });
+    }
+  }, [fetcher.state, fetcher.data, shopify]);
   return (
     <s-page heading="Inventory sync">
       <s-section heading="How it works">
@@ -117,7 +144,9 @@ export default function SyncPage() {
                 <th style={cell}>Client ID</th>
                 <th style={cell}>Secret</th>
                 <th style={cell}>Status</th>
+                <th style={cell}>Mode</th>
                 <th style={cell}>Installed</th>
+                <th style={cell}>Matches</th>
                 <th style={cell}>Problem</th>
                 <th style={cell}></th>
               </tr>
@@ -133,7 +162,25 @@ export default function SyncPage() {
                     {STATUS_TEXT[a.status] ?? a.status}
                     {a.status === "installed" && <div style={{ fontSize: 12, ...muted }}>token good until {when(a.tokenGoodUntil)}</div>}
                   </td>
+                  <td style={cell}>
+                    {a.dryRun ? "Dry run" : <b>Live</b>}
+                    <fetcher.Form
+                      method="post"
+                      onSubmit={(e) => {
+                        if (a.dryRun && !confirm(`Go LIVE for ${a.vendorName}? Reconciles will write real quantities to Setu Store.`)) e.preventDefault();
+                      }}
+                    >
+                      <input type="hidden" name="intent" value="set_mode" />
+                      <input type="hidden" name="id" value={a.id} />
+                      <input type="hidden" name="mode" value={a.dryRun ? "live" : "dry"} />
+                      <s-button type="submit" variant="tertiary">{a.dryRun ? "Go live" : "Back to dry run"}</s-button>
+                    </fetcher.Form>
+                  </td>
                   <td style={cell}>{when(a.installedAt)}</td>
+                  <td style={cell}>
+                    <Link to={`/app/sync/matches?vendor=${encodeURIComponent(a.vendorId)}`}>Matches</Link>
+                    {toApprove[a.vendorId] ? <span style={{ marginLeft: 6, fontSize: 12, color: "#8a1f11" }}>{toApprove[a.vendorId]} to approve</span> : null}
+                  </td>
                   <td style={{ ...cell, color: a.lastAuthError ? "#8a1f11" : undefined }}>{a.lastAuthError ?? "—"}</td>
                   <td style={cell}>
                     <fetcher.Form method="post" onSubmit={(e) => { if (!confirm("Remove this sync app and its stored credentials?")) e.preventDefault(); }}>
@@ -147,6 +194,19 @@ export default function SyncPage() {
             </tbody>
           </table>
         )}
+      </s-section>
+
+      <s-section heading="Reconcile">
+        <s-paragraph>
+          A reconcile compares every approved pair&apos;s quantity: Setu Store should show exactly what the vendor has
+          (minus that vendor&apos;s safety buffer, if one is set). A vendor in <b>dry run</b> only gets changes
+          recorded; a vendor switched <b>live</b> gets them written to Setu Store, under the safety cap.{" "}
+          <Link to="/app/sync/runs">See all runs</Link>
+        </s-paragraph>
+        <fetcher.Form method="post">
+          <input type="hidden" name="intent" value="reconcile" />
+          <s-button type="submit" {...(fetcher.state !== "idle" ? { loading: true } : {})}>Run a reconcile now</s-button>
+        </fetcher.Form>
       </s-section>
 
       <s-section heading="Add a vendor app">

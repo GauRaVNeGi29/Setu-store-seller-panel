@@ -285,6 +285,14 @@ export const TEMPLATES = {
       lines: ["The app couldn't copy orders from Shopify, so vendors may not see their latest orders.", `What went wrong: ${d.error}`, inApp("Shipping and orders → Order sync, and choose “Resync all orders”")],
     }),
   }),
+  admin_inventory_sync: t<{ brand: string; problem: string }>({
+    audience: "admin", group: "Team alerts", name: "Inventory sync needs attention", when: "A vendor's stock sync fails, loses access, or wants to change an unusually large share of their stock (at most once a day per vendor)", to: "Team addresses",
+    sample: { brand: "Wear Zing", problem: "Reading the vendor's catalogue failed: the vendor's store answered 500." },
+    words: (d) => ({
+      subject: `Inventory sync needs attention: ${d.brand}`,
+      lines: [`${d.brand}'s stock could not be kept in step with their store. No stock was changed.`, `What happened: ${d.problem}`, inApp("Inventory sync, where the vendor's row shows the details")],
+    }),
+  }),
   admin_store_copy_failed: t<{ what: string; error: string }>({
     audience: "admin", group: "Team alerts", name: "Store update failed", when: "A vendor's store listing or the delivery time fails to reach the store (at most once a day each)", to: "Team addresses",
     sample: { what: "Ashnur's store listing", error: "The app isn't allowed to change store entries." },
