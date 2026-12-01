@@ -1,5 +1,5 @@
 import type { LoaderFunctionArgs } from "react-router";
-import { useLoaderData } from "react-router";
+import { isRouteErrorResponse, useLoaderData, useRouteError } from "react-router";
 import db from "../db.server";
 import { completeInstall, type Fetcher } from "../lib/sync/oauth.server";
 import { vendorAccessToken } from "../lib/sync/tokens.server";
@@ -13,7 +13,10 @@ import { portalBaseUrl } from "../lib/portal/context.server";
  */
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const result = await completeInstall(db, new URL(request.url), fetch as unknown as Fetcher);
-  if (!result.ok) throw new Response(`The install could not be completed: ${result.reason}.`, { status: result.status });
+  if (!result.ok) {
+    console.error(`[inventory-sync] install callback refused: ${result.reason}`);
+    throw new Response(`The install could not be completed: ${result.reason}.`, { status: result.status });
+  }
 
   // Make sure their store tells us if the app is ever removed. Not fatal if
   // it fails: the state shows on the team's Sync page and a reinstall retries it.
@@ -39,6 +42,21 @@ export default function SyncInstalled() {
         else, and you can remove it any time under <b>Settings &rarr; Apps and sales channels</b> in your Shopify admin.
       </p>
       <p style={{ fontSize: 14, color: "#777" }}>You can close this page.</p>
+    </main>
+  );
+}
+
+/** Shows what was refused and why, instead of a bare status code. */
+export function ErrorBoundary() {
+  const error = useRouteError();
+  const reason = isRouteErrorResponse(error) ? String(error.data) : "Something went wrong on our side.";
+  return (
+    <main style={{ maxWidth: 480, margin: "15vh auto 0", padding: "0 20px", fontFamily: "system-ui, sans-serif", textAlign: "center" }}>
+      <h1 style={{ fontSize: 22 }}>The connection didn&apos;t go through</h1>
+      <p style={{ fontSize: 15, lineHeight: 1.6, color: "#444" }}>{reason}</p>
+      <p style={{ fontSize: 14, color: "#777" }}>
+        Nothing was changed. Please open the install link again, or tell the Setu Store team what this page says.
+      </p>
     </main>
   );
 }
