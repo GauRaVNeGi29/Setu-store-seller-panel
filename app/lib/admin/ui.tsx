@@ -64,6 +64,8 @@ const ACTIVITY: Record<string, string> = {
   "sync.mapping.approved": "Product pair approved",
   "sync.mapping.rejected": "Product pair rejected",
   "sync.reconcile.run": "Inventory reconcile ran",
+  "sync.app.live": "Inventory sync switched to live for a vendor",
+  "sync.app.dry_run": "Inventory sync switched back to dry run for a vendor",
   "password.reset": "Password reset",
   "password.reset_requested": "Password reset asked for",
   "login.locked": "Sign-in locked after failed attempts",

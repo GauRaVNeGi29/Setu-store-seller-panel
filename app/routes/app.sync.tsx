@@ -5,7 +5,7 @@ import { useAppBridge } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
-import { createSyncApp, listSyncApps, removeSyncApp, vendorsWithoutSyncApp } from "../lib/sync/apps.server";
+import { createSyncApp, listSyncApps, removeSyncApp, setSyncMode, vendorsWithoutSyncApp } from "../lib/sync/apps.server";
 import { reconcileAll } from "../lib/sync/reconcile.server";
 import { syncScopesText } from "../lib/sync/scopes";
 import { portalBaseUrl } from "../lib/portal/context.server";
@@ -47,6 +47,13 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   if (intent === "remove") {
     const ok = await removeSyncApp(db, session.shop, String(form.get("id") ?? ""), actor);
     return ok ? { ok: true, message: "Sync app removed." } : { ok: false, error: "Unknown sync app." };
+  }
+  if (intent === "set_mode") {
+    const dryRun = String(form.get("mode")) !== "live";
+    const ok = await setSyncMode(db, session.shop, String(form.get("id") ?? ""), dryRun, actor);
+    return ok
+      ? { ok: true, message: dryRun ? "Back to dry run: nothing will be written." : "Live: reconciles now write to Setu Store." }
+      : { ok: false, error: "Unknown sync app." };
   }
   if (intent === "reconcile") {
     const outcomes = await reconcileAll(db, session.shop, `manual:${actor}`);
@@ -137,6 +144,7 @@ export default function SyncPage() {
                 <th style={cell}>Client ID</th>
                 <th style={cell}>Secret</th>
                 <th style={cell}>Status</th>
+                <th style={cell}>Mode</th>
                 <th style={cell}>Installed</th>
                 <th style={cell}>Matches</th>
                 <th style={cell}>Problem</th>
@@ -153,6 +161,20 @@ export default function SyncPage() {
                   <td style={cell}>
                     {STATUS_TEXT[a.status] ?? a.status}
                     {a.status === "installed" && <div style={{ fontSize: 12, ...muted }}>token good until {when(a.tokenGoodUntil)}</div>}
+                  </td>
+                  <td style={cell}>
+                    {a.dryRun ? "Dry run" : <b>Live</b>}
+                    <fetcher.Form
+                      method="post"
+                      onSubmit={(e) => {
+                        if (a.dryRun && !confirm(`Go LIVE for ${a.vendorName}? Reconciles will write real quantities to Setu Store.`)) e.preventDefault();
+                      }}
+                    >
+                      <input type="hidden" name="intent" value="set_mode" />
+                      <input type="hidden" name="id" value={a.id} />
+                      <input type="hidden" name="mode" value={a.dryRun ? "live" : "dry"} />
+                      <s-button type="submit" variant="tertiary">{a.dryRun ? "Go live" : "Back to dry run"}</s-button>
+                    </fetcher.Form>
                   </td>
                   <td style={cell}>{when(a.installedAt)}</td>
                   <td style={cell}>
@@ -176,13 +198,14 @@ export default function SyncPage() {
 
       <s-section heading="Reconcile">
         <s-paragraph>
-          A reconcile compares every approved pair&apos;s quantity: Setu Store should show the vendor&apos;s available
-          minus the safety buffer. While a vendor is in <b>dry run</b> (all are, for now), runs only record what they
-          would change — nothing is written. <Link to="/app/sync/runs">See all runs</Link>
+          A reconcile compares every approved pair&apos;s quantity: Setu Store should show exactly what the vendor has
+          (minus that vendor&apos;s safety buffer, if one is set). A vendor in <b>dry run</b> only gets changes
+          recorded; a vendor switched <b>live</b> gets them written to Setu Store, under the safety cap.{" "}
+          <Link to="/app/sync/runs">See all runs</Link>
         </s-paragraph>
         <fetcher.Form method="post">
           <input type="hidden" name="intent" value="reconcile" />
-          <s-button type="submit" {...(fetcher.state !== "idle" ? { loading: true } : {})}>Run a reconcile now (dry)</s-button>
+          <s-button type="submit" {...(fetcher.state !== "idle" ? { loading: true } : {})}>Run a reconcile now</s-button>
         </fetcher.Form>
       </s-section>
 

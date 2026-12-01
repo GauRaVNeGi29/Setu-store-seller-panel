@@ -47,6 +47,17 @@ export async function createSyncApp(
   return { ok: true, id: row.id };
 }
 
+/** Dry run (records only) or live (writes to Setu Store). Going live is the team's deliberate act. */
+export async function setSyncMode(db: PrismaClient, shop: string, id: string, dryRun: boolean, actor: string): Promise<boolean> {
+  const app = await db.vendorSyncApp.findFirst({ where: { id, shop } });
+  if (!app) return false;
+  await db.vendorSyncApp.update({ where: { id: app.id }, data: { dryRun } });
+  await db.auditLog.create({
+    data: { shop, actor, action: dryRun ? "sync.app.dry_run" : "sync.app.live", target: `vendor:${app.vendorId}`, detail: { vendorDomain: app.vendorDomain } },
+  });
+  return true;
+}
+
 export async function removeSyncApp(db: PrismaClient, shop: string, id: string, actor: string): Promise<boolean> {
   const app = await db.vendorSyncApp.findFirst({ where: { id, shop } });
   if (!app) return false;
@@ -72,6 +83,7 @@ export async function listSyncApps(db: PrismaClient, shop: string) {
     clientId: a.clientId,
     clientSecretHint: a.clientSecretHint,
     status: a.status,
+    dryRun: a.dryRun,
     installedAt: a.installedAt?.toISOString() ?? null,
     uninstalledAt: a.uninstalledAt?.toISOString() ?? null,
     tokenGoodUntil: a.accessTokenExpiresAt?.toISOString() ?? null,
