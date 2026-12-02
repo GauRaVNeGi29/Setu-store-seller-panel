@@ -121,8 +121,8 @@ export default function Dashboard() {
             ? `Setu Store can mirror your own store's stock (${stockSync.domain}), so you never update quantities here yourself.`
             : `The connection to ${stockSync.domain} stopped working or was removed — one click sets it up again.`}{" "}
           The connection can only <b>view</b> your products and stock levels, nothing else, and you can remove it any time in your
-          store's admin under Apps. Your store's owner connects it here:{" "}
-          <a className="vp-btn" href={stockSync.installUrl} target="_blank" rel="noopener" style={{ marginTop: 8, display: "inline-block" }}>
+          store&apos;s admin under Apps. Your store&apos;s owner connects it here:{" "}
+          <a className="vp-btn" href={stockSync.installUrl} target="_blank" rel="noreferrer" style={{ marginTop: 8, display: "inline-block" }}>
             {stockSync.state === "configured" ? "Connect my Shopify store" : "Reconnect my Shopify store"}
           </a>
         </div>
