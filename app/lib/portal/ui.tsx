@@ -371,3 +371,79 @@ export function FileField({ name, label, current, accept, hint, error, removable
     </div>
   );
 }
+
+// ---------------------------------------------------------------------------
+// reCAPTCHA v3 on the sign-in and registration forms
+// ---------------------------------------------------------------------------
+
+declare global {
+  interface Window {
+    grecaptcha?: { ready: (fn: () => void) => void; execute: (key: string, opts: { action: string }) => Promise<string> };
+  }
+}
+
+/**
+ * The captcha for one form. Spread `form` onto the <Form> and put `field`
+ * inside it; with the captcha off (null) both are empty and nothing happens.
+ *
+ *  - v2 renders the "I'm not a robot" box; Google's widget puts its answer
+ *    into the form by itself, so the submit isn't touched.
+ *  - v3 is invisible: on submit a fresh token is fetched and the form is
+ *    sent again with it.
+ *
+ * If Google's script is blocked, the form is sent without a token either way
+ * and the server answers with its plain try-again message.
+ */
+export function useCaptcha(captcha: { siteKey: string; version: "v2" | "v3" } | null, action: string) {
+  const siteKey = captcha?.version === "v3" ? captcha.siteKey : null;
+  const tokenRef = useRef<HTMLInputElement>(null);
+  const passing = useRef(false);
+
+  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    if (!siteKey) return;
+    if (passing.current) {
+      passing.current = false;
+      return;
+    }
+    const g = window.grecaptcha;
+    if (!g) return; // script blocked or not loaded yet: the server explains
+    e.preventDefault();
+    const form = e.currentTarget;
+    const send = () => {
+      passing.current = true;
+      form.requestSubmit();
+    };
+    try {
+      g.ready(() =>
+        g.execute(siteKey, { action }).then((token) => {
+          if (tokenRef.current) tokenRef.current.value = token;
+          send();
+        }, send),
+      );
+    } catch {
+      send();
+    }
+  };
+
+  if (captcha?.version === "v2") {
+    return {
+      form: {},
+      field: (
+        <>
+          <div className="g-recaptcha" data-sitekey={captcha.siteKey} style={{ marginBottom: 16 }} />
+          <script src="https://www.google.com/recaptcha/api.js" async defer />
+        </>
+      ),
+    };
+  }
+
+  return {
+    form: siteKey ? { onSubmit } : {},
+    field: siteKey ? (
+      <>
+        <input ref={tokenRef} type="hidden" name="captcha" />
+        <script src={`https://www.google.com/recaptcha/api.js?render=${encodeURIComponent(siteKey)}`} async />
+      </>
+    ) : null,
+  };
+}

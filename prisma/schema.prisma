@@ -486,6 +486,15 @@ model PortalSetting {
   signUpLead   String?
   helpText     String? // shown under the form, e.g. who to write to for help
 
+  // reCAPTCHA on the sign-in and registration pages. Both keys saved = on;
+  // either missing = off. The version decides the experience: v2 is the visible
+  // "I'm not a robot" box, v3 is invisible scoring. The keys must be created
+  // for the same version. The secret is stored sealed; only its hint is readable.
+  recaptchaSiteKey    String?
+  recaptchaSecretEnc  String? // "v1:<iv>:<tag>:<data>"
+  recaptchaSecretHint String?
+  recaptchaVersion    RecaptchaVersion @default(v3)
+
   // Seller terms: the draft being edited. Publishing copies it into TermsVersion.
   termsDraftTitle String?
   termsDraftBody  String?   @db.Text
@@ -822,4 +831,9 @@ model SyncWebhookEvent {
   receivedAt   DateTime @default(now())
 
   @@index([shop, receivedAt])
+}
+
+enum RecaptchaVersion {
+  v2 // the visible "I'm not a robot" checkbox
+  v3 // invisible, score-based
 }

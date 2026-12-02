@@ -9,6 +9,7 @@ import { cleanColor, DEFAULT_LOOK, LOOK_LIMITS, shades, type Look } from "../lib
 import { lookSettings, saveLook } from "../lib/settings/look.server";
 import { parseTerms, TERMS_BODY_MAX, TERMS_DEFAULT_TITLE, TERMS_STARTER, TERMS_TITLE_MAX, termsDate, type TermsBlock } from "../lib/terms/format";
 import { publishTerms, saveTermsDraft, termsOverview, termsVersionText } from "../lib/terms/terms.server";
+import { captchaSettings, saveCaptcha, type CaptchaSettings } from "../lib/portal/captcha.server";
 
 /**
  * Settings: the things the team sets once and changes now and then.
@@ -26,12 +27,13 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
   const q = new URL(request.url).searchParams;
   const view: View = (VIEWS as readonly string[]).includes(q.get("view") ?? "") ? (q.get("view") as View) : "pages";
-  const [pages, terms, reading] = await Promise.all([
+  const [pages, terms, reading, captcha] = await Promise.all([
     view === "pages" ? lookSettings(db, session.shop) : Promise.resolve(null),
     termsOverview(db, session.shop),
     view === "terms" && q.get("read") ? termsVersionText(db, session.shop, Number(q.get("read"))) : Promise.resolve(null),
+    view === "pages" ? captchaSettings(db, session.shop) : Promise.resolve(null),
   ]);
-  return { view, pages, terms, reading };
+  return { view, pages, terms, reading, captcha };
 };
 
 export const action = async ({ request }: ActionFunctionArgs): Promise<ActionResult> => {
@@ -54,6 +56,9 @@ export const action = async ({ request }: ActionFunctionArgs): Promise<ActionRes
     const r = await saveLook(db, session.shop, {}, actor);
     return { intent, ...(r.ok ? { ok: true, message: "The sign-in pages are back to the built-in look." } : r) };
   }
+  if (intent === "captcha_save") {
+    return { intent, ...(await saveCaptcha(db, session.shop, { siteKey: f("siteKey"), secret: f("secret"), version: f("version"), remove: f("remove") === "on" }, actor)) };
+  }
   if (intent === "terms_draft") return { intent, ...(await saveTermsDraft(db, session.shop, f("title"), f("body"), actor)) };
   if (intent === "terms_publish") {
     if (f("sure") !== "on") return { intent, ok: false, error: "Tick the box to confirm, then publish." };
@@ -63,7 +68,7 @@ export const action = async ({ request }: ActionFunctionArgs): Promise<ActionRes
 };
 
 export default function Settings() {
-  const { view, pages, terms, reading } = useLoaderData<typeof loader>();
+  const { view, pages, terms, reading, captcha } = useLoaderData<typeof loader>();
   return (
     <s-page heading="Settings">
       <Tabs label="Settings" current={view} tabs={[
@@ -72,6 +77,7 @@ export default function Settings() {
         { id: "other", label: "Other settings", to: "/app/settings?view=other" },
       ]} />
       {view === "pages" && pages && <SignInPages key={pages.updatedAt ?? "new"} s={pages} />}
+      {view === "pages" && captcha && <Captcha key={`${captcha.siteKey ?? ""}:${captcha.secretHint ?? ""}`} c={captcha} />}
       {view === "terms" && <SellerTerms key={`${terms.current?.version ?? 0}:${terms.draft.savedAt ?? ""}`} t={terms} reading={reading} />}
       {view === "other" && <Other />}
     </s-page>
@@ -81,6 +87,60 @@ export default function Settings() {
 // ---------------------------------------------------------------------------
 // Sign-in pages
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// reCAPTCHA (v3) on the sign-in and registration pages
+// ---------------------------------------------------------------------------
+
+function Captcha({ c }: { c: CaptchaSettings }) {
+  const fetcher = useFetcher<typeof action>();
+  const result = fetcher.data && fetcher.data.intent === "captcha_save" ? fetcher.data : null;
+  const busy = fetcher.state !== "idle";
+  return (
+    <s-section heading="reCAPTCHA">
+      <s-paragraph>
+        Protects the portal&apos;s sign-in and registration from bots. Create a key pair at google.com/recaptcha
+        <b> for the version you choose here</b> &mdash; v2 is the visible &ldquo;I&apos;m not a robot&rdquo; box, v3 is
+        invisible scoring; their keys are not interchangeable. Add the portal&apos;s domain to the key, save both keys,
+        and it&apos;s on. Clear it any time &mdash; the pages work either way.{" "}
+        {c.enabled ? `It is ON (${c.version}).` : "It is currently OFF."}
+        {c.secretUnreadable && " The saved secret can't be read any more (the server's secret changed) — save the keys again."}
+      </s-paragraph>
+      {result && !result.ok && <s-banner tone="critical">{result.error}</s-banner>}
+      {result?.ok && <s-banner tone="success">{result.message}</s-banner>}
+      <fetcher.Form method="post">
+        <input type="hidden" name="intent" value="captcha_save" />
+        <div style={{ display: "flex", gap: 16, marginBottom: 10, fontSize: 13 }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <input type="radio" name="version" value="v2" defaultChecked={c.version === "v2"} /> v2 &mdash; &ldquo;I&apos;m not a robot&rdquo; box
+          </label>
+          <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <input type="radio" name="version" value="v3" defaultChecked={c.version === "v3"} /> v3 &mdash; invisible
+          </label>
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end" }}>
+          <label style={{ fontSize: 13 }}>Site key<br />
+            <input name="siteKey" defaultValue={c.siteKey ?? ""} autoComplete="off" style={{ ...input, minWidth: 320 }} />
+          </label>
+          <label style={{ fontSize: 13 }}>Secret key{c.secretHint ? ` (saved, ends …${c.secretHint})` : ""}<br />
+            <input name="secret" type="password" autoComplete="off" placeholder={c.secretHint ? "Leave empty to keep the saved one" : ""} style={{ ...input, minWidth: 320 }} />
+          </label>
+          <s-button type="submit" {...(busy ? { loading: true } : {})}>Save</s-button>
+          {c.enabled && (
+            <label style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}>
+              <input type="checkbox" name="remove" /> switch off and forget the keys
+            </label>
+          )}
+        </div>
+      </fetcher.Form>
+      <s-paragraph>
+        The secret is stored encrypted and never shown again. A refused attempt is asked to try again (with v3,
+        Google scores below <b>0.5</b> are refused); if Google itself can&apos;t be reached, sellers are let through
+        rather than locked out.
+      </s-paragraph>
+    </s-section>
+  );
+}
 
 const label = { display: "grid", gap: 4, fontSize: 13 } as const;
 const help = { fontSize: 12, color: "#616161" } as const;
