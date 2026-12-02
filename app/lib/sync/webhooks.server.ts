@@ -20,7 +20,7 @@ export function verifyWebhookHmac(rawBody: string, givenBase64: string, clientSe
 }
 
 export type VendorWebhook =
-  | { ok: true; appId: string; topic: string; vendorDomain: string }
+  | { ok: true; appId: string; shop: string; topic: string; vendorDomain: string }
   | { ok: false; status: number; reason: string };
 
 /** Checks headers and signature; decides nothing about the topic. */
@@ -41,7 +41,7 @@ export async function verifyVendorWebhook(
   const secret = unsealSecret(app.clientSecretEnc, env);
   if (!secret || !verifyWebhookHmac(rawBody, hmac, secret)) return { ok: false, status: 401, reason: "invalid HMAC" };
 
-  return { ok: true, appId: app.id, topic, vendorDomain };
+  return { ok: true, appId: app.id, shop: app.shop, topic, vendorDomain };
 }
 
 /**
@@ -69,11 +69,14 @@ export async function handleUninstalled(db: PrismaClient, appId: string, now: ()
 }
 
 /**
- * After an install: make sure the vendor's store sends app/uninstalled to us.
- * Uses the fresh access token. A failure here is reported, not fatal: the
- * sync still works, and the subscription is tried again on the next install.
+ * After an install (or on demand): make sure the vendor's store sends us the
+ * topics the sync lives on. "Taken" answers mean the subscription already
+ * exists - fine. A failure is reported, not fatal: the reconcile still works,
+ * and install retries it.
  */
-export async function ensureUninstallWebhook(
+export const SYNC_WEBHOOK_TOPICS = ["APP_UNINSTALLED", "INVENTORY_LEVELS_UPDATE", "PRODUCTS_UPDATE"] as const;
+
+export async function ensureSyncWebhooks(
   fetcher: Fetcher,
   vendorDomain: string,
   accessToken: string,
@@ -81,28 +84,34 @@ export async function ensureUninstallWebhook(
   apiVersion = "2026-10",
 ): Promise<{ ok: boolean; error?: string }> {
   const address = `${baseUrl.replace(/\/+$/, "")}/sync/webhooks`;
-  const res = await fetcher(`https://${vendorDomain}/admin/api/${apiVersion}/graphql.json`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Shopify-Access-Token": accessToken },
-    body: JSON.stringify({
-      query: `#graphql
-        mutation SetuSyncUninstallHook($topic: WebhookSubscriptionTopic!, $sub: WebhookSubscriptionInput!) {
-          webhookSubscriptionCreate(topic: $topic, webhookSubscription: $sub) {
-            webhookSubscription { id }
-            userErrors { message }
-          }
-        }`,
-      variables: { topic: "APP_UNINSTALLED", sub: { callbackUrl: address, format: "JSON" } },
-    }),
-  });
-  if (!res.ok) return { ok: false, error: `webhook subscription failed (${res.status})` };
-  const body = (await res.json()) as {
-    data?: { webhookSubscriptionCreate?: { webhookSubscription?: { id: string } | null; userErrors?: { message: string }[] } };
-    errors?: { message: string }[];
-  };
-  const errs = [...(body.errors ?? []), ...(body.data?.webhookSubscriptionCreate?.userErrors ?? [])]
-    .map((e) => e.message)
-    // "has already been taken": the subscription exists from an earlier install - that's fine.
-    .filter((m) => !/taken/i.test(m));
-  return errs.length ? { ok: false, error: errs.join("; ") } : { ok: true };
+  const problems: string[] = [];
+  for (const topic of SYNC_WEBHOOK_TOPICS) {
+    const res = await fetcher(`https://${vendorDomain}/admin/api/${apiVersion}/graphql.json`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Shopify-Access-Token": accessToken },
+      body: JSON.stringify({
+        query: `#graphql
+          mutation SetuSyncWebhook($topic: WebhookSubscriptionTopic!, $sub: WebhookSubscriptionInput!) {
+            webhookSubscriptionCreate(topic: $topic, webhookSubscription: $sub) {
+              webhookSubscription { id }
+              userErrors { message }
+            }
+          }`,
+        variables: { topic, sub: { callbackUrl: address, format: "JSON" } },
+      }),
+    });
+    if (!res.ok) {
+      problems.push(`${topic}: subscription failed (${res.status})`);
+      continue;
+    }
+    const body = (await res.json()) as {
+      data?: { webhookSubscriptionCreate?: { webhookSubscription?: { id: string } | null; userErrors?: { message: string }[] } };
+      errors?: { message: string }[];
+    };
+    const errs = [...(body.errors ?? []), ...(body.data?.webhookSubscriptionCreate?.userErrors ?? [])]
+      .map((e) => e.message)
+      .filter((m) => !/taken/i.test(m));
+    if (errs.length) problems.push(`${topic}: ${errs.join("; ")}`);
+  }
+  return problems.length ? { ok: false, error: problems.join(" / ") } : { ok: true };
 }

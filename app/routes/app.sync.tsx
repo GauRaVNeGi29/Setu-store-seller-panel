@@ -7,6 +7,9 @@ import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { createSyncApp, listSyncApps, removeSyncApp, setSyncMode, vendorsWithoutSyncApp } from "../lib/sync/apps.server";
 import { reconcileAll } from "../lib/sync/reconcile.server";
+import { vendorAccessToken } from "../lib/sync/tokens.server";
+import { ensureSyncWebhooks } from "../lib/sync/webhooks.server";
+import type { Fetcher } from "../lib/sync/oauth.server";
 import { syncScopesText } from "../lib/sync/scopes";
 import { portalBaseUrl } from "../lib/portal/context.server";
 import { cell, headRow, input, muted, table, when } from "../lib/admin/ui";
@@ -54,6 +57,16 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return ok
       ? { ok: true, message: dryRun ? "Back to dry run: nothing will be written." : "Live: reconciles now write to Setu Store." }
       : { ok: false, error: "Unknown sync app." };
+  }
+  if (intent === "refresh_webhooks") {
+    const app = await db.vendorSyncApp.findFirst({ where: { id: String(form.get("id") ?? ""), shop: session.shop } });
+    if (!app || app.status !== "installed") return { ok: false, error: "That vendor isn't connected." };
+    const token = await vendorAccessToken(db, app, fetch as unknown as Fetcher);
+    if (!token.ok) return { ok: false, error: `No working token: ${token.reason}` };
+    const hooks = await ensureSyncWebhooks(fetch as unknown as Fetcher, app.vendorDomain, token.accessToken, portalBaseUrl(request));
+    return hooks.ok
+      ? { ok: true, message: "Webhooks point at this server now." }
+      : { ok: false, error: hooks.error ?? "Webhook subscription failed." };
   }
   if (intent === "reconcile") {
     const outcomes = await reconcileAll(db, session.shop, `manual:${actor}`);
@@ -179,6 +192,13 @@ export default function SyncPage() {
                   <td style={cell}>{when(a.installedAt)}</td>
                   <td style={cell}>
                     <Link to={`/app/sync/matches?vendor=${encodeURIComponent(a.vendorId)}`}>Matches</Link>
+                    {a.status === "installed" && (
+                      <fetcher.Form method="post" style={{ display: "inline-block", marginLeft: 8 }}>
+                        <input type="hidden" name="intent" value="refresh_webhooks" />
+                        <input type="hidden" name="id" value={a.id} />
+                        <s-button type="submit" variant="tertiary">Refresh webhooks</s-button>
+                      </fetcher.Form>
+                    )}
                     {toApprove[a.vendorId] ? <span style={{ marginLeft: 6, fontSize: 12, color: "#8a1f11" }}>{toApprove[a.vendorId]} to approve</span> : null}
                   </td>
                   <td style={{ ...cell, color: a.lastAuthError ? "#8a1f11" : undefined }}>{a.lastAuthError ?? "—"}</td>
