@@ -18,6 +18,15 @@
     } catch (e) {
       T = {};
     }
+    /* Liquid's translate filter HTML-escapes ("couldn't" arrives as "couldn&#39;t");
+       these strings go on the page as text, so the entities are undone here. */
+    var crate = document.createElement("textarea");
+    for (var key in T) {
+      if (typeof T[key] === "string") {
+        crate.innerHTML = T[key];
+        T[key] = crate.value;
+      }
+    }
     var status = q("status"), list = q("list"), more = q("more"), bars = q("bars"), sort = q("sort");
     var started = false, page = 1;
 
@@ -125,11 +134,15 @@
     function get(extra) {
       return fetch(base + "&sort=" + encodeURIComponent(sort.value) + extra, { headers: { Accept: "application/json" }, credentials: "same-origin" })
         .then(function (r) {
-          return r.json();
-        })
-        .then(function (data) {
-          if (!data || !data.ok) throw new Error("not ok");
-          return data;
+          return r.json().then(function (data) {
+            if (!data || !data.ok) {
+              var problem = new Error("not ok");
+              /* 404: this seller has no reviews entry at all - a quiet fact, not a hiccup. */
+              problem.noReviewsPage = r.status === 404;
+              throw problem;
+            }
+            return data;
+          });
         });
     }
 
@@ -147,7 +160,12 @@
           panel.setuData = data;
           panel.dispatchEvent(new CustomEvent("setu:reviews", { detail: data }));
         })
-        .catch(function () {
+        .catch(function (problem) {
+          if (problem && problem.noReviewsPage) {
+            /* No entry for this seller yet: say "no reviews yet", not "try again". */
+            show({ summary: { count: 0 }, reviews: [], more: false });
+            return;
+          }
           started = false;
           failed();
         });
