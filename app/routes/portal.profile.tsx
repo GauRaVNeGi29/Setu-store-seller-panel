@@ -290,6 +290,9 @@ export default function Profile() {
             <DayRangeField name="processingDays" label="Processing time" required
               min={val("processingDaysMin", d.processingDaysMin?.toString())} max={val("processingDaysMax", d.processingDaysMax?.toString())}
               error={err.processingDays} hint="How many days you need to make or ready an order before it ships, as a range, e.g. 10 to 15. Your seller page uses it, with the delivery time, to show buyers the dates their order will arrive." />
+            <Field name="myshopifyDomain" label="Your Shopify store (if you have one)" defaultValue={val("myshopifyDomain", d.myshopifyDomain)}
+              error={err.myshopifyDomain} placeholder="your-store.myshopify.com"
+              hint="Your own store's .myshopify.com address — it's in your Shopify admin under Settings → Domains. Setu Store uses it to keep your stock here in step with your store, so you never update quantities twice. Never shown to buyers." />
             <FileField name="logoFile" label="Brand logo" current={d.logoFile} accept={FILE_RULES.logo.accept} hint={FILE_RULES.logo.hint}
               error={err.logoFile} removable image />
             <FileField name="bannerFile" label="Brand banner" current={d.bannerFile} accept={FILE_RULES.banner.accept} hint={FILE_RULES.banner.hint}
@@ -315,6 +318,7 @@ export default function Profile() {
               ["Description", d.description],
               ["Minimum order value", d.minimumOrderValue ? inr(d.minimumOrderValue) : null, true],
               ["Processing time", processing ? daysText(processing) : null, true],
+              ["Your Shopify store", d.myshopifyDomain],
               ["Brand logo", d.logoFile && <FileLink file={d.logoFile} />],
               ["Brand banner", d.bannerFile && <FileLink file={d.bannerFile} />],
             ]} />
