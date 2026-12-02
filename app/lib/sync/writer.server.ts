@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { AdminGraphql } from "../orders/sync.server";
 import type { SetuWriter } from "./reconcile.server";
 
@@ -22,8 +23,8 @@ const LOCATION_QUERY = `#graphql
   }`;
 
 const SET_QUANTITIES = `#graphql
-  mutation SetuSyncSetQuantities($input: InventorySetQuantitiesInput!) {
-    inventorySetQuantities(input: $input) {
+  mutation SetuSyncSetQuantities($input: InventorySetQuantitiesInput!, $idempotencyKey: String!) {
+    inventorySetQuantities(input: $input) @idempotent(key: $idempotencyKey) {
       inventoryAdjustmentGroup { reason }
       userErrors { code field message }
     }
@@ -48,6 +49,8 @@ export function makeSetuWriter(adminFor: (shop: string) => Promise<AdminGraphql>
         const batch = changes.slice(i, i + BATCH);
         const res = await graphql(SET_QUANTITIES, {
           variables: {
+            // Required by 2026-10: a retried batch with the same key can never apply twice.
+            idempotencyKey: randomUUID(),
             input: {
               name: "available",
               reason: "correction",
