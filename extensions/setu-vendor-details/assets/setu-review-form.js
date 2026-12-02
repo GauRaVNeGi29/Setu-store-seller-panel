@@ -21,6 +21,14 @@
     } catch (e) {
       T = {};
     }
+    /* Same entity-undoing as setu-reviews.js: the translate filter escapes HTML. */
+    var crate = document.createElement("textarea");
+    for (var key in T) {
+      if (typeof T[key] === "string") {
+        crate.innerHTML = T[key];
+        T[key] = crate.value;
+      }
+    }
 
     function toggle(show) {
       f.hidden = !show;
