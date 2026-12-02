@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
 import styles from "../../styles/portal.css?url";
 import { BridgeArch, IconCheck } from "./icons";
@@ -373,12 +373,16 @@ export function FileField({ name, label, current, accept, hint, error, removable
 }
 
 // ---------------------------------------------------------------------------
-// reCAPTCHA v3 on the sign-in and registration forms
+// reCAPTCHA on the sign-in and registration forms
 // ---------------------------------------------------------------------------
 
 declare global {
   interface Window {
-    grecaptcha?: { ready: (fn: () => void) => void; execute: (key: string, opts: { action: string }) => Promise<string> };
+    grecaptcha?: {
+      ready: (fn: () => void) => void;
+      execute: (key: string, opts: { action: string }) => Promise<string>;
+      render?: (el: HTMLElement, opts: { sitekey: string }) => number;
+    };
   }
 }
 
@@ -386,18 +390,46 @@ declare global {
  * The captcha for one form. Spread `form` onto the <Form> and put `field`
  * inside it; with the captcha off (null) both are empty and nothing happens.
  *
- *  - v2 renders the "I'm not a robot" box; Google's widget puts its answer
- *    into the form by itself, so the submit isn't touched.
- *  - v3 is invisible: on submit a fresh token is fetched and the form is
- *    sent again with it.
- *
- * If Google's script is blocked, the form is sent without a token either way
- * and the server answers with its plain try-again message.
+ * Google's script is loaded only AFTER hydration (an SSR'd script tag runs
+ * before React hydrates, mutates the form's DOM and breaks hydration), and
+ * the v2 box is rendered explicitly into an empty placeholder for the same
+ * reason. v3 stays invisible: on submit a fresh token is fetched and the
+ * form is sent again with it. If Google's script is blocked, the form posts
+ * without a token and the server answers with its plain try-again message.
  */
 export function useCaptcha(captcha: { siteKey: string; version: "v2" | "v3" } | null, action: string) {
-  const siteKey = captcha?.version === "v3" ? captcha.siteKey : null;
   const tokenRef = useRef<HTMLInputElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
   const passing = useRef(false);
+  const siteKey = captcha?.siteKey ?? null;
+  const version = captcha?.version ?? null;
+
+  useEffect(() => {
+    if (!siteKey || !version) return;
+    const id = "setu-captcha-script";
+    if (!document.getElementById(id)) {
+      const script = document.createElement("script");
+      script.id = id;
+      script.async = true;
+      // v2 with render=explicit, so Google never scans and mutates the form by itself.
+      script.src =
+        version === "v2"
+          ? "https://www.google.com/recaptcha/api.js?render=explicit"
+          : `https://www.google.com/recaptcha/api.js?render=${encodeURIComponent(siteKey)}`;
+      document.head.appendChild(script);
+    }
+    if (version !== "v2") return;
+    // Draw the box once the script is there. The empty placeholder div was in
+    // the server HTML too, so hydration already matched before this runs.
+    const timer = window.setInterval(() => {
+      const g = window.grecaptcha;
+      if (g?.render && boxRef.current && boxRef.current.childElementCount === 0) {
+        window.clearInterval(timer);
+        g.render(boxRef.current, { sitekey: siteKey });
+      }
+    }, 200);
+    return () => window.clearInterval(timer);
+  }, [siteKey, version]);
 
   const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     if (!siteKey) return;
@@ -425,25 +457,9 @@ export function useCaptcha(captcha: { siteKey: string; version: "v2" | "v3" } | 
     }
   };
 
-  if (captcha?.version === "v2") {
-    return {
-      form: {},
-      field: (
-        <>
-          <div className="g-recaptcha" data-sitekey={captcha.siteKey} style={{ marginBottom: 16 }} />
-          <script src="https://www.google.com/recaptcha/api.js" async defer />
-        </>
-      ),
-    };
+  if (!captcha) return { form: {}, field: null };
+  if (captcha.version === "v2") {
+    return { form: {}, field: <div ref={boxRef} style={{ marginBottom: 16, minHeight: 78 }} /> };
   }
-
-  return {
-    form: siteKey ? { onSubmit } : {},
-    field: siteKey ? (
-      <>
-        <input ref={tokenRef} type="hidden" name="captcha" />
-        <script src={`https://www.google.com/recaptcha/api.js?render=${encodeURIComponent(siteKey)}`} async />
-      </>
-    ) : null,
-  };
+  return { form: { onSubmit }, field: <input ref={tokenRef} type="hidden" name="captcha" /> };
 }

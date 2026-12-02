@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { COOKIE_NAME, getIdentity, signUp } from "../app/lib/portal/auth.server";
 import { cleanColor, contrastWithWhite, DEFAULT_LOOK, shades } from "../app/lib/settings/look";
 import { lookSettings, mergeLook, portalLook, saveLook } from "../app/lib/settings/look.server";
-import { parseTerms, TERMS_STARTER, termsDate, termsHeadings } from "../app/lib/terms/format";
+import { parseTerms, TERMS_BODY_MAX, TERMS_STARTER, termsDate, termsHeadings } from "../app/lib/terms/format";
 import { acceptTerms, currentTerms, owesAcceptance, publishTerms, requiredVersion, saveTermsDraft, termsOverview, termsVersionText } from "../app/lib/terms/terms.server";
 import { addVendorUser, enableVendor } from "../app/lib/vendors/vendors.server";
 import { recentActivity } from "../app/lib/orders/admin.server";
@@ -116,7 +116,7 @@ describe("writing and publishing", () => {
     expect(await currentTerms(db, shop)).toBeNull();
     expect(await requiredVersion(db, shop)).toBe(0);
     expect(await saveTermsDraft(db, shop, "x".repeat(121), TEXT, ADMIN)).toMatchObject({ ok: false, errors: { title: expect.any(String) } });
-    expect(await saveTermsDraft(db, shop, "", "y".repeat(60001), ADMIN)).toMatchObject({ ok: false, errors: { body: expect.stringContaining("too long") } });
+    expect(await saveTermsDraft(db, shop, "", "y".repeat(TERMS_BODY_MAX + 1), ADMIN)).toMatchObject({ ok: false, errors: { body: expect.stringContaining("too long") } });
     expect(await saveTermsDraft(db, shop, "", "", ADMIN)).toEqual({ ok: true, message: "Draft cleared." });
   });
 

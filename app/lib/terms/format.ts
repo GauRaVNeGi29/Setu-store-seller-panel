@@ -11,7 +11,7 @@
  */
 
 export const TERMS_TITLE_MAX = 120;
-export const TERMS_BODY_MAX = 60000;
+export const TERMS_BODY_MAX = 250000;
 /** Shorter than this is a slip, not a set of terms. */
 export const TERMS_BODY_MIN = 200;
 export const TERMS_DEFAULT_TITLE = "Seller Terms and Conditions";
