@@ -127,11 +127,10 @@ export function TermsField({ terms, error, defaultChecked }: { terms: TermsView;
     <>
       <div className="vp-terms-check" data-invalid={error ? "" : undefined}>
         <input ref={box} type="checkbox" id="terms" name="terms" value="on" required defaultChecked={defaultChecked}
-          aria-invalid={error ? true : undefined} aria-describedby={`terms-meta${error ? " terms-error" : ""}`} />
+          aria-invalid={error ? true : undefined} aria-describedby={error ? "terms-error" : undefined} />
         <div>
           <label htmlFor="terms">I have read and accept the</label>{" "}
           <a href="/portal/terms" target="_blank" rel="noopener" onClick={open} aria-haspopup="dialog">{terms.title}</a>
-          <p id="terms-meta" className="vp-hint">{termsMeta(terms)}.</p>
           {error && <p id="terms-error" className="vp-field-error">{error}</p>}
         </div>
       </div>
