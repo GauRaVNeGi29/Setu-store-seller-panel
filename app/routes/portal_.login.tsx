@@ -4,7 +4,7 @@ import db from "../db.server";
 import { clientIp, getIdentity, readSessionToken, sessionCookie, signIn } from "../lib/portal/auth.server";
 import { portalShop } from "../lib/portal/context.server";
 import { AuthLayout, Field, portalLinks, useCaptcha } from "../lib/portal/ui";
-import { captchaSiteKey, verifyCaptcha } from "../lib/portal/captcha.server";
+import { captchaForPages, verifyCaptcha } from "../lib/portal/captcha.server";
 import { portalLook } from "../lib/settings/look.server";
 
 /** /portal/login – email + password. One generic error for every failure. */
@@ -16,7 +16,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const me = await getIdentity(db, portalShop(), readSessionToken(request));
   if (me) throw redirect(me.user.status === "active" ? "/portal" : "/portal/pending");
   const shop = portalShop();
-  const [look, captcha] = await Promise.all([portalLook(db, shop), captchaSiteKey(db, shop)]);
+  const [look, captcha] = await Promise.all([portalLook(db, shop), captchaForPages(db, shop)]);
   return { look, captcha };
 };
 
@@ -25,7 +25,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const form = await request.formData();
   const email = String(form.get("email") ?? "").slice(0, 254);
   const password = String(form.get("password") ?? "").slice(0, 300);
-  const human = await verifyCaptcha(db, shop, { token: String(form.get("captcha") ?? ""), action: "login", ip: clientIp(request) });
+  const human = await verifyCaptcha(db, shop, { token: String(form.get("captcha") ?? form.get("g-recaptcha-response") ?? ""), action: "login", ip: clientIp(request) });
   if (!human.ok) return { email, error: human.error };
   const r = await signIn(db, email, password, { shop, ip: clientIp(request), userAgent: request.headers.get("user-agent") });
   if (!r.ok) {

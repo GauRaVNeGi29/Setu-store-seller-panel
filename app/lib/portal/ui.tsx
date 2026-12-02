@@ -383,13 +383,19 @@ declare global {
 }
 
 /**
- * Invisible captcha for one form. Spread `form` onto the <Form> and put
- * `field` inside it. On submit, a fresh token is fetched and the form is sent
- * again with it; with the captcha off (no site key) nothing happens at all.
- * If Google's script is blocked, the form is sent without a token and the
- * server answers with its "please reload and try again" message.
+ * The captcha for one form. Spread `form` onto the <Form> and put `field`
+ * inside it; with the captcha off (null) both are empty and nothing happens.
+ *
+ *  - v2 renders the "I'm not a robot" box; Google's widget puts its answer
+ *    into the form by itself, so the submit isn't touched.
+ *  - v3 is invisible: on submit a fresh token is fetched and the form is
+ *    sent again with it.
+ *
+ * If Google's script is blocked, the form is sent without a token either way
+ * and the server answers with its plain try-again message.
  */
-export function useCaptcha(siteKey: string | null, action: string) {
+export function useCaptcha(captcha: { siteKey: string; version: "v2" | "v3" } | null, action: string) {
+  const siteKey = captcha?.version === "v3" ? captcha.siteKey : null;
   const tokenRef = useRef<HTMLInputElement>(null);
   const passing = useRef(false);
 
@@ -418,6 +424,18 @@ export function useCaptcha(siteKey: string | null, action: string) {
       send();
     }
   };
+
+  if (captcha?.version === "v2") {
+    return {
+      form: {},
+      field: (
+        <>
+          <div className="g-recaptcha" data-sitekey={captcha.siteKey} style={{ marginBottom: 16 }} />
+          <script src="https://www.google.com/recaptcha/api.js" async defer />
+        </>
+      ),
+    };
+  }
 
   return {
     form: siteKey ? { onSubmit } : {},

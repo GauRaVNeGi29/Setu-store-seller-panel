@@ -2,17 +2,21 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import type { PrismaClient } from "@prisma/client";
 
 /**
- * Google reCAPTCHA v3 on the portal's sign-in and registration pages.
+ * Google reCAPTCHA on the portal's sign-in and registration pages.
  *
  * The team saves the site key and secret on the Settings page (the secret
- * sealed, same scheme as the mail settings, its own key label). Both keys
- * saved = on; either missing = off, so development and tests run without it.
+ * sealed, same scheme as the mail settings, its own key label) and chooses
+ * the version. Both keys saved = on; either missing = off, so development
+ * and tests run without it.
  *
- * v3 is invisible: the page fetches a token when the form is sent, and the
- * server asks Google for a verdict (a score from 0 to 1 and the action name).
- * Below the threshold, or with a stale/foreign token, the attempt is refused
- * with a plain message. If GOOGLE ITSELF can't be reached, the attempt is
- * allowed: a captcha outage must not lock every seller out of their orders.
+ *  - v2 shows the "I'm not a robot" box; Google answers pass or fail.
+ *  - v3 is invisible: the page fetches a token when the form is sent, and
+ *    Google answers with a score (refused below the threshold) and the
+ *    action name (refused when it isn't ours).
+ *
+ * Either way the server asks Google for the verdict; a stale or foreign
+ * token is refused with a plain message. If GOOGLE ITSELF can't be reached,
+ * the attempt is allowed: a captcha outage must not lock sellers out.
  */
 
 export const CAPTCHA_THRESHOLD = 0.5;
@@ -49,15 +53,21 @@ function unseal(sealed: string | null | undefined, env: Env): string | null {
   }
 }
 
-/** The site key for the pages, or null when the captcha is off. */
-export async function captchaSiteKey(db: PrismaClient, shop: string): Promise<string | null> {
-  const s = await db.portalSetting.findUnique({ where: { shop }, select: { recaptchaSiteKey: true, recaptchaSecretEnc: true } });
-  return s?.recaptchaSiteKey && s.recaptchaSecretEnc ? s.recaptchaSiteKey : null;
+export type CaptchaVersion = "v2" | "v3";
+
+/** What the sign-in pages need: the site key and version, or null when off. */
+export async function captchaForPages(db: PrismaClient, shop: string): Promise<{ siteKey: string; version: CaptchaVersion } | null> {
+  const s = await db.portalSetting.findUnique({
+    where: { shop },
+    select: { recaptchaSiteKey: true, recaptchaSecretEnc: true, recaptchaVersion: true },
+  });
+  return s?.recaptchaSiteKey && s.recaptchaSecretEnc ? { siteKey: s.recaptchaSiteKey, version: s.recaptchaVersion } : null;
 }
 
 export type CaptchaSettings = {
   siteKey: string | null;
   secretHint: string | null;
+  version: CaptchaVersion;
   enabled: boolean;
   secretUnreadable: boolean; // saved under a server secret that has since changed
 };
@@ -65,11 +75,12 @@ export type CaptchaSettings = {
 export async function captchaSettings(db: PrismaClient, shop: string, env: Env = process.env): Promise<CaptchaSettings> {
   const s = await db.portalSetting.findUnique({
     where: { shop },
-    select: { recaptchaSiteKey: true, recaptchaSecretEnc: true, recaptchaSecretHint: true },
+    select: { recaptchaSiteKey: true, recaptchaSecretEnc: true, recaptchaSecretHint: true, recaptchaVersion: true },
   });
   return {
     siteKey: s?.recaptchaSiteKey ?? null,
     secretHint: s?.recaptchaSecretHint ?? null,
+    version: s?.recaptchaVersion ?? "v3",
     enabled: !!(s?.recaptchaSiteKey && s.recaptchaSecretEnc),
     secretUnreadable: !!s?.recaptchaSecretEnc && unseal(s.recaptchaSecretEnc, env) === null,
   };
@@ -83,11 +94,13 @@ export async function captchaSettings(db: PrismaClient, shop: string, env: Env =
 export async function saveCaptcha(
   db: PrismaClient,
   shop: string,
-  input: { siteKey: string; secret: string; remove?: boolean },
+  input: { siteKey: string; secret: string; version?: string; remove?: boolean },
   actor: string,
   env: Env = process.env,
 ): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
-  const existing = await db.portalSetting.findUnique({ where: { shop }, select: { recaptchaSecretEnc: true } });
+  const existing = await db.portalSetting.findUnique({ where: { shop }, select: { recaptchaSecretEnc: true, recaptchaVersion: true } });
+  const version = (input.version ?? existing?.recaptchaVersion ?? "v3") as CaptchaVersion;
+  if (version !== "v2" && version !== "v3") return { ok: false, error: "Choose v2 or v3." };
 
   if (input.remove) {
     await db.portalSetting.upsert({
@@ -111,11 +124,11 @@ export async function saveCaptcha(
 
   await db.portalSetting.upsert({
     where: { shop },
-    create: { shop, recaptchaSiteKey: siteKey, recaptchaSecretEnc: sealed, recaptchaSecretHint: secret ? secret.slice(-4) : null, updatedBy: actor },
-    update: { recaptchaSiteKey: siteKey, ...(secret ? { recaptchaSecretEnc: sealed, recaptchaSecretHint: secret.slice(-4) } : {}), updatedBy: actor },
+    create: { shop, recaptchaSiteKey: siteKey, recaptchaSecretEnc: sealed, recaptchaSecretHint: secret ? secret.slice(-4) : null, recaptchaVersion: version, updatedBy: actor },
+    update: { recaptchaSiteKey: siteKey, recaptchaVersion: version, ...(secret ? { recaptchaSecretEnc: sealed, recaptchaSecretHint: secret.slice(-4) } : {}), updatedBy: actor },
   });
-  await db.auditLog.create({ data: { shop, actor, action: "settings.captcha.saved", target: "settings", detail: { siteKey } } });
-  return { ok: true, message: "reCAPTCHA is on for the sign-in and registration pages." };
+  await db.auditLog.create({ data: { shop, actor, action: "settings.captcha.saved", target: "settings", detail: { siteKey, version } } });
+  return { ok: true, message: `reCAPTCHA ${version} is on for the sign-in and registration pages.` };
 }
 
 // ---------------------------------------------------------------------------
@@ -130,7 +143,10 @@ export type CaptchaFetcher = (url: string, init: { method: string; headers: Reco
 
 export type CaptchaVerdict = { ok: true } | { ok: false; error: string };
 
-const REFUSED = "We couldn't confirm you're not a robot. Please reload the page and try again.";
+const refused = (version: CaptchaVersion) =>
+  version === "v2"
+    ? 'Please tick "I\'m not a robot" and try again.'
+    : "We couldn't confirm you're not a robot. Please reload the page and try again.";
 
 export async function verifyCaptcha(
   db: PrismaClient,
@@ -139,8 +155,9 @@ export async function verifyCaptcha(
   fetcher: CaptchaFetcher = fetch as unknown as CaptchaFetcher,
   env: Env = process.env,
 ): Promise<CaptchaVerdict> {
-  const s = await db.portalSetting.findUnique({ where: { shop }, select: { recaptchaSiteKey: true, recaptchaSecretEnc: true } });
+  const s = await db.portalSetting.findUnique({ where: { shop }, select: { recaptchaSiteKey: true, recaptchaSecretEnc: true, recaptchaVersion: true } });
   if (!s?.recaptchaSiteKey || !s.recaptchaSecretEnc) return { ok: true }; // captcha off
+  const version = s.recaptchaVersion;
 
   const secret = unseal(s.recaptchaSecretEnc, env);
   if (!secret) {
@@ -150,7 +167,7 @@ export async function verifyCaptcha(
     return { ok: true };
   }
   const token = (input.token ?? "").trim();
-  if (!token || token.length > 5000) return { ok: false, error: REFUSED };
+  if (!token || token.length > 5000) return { ok: false, error: refused(version) };
 
   try {
     const res = await fetcher(VERIFY_URL, {
@@ -163,9 +180,10 @@ export async function verifyCaptcha(
       return { ok: true };
     }
     const body = (await res.json()) as { success?: boolean; score?: number; action?: string };
-    if (!body.success) return { ok: false, error: REFUSED };
-    if (typeof body.score === "number" && body.score < CAPTCHA_THRESHOLD) return { ok: false, error: REFUSED };
-    if (body.action && body.action !== CAPTCHA_ACTIONS[input.action]) return { ok: false, error: REFUSED };
+    if (!body.success) return { ok: false, error: refused(version) };
+    // Score and action exist only in v3 answers; v2 is pass or fail.
+    if (typeof body.score === "number" && body.score < CAPTCHA_THRESHOLD) return { ok: false, error: refused(version) };
+    if (body.action && body.action !== CAPTCHA_ACTIONS[input.action]) return { ok: false, error: refused(version) };
     return { ok: true };
   } catch {
     console.error("[captcha] Google couldn't be reached; letting the attempt through");

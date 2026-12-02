@@ -1,6 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { captchaSettings, captchaSiteKey, saveCaptcha, sealCaptchaSecret, verifyCaptcha, type CaptchaFetcher } from "../app/lib/portal/captcha.server";
+import { captchaForPages, captchaSettings, saveCaptcha, sealCaptchaSecret, verifyCaptcha, type CaptchaFetcher } from "../app/lib/portal/captcha.server";
 
 vi.mock("../app/shopify.server", () => ({
   authenticate: { admin: async () => ({ session: { shop: "seller-panel-dev.myshopify.com", onlineAccessInfo: { associated_user: { email: "team@setustore.test" } } }, admin: { graphql: async () => new Response("{}") } }) },
@@ -58,7 +58,7 @@ describe("the keys on the Settings page", () => {
     expect(s).toMatchObject({ enabled: true, siteKey: SITE, secretHint: SECRET.slice(-4), secretUnreadable: false });
     const row = await db.portalSetting.findUniqueOrThrow({ where: { shop } });
     expect(row.recaptchaSecretEnc).not.toContain(SECRET);
-    expect(await captchaSiteKey(db, shop)).toBe(SITE);
+    expect(await captchaForPages(db, shop)).toEqual({ siteKey: SITE, version: "v3" });
     expect(await db.auditLog.count({ where: { shop, action: "settings.captcha.saved" } })).toBe(1);
   });
 
@@ -67,13 +67,13 @@ describe("the keys on the Settings page", () => {
     expect(await saveCaptcha(db, shop, { siteKey: "", secret: SECRET }, ADMIN)).toMatchObject({ ok: false });
     await enable();
     expect(await saveCaptcha(db, shop, { siteKey: SITE + "x", secret: "" }, ADMIN)).toMatchObject({ ok: true });
-    expect(await captchaSiteKey(db, shop)).toBe(SITE + "x");
+    expect((await captchaForPages(db, shop))?.siteKey).toBe(SITE + "x");
   });
 
   it("remove switches it off and forgets the keys", async () => {
     await enable();
     expect(await saveCaptcha(db, shop, { siteKey: "", secret: "", remove: true }, ADMIN)).toMatchObject({ ok: true });
-    expect(await captchaSiteKey(db, shop)).toBe(null);
+    expect(await captchaForPages(db, shop)).toBe(null);
     const row = await db.portalSetting.findUniqueOrThrow({ where: { shop } });
     expect(row.recaptchaSecretEnc).toBe(null);
   });
@@ -138,11 +138,31 @@ describe("on the real pages", () => {
     expect(r.error).toContain("don't match"); // the ordinary sign-in answer, not a captcha one
   });
 
-  it("the sign-in page's loader hands the site key to the form only when on", async () => {
-    const off = (await loginPage.loader(args(new Request("https://portal.test/portal/login")))) as { captcha: string | null };
+  it("the sign-in page's loader hands the site key and version to the form only when on", async () => {
+    type L = { captcha: { siteKey: string; version: string } | null };
+    const off = (await loginPage.loader(args(new Request("https://portal.test/portal/login")))) as L;
     expect(off.captcha).toBe(null);
     await enable();
-    const on = (await loginPage.loader(args(new Request("https://portal.test/portal/login")))) as { captcha: string | null };
-    expect(on.captcha).toBe(SITE);
+    const on = (await loginPage.loader(args(new Request("https://portal.test/portal/login")))) as L;
+    expect(on.captcha).toEqual({ siteKey: SITE, version: "v3" });
+  });
+
+  it("v2: the box's own field counts as the token, and the message says to tick the box", async () => {
+    await saveCaptcha(db, shop, { siteKey: SITE, secret: SECRET, version: "v2" }, ADMIN);
+    expect((await captchaForPages(db, shop))?.version).toBe("v2");
+    const r = (await loginPage.action(args(post("/portal/login", { email: "a@b.example", password: "whatever-1" })))) as { error?: string };
+    expect(r.error).toContain("not a robot");
+    expect(r.error).toContain("tick");
+    // the verdict accepts the token from the v2 field name too
+    const g = google({ success: true });
+    expect(await verifyCaptcha(db, shop, { token: "v2token", action: "login" }, g.fetcher)).toMatchObject({ ok: true });
+    expect(g.calls[0].get("response")).toBe("v2token");
+  });
+
+  it("the version can be changed without retyping the secret", async () => {
+    await enable();
+    expect(await saveCaptcha(db, shop, { siteKey: SITE, secret: "", version: "v2" }, ADMIN)).toMatchObject({ ok: true });
+    expect((await captchaSettings(db, shop)).version).toBe("v2");
+    expect(await saveCaptcha(db, shop, { siteKey: SITE, secret: "", version: "nope" }, ADMIN)).toMatchObject({ ok: false });
   });
 });

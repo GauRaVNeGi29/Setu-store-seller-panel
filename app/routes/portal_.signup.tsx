@@ -5,7 +5,7 @@ import { clientIp, getIdentity, readSessionToken, sessionCookie, signUp, type Si
 import { portalShop } from "../lib/portal/context.server";
 import { MIN_PASSWORD } from "../lib/portal/rules";
 import { AuthLayout, Field, portalLinks, TermsField, useCaptcha } from "../lib/portal/ui";
-import { captchaSiteKey, verifyCaptcha } from "../lib/portal/captcha.server";
+import { captchaForPages, verifyCaptcha } from "../lib/portal/captcha.server";
 import { portalLook } from "../lib/settings/look.server";
 import { currentTerms } from "../lib/terms/terms.server";
 
@@ -25,7 +25,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const me = await getIdentity(db, portalShop(), readSessionToken(request));
   if (me) throw redirect(me.user.status === "active" ? "/portal" : "/portal/pending");
   const shop = portalShop();
-  const [look, terms, captcha] = await Promise.all([portalLook(db, shop), currentTerms(db, shop), captchaSiteKey(db, shop)]);
+  const [look, terms, captcha] = await Promise.all([portalLook(db, shop), currentTerms(db, shop), captchaForPages(db, shop)]);
   return { look, terms, captcha };
 };
 
@@ -38,7 +38,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   // The version counts only together with the tick.
   const ticked = form.get("terms") === "on";
   input.termsVersion = ticked ? String(form.get("termsVersion") ?? "").slice(0, 10) : "";
-  const human = await verifyCaptcha(db, shop, { token: String(form.get("captcha") ?? ""), action: "signup", ip: clientIp(request) });
+  const human = await verifyCaptcha(db, shop, { token: String(form.get("captcha") ?? form.get("g-recaptcha-response") ?? ""), action: "signup", ip: clientIp(request) });
   if (!human.ok) return { values: { ...input, password: "" }, errors: { form: human.error }, ticked };
   const r = await signUp(db, input, { shop, ip: clientIp(request), userAgent: request.headers.get("user-agent") });
   // After an error the tick is kept only if it was for the version now in effect.

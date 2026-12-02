@@ -57,7 +57,7 @@ export const action = async ({ request }: ActionFunctionArgs): Promise<ActionRes
     return { intent, ...(r.ok ? { ok: true, message: "The sign-in pages are back to the built-in look." } : r) };
   }
   if (intent === "captcha_save") {
-    return { intent, ...(await saveCaptcha(db, session.shop, { siteKey: f("siteKey"), secret: f("secret"), remove: f("remove") === "on" }, actor)) };
+    return { intent, ...(await saveCaptcha(db, session.shop, { siteKey: f("siteKey"), secret: f("secret"), version: f("version"), remove: f("remove") === "on" }, actor)) };
   }
   if (intent === "terms_draft") return { intent, ...(await saveTermsDraft(db, session.shop, f("title"), f("body"), actor)) };
   if (intent === "terms_publish") {
@@ -97,17 +97,27 @@ function Captcha({ c }: { c: CaptchaSettings }) {
   const result = fetcher.data && fetcher.data.intent === "captcha_save" ? fetcher.data : null;
   const busy = fetcher.state !== "idle";
   return (
-    <s-section heading="reCAPTCHA (v3)">
+    <s-section heading="reCAPTCHA">
       <s-paragraph>
-        Protects the portal&apos;s sign-in and registration from bots, invisibly. Create a <b>reCAPTCHA v3</b> key pair
-        at google.com/recaptcha (add the portal&apos;s domain to it), save both keys here, and it&apos;s on. Clear it any
-        time &mdash; the pages work either way. {c.enabled ? "It is ON." : "It is currently OFF."}
+        Protects the portal&apos;s sign-in and registration from bots. Create a key pair at google.com/recaptcha
+        <b> for the version you choose here</b> &mdash; v2 is the visible &ldquo;I&apos;m not a robot&rdquo; box, v3 is
+        invisible scoring; their keys are not interchangeable. Add the portal&apos;s domain to the key, save both keys,
+        and it&apos;s on. Clear it any time &mdash; the pages work either way.{" "}
+        {c.enabled ? `It is ON (${c.version}).` : "It is currently OFF."}
         {c.secretUnreadable && " The saved secret can't be read any more (the server's secret changed) — save the keys again."}
       </s-paragraph>
       {result && !result.ok && <s-banner tone="critical">{result.error}</s-banner>}
       {result?.ok && <s-banner tone="success">{result.message}</s-banner>}
       <fetcher.Form method="post">
         <input type="hidden" name="intent" value="captcha_save" />
+        <div style={{ display: "flex", gap: 16, marginBottom: 10, fontSize: 13 }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <input type="radio" name="version" value="v2" defaultChecked={c.version === "v2"} /> v2 &mdash; &ldquo;I&apos;m not a robot&rdquo; box
+          </label>
+          <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <input type="radio" name="version" value="v3" defaultChecked={c.version === "v3"} /> v3 &mdash; invisible
+          </label>
+        </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end" }}>
           <label style={{ fontSize: 13 }}>Site key<br />
             <input name="siteKey" defaultValue={c.siteKey ?? ""} autoComplete="off" style={{ ...input, minWidth: 320 }} />
@@ -124,8 +134,9 @@ function Captcha({ c }: { c: CaptchaSettings }) {
         </div>
       </fetcher.Form>
       <s-paragraph>
-        The secret is stored encrypted and never shown again. Attempts Google scores below {""}
-        <b>0.5</b> are asked to try again; if Google itself can&apos;t be reached, sellers are let through rather than locked out.
+        The secret is stored encrypted and never shown again. A refused attempt is asked to try again (with v3,
+        Google scores below <b>0.5</b> are refused); if Google itself can&apos;t be reached, sellers are let through
+        rather than locked out.
       </s-paragraph>
     </s-section>
   );
