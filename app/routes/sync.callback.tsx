@@ -3,7 +3,7 @@ import { isRouteErrorResponse, useLoaderData, useRouteError } from "react-router
 import db from "../db.server";
 import { completeInstall, type Fetcher } from "../lib/sync/oauth.server";
 import { vendorAccessToken } from "../lib/sync/tokens.server";
-import { ensureUninstallWebhook } from "../lib/sync/webhooks.server";
+import { ensureSyncWebhooks } from "../lib/sync/webhooks.server";
 import { portalBaseUrl } from "../lib/portal/context.server";
 
 /**
@@ -22,7 +22,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   // it fails: the state shows on the team's Sync page and a reinstall retries it.
   const token = await vendorAccessToken(db, result.app, fetch as unknown as Fetcher);
   if (token.ok) {
-    const hook = await ensureUninstallWebhook(fetch as unknown as Fetcher, result.app.vendorDomain, token.accessToken, portalBaseUrl(request));
+    const hook = await ensureSyncWebhooks(fetch as unknown as Fetcher, result.app.vendorDomain, token.accessToken, portalBaseUrl(request));
     if (!hook.ok) {
       await db.vendorSyncApp.update({ where: { id: result.app.id }, data: { lastAuthError: hook.error } });
     }

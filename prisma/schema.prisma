@@ -811,3 +811,15 @@ model SyncChange {
 
   @@index([runId])
 }
+
+/// One webhook delivery from a vendor's store, by Shopify's delivery id.
+/// Written before handling; a repeated delivery finds its id taken and stops.
+model SyncWebhookEvent {
+  id           String   @id // X-Shopify-Webhook-Id
+  shop         String
+  vendorDomain String
+  topic        String
+  receivedAt   DateTime @default(now())
+
+  @@index([shop, receivedAt])
+}
