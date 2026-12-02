@@ -147,8 +147,9 @@ export default function SyncPage() {
           Each vendor gets their own app (&ldquo;Setu Store Sync &ndash; vendor&rdquo;), created in the Shopify Dev
           Dashboard with <b>custom distribution</b> for their store and only the scopes <b>{syncScopesText}</b>. Set
           the app URL to <code>{baseUrl}/sync/install</code> and the redirect URL to <code>{baseUrl}/sync/callback</code>,
-          save the credentials here, then send the vendor the Dev Dashboard install link. One click there connects
-          their stock; the connection can only ever read.
+          save the credentials here, then send the vendor their install link (&ldquo;Copy install link&rdquo; in the
+          row). The same note and link appear on the seller&apos;s own portal dashboard the moment the app is saved
+          here, so they can connect themselves. One click connects their stock; the connection can only ever read.
         </s-paragraph>
       </s-section>
 
@@ -181,6 +182,22 @@ export default function SyncPage() {
                   <td style={cell}>
                     {STATUS_TEXT[a.status] ?? a.status}
                     {a.status === "installed" && <div style={{ fontSize: 12, ...muted }}>token good until {when(a.tokenGoodUntil)}</div>}
+                    {a.status !== "installed" && (
+                      <div style={{ marginTop: 4 }}>
+                        <s-button
+                          variant="tertiary"
+                          onClick={() => {
+                            const link = `${baseUrl}/sync/install?shop=${encodeURIComponent(a.vendorDomain)}`;
+                            navigator.clipboard?.writeText(link).then(
+                              () => shopify.toast.show("Install link copied — send it to the seller"),
+                              () => shopify.toast.show(link),
+                            );
+                          }}
+                        >
+                          Copy install link
+                        </s-button>
+                      </div>
+                    )}
                   </td>
                   <td style={cell}>
                     {a.dryRun ? "Dry run" : <b>Live</b>}
