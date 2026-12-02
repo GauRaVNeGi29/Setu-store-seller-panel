@@ -152,6 +152,10 @@ model Vendor {
   description       String?
   shortDescription  String?
   minimumOrderValue Decimal? @db.Decimal(12, 2) // INR, as given by the vendor; copied to the store, where the cart applies it
+  /// The vendor's own Shopify store, always "<name>.myshopify.com". For stock
+  /// management (the inventory sync's per-vendor app points at it). Never
+  /// copied to the storefront.
+  myshopifyDomain String?
   logoFileId        String?
   bannerFileId      String?
   processingDaysMin Int? // days the vendor needs to make or ready an order, as a range; both set or both empty

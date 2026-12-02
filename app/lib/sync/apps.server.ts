@@ -93,12 +93,12 @@ export async function listSyncApps(db: PrismaClient, shop: string) {
   }));
 }
 
-/** Vendors the team can still add a sync app for. */
+/** Vendors the team can still add a sync app for, with the store each vendor named in their brand details. */
 export async function vendorsWithoutSyncApp(db: PrismaClient, shop: string) {
   const vendors = await db.vendor.findMany({
     where: { shop, syncApp: null },
-    select: { id: true, vendorName: true, displayName: true },
+    select: { id: true, vendorName: true, displayName: true, myshopifyDomain: true },
     orderBy: { displayName: "asc" },
   });
-  return vendors.map((v) => ({ id: v.id, name: v.displayName || v.vendorName }));
+  return vendors.map((v) => ({ id: v.id, name: v.displayName || v.vendorName, domain: v.myshopifyDomain }));
 }

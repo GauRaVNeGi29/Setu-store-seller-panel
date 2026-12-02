@@ -186,14 +186,15 @@ type FieldProps = {
   multiline?: boolean;
   inputMode?: "text" | "email" | "tel" | "numeric" | "decimal";
   maxLength?: number;
+  placeholder?: string;
 };
 
 /** Labelled input with hint and error wired to aria-describedby. Passwords get a Show/Hide button. */
-export function Field({ name, label, type = "text", error, hint, required, autoComplete, defaultValue, multiline, inputMode, maxLength }: FieldProps) {
+export function Field({ name, label, type = "text", error, hint, required, autoComplete, defaultValue, multiline, inputMode, maxLength, placeholder }: FieldProps) {
   const [show, setShow] = useState(false);
   const describedBy = [error ? `${name}-error` : null, hint ? `${name}-hint` : null].filter(Boolean).join(" ") || undefined;
   const common = {
-    id: name, name, required, defaultValue, maxLength,
+    id: name, name, required, defaultValue, maxLength, placeholder,
     className: "vp-input",
     "aria-invalid": error ? true : undefined,
     "aria-describedby": describedBy,

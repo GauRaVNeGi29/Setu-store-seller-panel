@@ -105,6 +105,10 @@ describe("brand details", () => {
 
     expect(await updateBrand(db, o, { description: "By owner", shortDescription: "Candles", minimumOrderValue: "2,500", processingDaysMin: "10", processingDaysMax: "15" })).toEqual({ ok: true });
     expect(await updateBrand(db, editor.me, { description: "By editor", minimumOrderValue: "2500", processingDaysMin: "10", processingDaysMax: "15" })).toEqual({ ok: true });
+    expect(await updateBrand(db, o, { description: "By editor", minimumOrderValue: "2500", processingDaysMin: "10", processingDaysMax: "15", myshopifyDomain: "https://Wear-Zing.myshopify.com/" })).toEqual({ ok: true });
+    expect((await db.vendor.findUniqueOrThrow({ where: { id: o.vendor.id } })).myshopifyDomain).toBe("wear-zing.myshopify.com");
+    const badDomain = await updateBrand(db, o, { description: "x", minimumOrderValue: "2500", processingDaysMin: "10", processingDaysMax: "15", myshopifyDomain: "wearzing.com" });
+    expect(badDomain.ok).toBe(false);
     expect((await updateBrand(db, viewer.me, { description: "By viewer", minimumOrderValue: "1" })).ok).toBe(false);
     const v = await db.vendor.findFirstOrThrow({ where: { shop, vendorName: "Ashnur" } });
     expect([v.description, v.shortDescription, v.minimumOrderValue?.toFixed(2)]).toEqual(["By editor", null, "2500.00"]);

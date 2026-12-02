@@ -6,7 +6,7 @@ export const BUSINESS_FILES = ["gstFileId", "iecFileId", "adCodeFileId"] as cons
 export const BUSINESS_FIELDS = [...BUSINESS_TEXT, ...BUSINESS_FILES] as const;
 
 /** Brand details: saved at once. */
-export const BRAND_TEXT = ["description", "shortDescription", "minimumOrderValue"] as const;
+export const BRAND_TEXT = ["description", "shortDescription", "minimumOrderValue", "myshopifyDomain"] as const;
 export const BRAND_FILES = ["logoFileId", "bannerFileId"] as const;
 export const BRAND_FIELDS = [...BRAND_TEXT, ...BRAND_FILES] as const;
 
@@ -26,6 +26,7 @@ export const FIELD_LABEL: Record<BusinessField | BrandField, string> = {
   companyName: "Company name", addressLine: "Street address", city: "City", state: "State", postalCode: "PIN code",
   gstFileId: "GST certificate", iecFileId: "IEC certificate", adCodeFileId: "AD code letter",
   description: "Description", shortDescription: "Short description", minimumOrderValue: "Minimum order value",
+  myshopifyDomain: "Shopify store",
   logoFileId: "Brand logo", bannerFileId: "Brand banner",
 };
 
@@ -44,4 +45,27 @@ export function missingDetails(v: {
   if (!v.minimumOrderValue) out.push("minimum order value");
   if (v.processingDaysMin === null) out.push("processing time");
   return out;
+}
+
+/**
+ * The vendor's own Shopify store, normalised to "<name>.myshopify.com".
+ * Accepts the bare name ("setu-store-20"), the full address with or without
+ * https://, and an admin URL (admin.shopify.com/store/<name>). A custom
+ * domain (setustore.com) is refused with directions to the real address.
+ * Empty is fine: the field is optional.
+ */
+export function cleanShopifyDomain(input: string): { value: string; error?: string } {
+  let s = input.trim().toLowerCase();
+  if (!s) return { value: "" };
+  const admin = s.match(/admin\.shopify\.com\/store\/([a-z0-9][a-z0-9-]*)/);
+  if (admin) return { value: `${admin[1]}.myshopify.com` };
+  s = s.replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0];
+  if (!s.includes(".")) s = `${s}.myshopify.com`;
+  if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(s)) {
+    return {
+      value: "",
+      error: "Enter the .myshopify.com address, e.g. setu-store-20.myshopify.com — not a custom domain. It's shown in your Shopify admin under Settings → Domains.",
+    };
+  }
+  return { value: s };
 }

@@ -40,7 +40,7 @@ const DENIED = { ok: false as const, error: "Your access doesn't allow this. Ask
 
 import {
   BRAND_FIELDS, BRAND_FILES, BRAND_TEXT, BUSINESS_FIELDS, BUSINESS_FILES, BUSINESS_TEXT, FIELD_LABEL, FILE_FIELD_KIND, SHORT_DESCRIPTION_MAX,
-  fileInputName, missingDetails, type BrandField, type BusinessField, type FileField,
+  cleanShopifyDomain, fileInputName, missingDetails, type BrandField, type BusinessField, type FileField,
 } from "./fields";
 import { cleanDayRange, rangeOf } from "./shipping";
 import { cleanBrandValues } from "./values";
@@ -61,8 +61,12 @@ export function cleanBrand(raw: Input, requireAll = true) {
     description: clip(get(raw, "description"), 3000),
     shortDescription: clip(get(raw, "shortDescription"), SHORT_DESCRIPTION_MAX + 40),
     minimumOrderValue: clip(get(raw, "minimumOrderValue"), 14).replace(/[,₹\s]/g, ""),
+    myshopifyDomain: "",
   };
+  const shopDomain = cleanShopifyDomain(clip(get(raw, "myshopifyDomain"), 200));
+  v.myshopifyDomain = shopDomain.value;
   const errors: Record<string, string> = {};
+  if (shopDomain.error) errors.myshopifyDomain = shopDomain.error;
   if (v.shortDescription.length > SHORT_DESCRIPTION_MAX) errors.shortDescription = `Keep it to ${SHORT_DESCRIPTION_MAX} characters.`;
   if (!v.minimumOrderValue && requireAll) errors.minimumOrderValue = "Enter your minimum order value in rupees.";
   else if (v.minimumOrderValue && !MONEY.test(v.minimumOrderValue)) errors.minimumOrderValue = "Enter an amount in rupees, e.g. 5000.";
@@ -140,6 +144,7 @@ export async function updateBrand(db: PrismaClient, me: Me, raw: Input): Promise
   const current = await db.vendor.findUniqueOrThrow({ where: { id: me.vendor.id }, select: { logoFileId: true, bannerFileId: true } });
   const data: Record<string, string | number | string[] | null> = {
     description: textOrNull(v.description), shortDescription: textOrNull(v.shortDescription), minimumOrderValue: textOrNull(v.minimumOrderValue),
+    myshopifyDomain: textOrNull(v.myshopifyDomain),
     processingDaysMin: processing?.min ?? null, processingDaysMax: processing?.max ?? null, brandValues,
   };
   for (const f of BRAND_FILES) {
@@ -240,6 +245,7 @@ export async function vendorDetails(db: PrismaClient, shop: string, vendorId: st
     gstFile: file(v.gstFileId), iecFile: file(v.iecFileId), adCodeFile: file(v.adCodeFileId),
     description: v.description, shortDescription: v.shortDescription,
     minimumOrderValue: v.minimumOrderValue ? v.minimumOrderValue.toFixed(2) : null,
+    myshopifyDomain: v.myshopifyDomain,
     processingDaysMin: v.processingDaysMin, processingDaysMax: v.processingDaysMax, brandValues: v.brandValues,
     logoFile: file(v.logoFileId), bannerFile: file(v.bannerFileId),
   };

@@ -508,6 +508,7 @@ export default function Vendor() {
                     ["state", "State", profile.state],
                     ["postalCode", "PIN code", profile.postalCode],
                     ["minimumOrderValue", "Minimum order value (₹)", profile.minimumOrderValue],
+                    ["myshopifyDomain", "Their Shopify store (.myshopify.com)", profile.myshopifyDomain],
                     ["shortDescription", "Short description", profile.shortDescription],
                   ] as [string, string, string | null][]).map(([k, l, v]) => (
                     <label key={k} style={{ display: "flex", flexDirection: "column", gap: 4 }}>

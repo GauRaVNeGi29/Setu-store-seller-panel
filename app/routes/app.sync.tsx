@@ -88,7 +88,7 @@ const STATUS_TEXT: Record<string, string> = {
   uninstalled: "Removed by the vendor",
 };
 
-function AddForm({ vendors }: { vendors: { id: string; name: string }[] }) {
+function AddForm({ vendors }: { vendors: { id: string; name: string; domain: string | null }[] }) {
   const fetcher = useFetcher<typeof action>();
   const shopify = useAppBridge();
   useEffect(() => {
@@ -103,9 +103,16 @@ function AddForm({ vendors }: { vendors: { id: string; name: string }[] }) {
       <input type="hidden" name="intent" value="add" />
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end" }}>
         <label style={{ fontSize: 13 }}>Vendor<br />
-          <select name="vendorId" required style={{ ...input, minWidth: 180 }}>
+          <select
+            name="vendorId" required style={{ ...input, minWidth: 180 }}
+            onChange={(e) => {
+              // The vendor may have named their store in their brand details: offer it.
+              const known = vendors.find((v) => v.id === e.target.value)?.domain;
+              if (known) setDomain(known);
+            }}
+          >
             <option value="">Choose…</option>
-            {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+            {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}{v.domain ? ` — ${v.domain}` : ""}</option>)}
           </select>
         </label>
         <label style={{ fontSize: 13 }}>Their store (.myshopify.com)<br />
