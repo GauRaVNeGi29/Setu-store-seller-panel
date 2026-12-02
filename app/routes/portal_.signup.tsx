@@ -4,7 +4,8 @@ import db from "../db.server";
 import { clientIp, getIdentity, readSessionToken, sessionCookie, signUp, type SignupInput } from "../lib/portal/auth.server";
 import { portalShop } from "../lib/portal/context.server";
 import { MIN_PASSWORD } from "../lib/portal/rules";
-import { AuthLayout, Field, portalLinks, TermsField } from "../lib/portal/ui";
+import { AuthLayout, Field, portalLinks, TermsField, useCaptcha } from "../lib/portal/ui";
+import { captchaSiteKey, verifyCaptcha } from "../lib/portal/captcha.server";
 import { portalLook } from "../lib/settings/look.server";
 import { currentTerms } from "../lib/terms/terms.server";
 
@@ -24,8 +25,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const me = await getIdentity(db, portalShop(), readSessionToken(request));
   if (me) throw redirect(me.user.status === "active" ? "/portal" : "/portal/pending");
   const shop = portalShop();
-  const [look, terms] = await Promise.all([portalLook(db, shop), currentTerms(db, shop)]);
-  return { look, terms };
+  const [look, terms, captcha] = await Promise.all([portalLook(db, shop), currentTerms(db, shop), captchaSiteKey(db, shop)]);
+  return { look, terms, captcha };
 };
 
 const FIELDS: (keyof SignupInput)[] = ["name", "email", "phone", "password"];
@@ -37,6 +38,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   // The version counts only together with the tick.
   const ticked = form.get("terms") === "on";
   input.termsVersion = ticked ? String(form.get("termsVersion") ?? "").slice(0, 10) : "";
+  const human = await verifyCaptcha(db, shop, { token: String(form.get("captcha") ?? ""), action: "signup", ip: clientIp(request) });
+  if (!human.ok) return { values: { ...input, password: "" }, errors: { form: human.error }, ticked };
   const r = await signUp(db, input, { shop, ip: clientIp(request), userAgent: request.headers.get("user-agent") });
   // After an error the tick is kept only if it was for the version now in effect.
   if (!r.ok) return { values: { ...input, password: "" }, errors: r.errors, ticked: ticked && !r.errors.terms };
@@ -44,7 +47,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function Signup() {
-  const { look, terms } = useLoaderData<typeof loader>();
+  const { look, terms, captcha } = useLoaderData<typeof loader>();
+  const robot = useCaptcha(captcha, "portal_signup");
   const data = useActionData<typeof action>();
   const busy = useNavigation().state !== "idle";
   const e = data?.errors ?? {};
@@ -54,7 +58,8 @@ export default function Signup() {
   return (
     <AuthLayout look={look} title={look.signUpTitle} lead={look.signUpLead}>
       {formError && <p className="vp-msg vp-msg--error" role="alert">{formError}</p>}
-      <Form method="post" noValidate>
+      <Form method="post" noValidate {...robot.form}>
+        {robot.field}
         <Field name="name" label="Name" required autoComplete="name" defaultValue={v.name} error={e.name} />
         <Field name="email" label="Email" type="email" required autoComplete="email" inputMode="email" defaultValue={v.email} error={e.email} />
         <Field name="phone" label="Phone" type="tel" required autoComplete="tel" inputMode="tel" defaultValue={v.phone} error={e.phone}

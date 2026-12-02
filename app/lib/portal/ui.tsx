@@ -371,3 +371,61 @@ export function FileField({ name, label, current, accept, hint, error, removable
     </div>
   );
 }
+
+// ---------------------------------------------------------------------------
+// reCAPTCHA v3 on the sign-in and registration forms
+// ---------------------------------------------------------------------------
+
+declare global {
+  interface Window {
+    grecaptcha?: { ready: (fn: () => void) => void; execute: (key: string, opts: { action: string }) => Promise<string> };
+  }
+}
+
+/**
+ * Invisible captcha for one form. Spread `form` onto the <Form> and put
+ * `field` inside it. On submit, a fresh token is fetched and the form is sent
+ * again with it; with the captcha off (no site key) nothing happens at all.
+ * If Google's script is blocked, the form is sent without a token and the
+ * server answers with its "please reload and try again" message.
+ */
+export function useCaptcha(siteKey: string | null, action: string) {
+  const tokenRef = useRef<HTMLInputElement>(null);
+  const passing = useRef(false);
+
+  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    if (!siteKey) return;
+    if (passing.current) {
+      passing.current = false;
+      return;
+    }
+    const g = window.grecaptcha;
+    if (!g) return; // script blocked or not loaded yet: the server explains
+    e.preventDefault();
+    const form = e.currentTarget;
+    const send = () => {
+      passing.current = true;
+      form.requestSubmit();
+    };
+    try {
+      g.ready(() =>
+        g.execute(siteKey, { action }).then((token) => {
+          if (tokenRef.current) tokenRef.current.value = token;
+          send();
+        }, send),
+      );
+    } catch {
+      send();
+    }
+  };
+
+  return {
+    form: siteKey ? { onSubmit } : {},
+    field: siteKey ? (
+      <>
+        <input ref={tokenRef} type="hidden" name="captcha" />
+        <script src={`https://www.google.com/recaptcha/api.js?render=${encodeURIComponent(siteKey)}`} async />
+      </>
+    ) : null,
+  };
+}

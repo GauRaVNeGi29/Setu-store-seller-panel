@@ -67,6 +67,8 @@ const ACTIVITY: Record<string, string> = {
   "sync.mapping.approved": "Product pair approved",
   "sync.mapping.rejected": "Product pair rejected",
   "sync.reconcile.run": "Inventory reconcile ran",
+  "settings.captcha.saved": "reCAPTCHA keys saved for the sign-in pages",
+  "settings.captcha.cleared": "reCAPTCHA switched off",
   "sync.app.live": "Inventory sync switched to live for a vendor",
   "sync.app.dry_run": "Inventory sync switched back to dry run for a vendor",
   "password.reset": "Password reset",

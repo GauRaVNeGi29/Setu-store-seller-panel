@@ -486,6 +486,12 @@ model PortalSetting {
   signUpLead   String?
   helpText     String? // shown under the form, e.g. who to write to for help
 
+  // reCAPTCHA v3 on the sign-in and registration pages. Both keys saved = on;
+  // either missing = off. The secret is stored sealed; only its hint is readable.
+  recaptchaSiteKey    String?
+  recaptchaSecretEnc  String? // "v1:<iv>:<tag>:<data>"
+  recaptchaSecretHint String?
+
   // Seller terms: the draft being edited. Publishing copies it into TermsVersion.
   termsDraftTitle String?
   termsDraftBody  String?   @db.Text
