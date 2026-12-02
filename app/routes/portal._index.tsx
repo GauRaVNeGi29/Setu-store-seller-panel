@@ -1,7 +1,7 @@
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { Link, useLoaderData, useNavigation } from "react-router";
 import db from "../db.server";
-import { requireVendor } from "../lib/portal/context.server";
+import { portalBaseUrl, requireVendor } from "../lib/portal/context.server";
 import { sellerDashboard } from "../lib/portal/dashboard.server";
 import { RANGES, isRange, type RangeKey } from "../lib/portal/ranges";
 import { canManagePeople, changeRequestState, vendorDetails } from "../lib/vendors/team.server";
@@ -27,13 +27,14 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const want = new URL(request.url).searchParams.get("range");
   const range: RangeKey = isRange(want) ? want : "30";
   const owner = canManagePeople(me);
-  const [dash, earnings, details, change, people, reviews] = await Promise.all([
+  const [dash, earnings, details, change, people, reviews, syncApp] = await Promise.all([
     sellerDashboard(db, { shop: me.shop, vendorName: me.vendor.vendorName }, range),
     vendorEarnings(db, { shop: me.shop, vendorName: me.vendor.vendorName, vendorId: me.vendor.id }, range),
     vendorDetails(db, me.shop, me.vendor.id),
     changeRequestState(db, me.shop, me.vendor.id),
     owner ? db.vendorUser.count({ where: { shop: me.shop, vendorId: me.vendor.id, status: { in: ["active", "invited"] } } }) : Promise.resolve(null),
     reviewSummary(db, me.shop, me.vendor.id),
+    db.vendorSyncApp.findUnique({ where: { vendorId: me.vendor.id }, select: { status: true, vendorDomain: true } }),
   ]);
   const hour = Number(new Date().toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }));
   return {
@@ -50,6 +51,12 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     change: { pending: !!change.pending, declined: !change.pending && change.last?.status === "rejected" },
     people,
     reviews: { count: reviews.count, average: reviews.average },
+    // The stock-sync note appears only once the team has set the vendor's app up.
+    stockSync: syncApp && {
+      state: syncApp.status,
+      domain: syncApp.vendorDomain,
+      installUrl: `${portalBaseUrl(request)}/sync/install?shop=${encodeURIComponent(syncApp.vendorDomain)}`,
+    },
   };
 };
 
@@ -85,7 +92,7 @@ function Tile({ label, value, children }: { label: string; value: string; childr
 }
 
 export default function Dashboard() {
-  const { dash: d, earn, greeting, firstName, brand, change, people, reviews, teamView } = useLoaderData<typeof loader>();
+  const { dash: d, earn, greeting, firstName, brand, change, people, reviews, teamView , stockSync } = useLoaderData<typeof loader>();
   const loading = useNavigation().state === "loading";
   const period = d.range === "all" ? "" : `${d.range} days`;
   const k = d.kpis;
@@ -104,6 +111,25 @@ export default function Dashboard() {
       {brand && brand.missing.length > 0 && (
         <p className="vp-msg vp-msg--todo" role="status">
           Complete your profile: add your {brand.missing.join(", ").replace(/, ([^,]*)$/, " and $1")} on <Link to="/portal/profile">My brand</Link>.
+        </p>
+      )}
+
+      {stockSync && stockSync.state !== "installed" && (
+        <div className="vp-msg vp-msg--todo" role="status">
+          <b>{stockSync.state === "configured" ? "Keep your stock in step automatically." : "Your stock connection needs a fresh start."}</b>{" "}
+          {stockSync.state === "configured"
+            ? `Setu Store can mirror your own store's stock (${stockSync.domain}), so you never update quantities here yourself.`
+            : `The connection to ${stockSync.domain} stopped working or was removed — one click sets it up again.`}{" "}
+          The connection can only <b>view</b> your products and stock levels, nothing else, and you can remove it any time in your
+          store's admin under Apps. Your store's owner connects it here:{" "}
+          <a className="vp-btn" href={stockSync.installUrl} target="_blank" rel="noopener" style={{ marginTop: 8, display: "inline-block" }}>
+            {stockSync.state === "configured" ? "Connect my Shopify store" : "Reconnect my Shopify store"}
+          </a>
+        </div>
+      )}
+      {stockSync && stockSync.state === "installed" && (
+        <p className="vp-msg vp-msg--ok" role="status">
+          Your stock stays in step with {stockSync.domain} automatically — no need to update quantities here.
         </p>
       )}
 
