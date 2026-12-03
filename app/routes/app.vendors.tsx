@@ -10,7 +10,7 @@ import { portalBaseUrl } from "../lib/portal/context.server";
 import { updateAllStoreListings } from "../lib/storefront/update.server";
 import { cell, headRow, inr, table, Tabs, vendorHref, vendorTabs } from "../lib/admin/ui";
 import { VendorList } from "../lib/admin/vendor-list";
-import { manageVendorAction } from "../lib/admin/manage.server";
+import { bulkVendorAction, manageVendorAction } from "../lib/admin/manage.server";
 
 /**
  * Vendors: everything about sellers in one place.
@@ -50,6 +50,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const actor = `admin:${session.onlineAccessInfo?.associated_user?.email ?? "staff"}`;
   const managed = await manageVendorAction(db, admin.graphql, session.shop, form, actor);
   if (managed) return managed;
+  const bulk = await bulkVendorAction(db, admin.graphql, session.shop, form, actor);
+  if (bulk) return bulk;
   if (form.get("intent") !== "store_listings") return { ok: false, error: "Unknown action" };
   const r = await updateAllStoreListings(db, session.shop);
   if (!r.failed.length) return { ok: true, message: `Store listings updated (${r.updated} of ${r.total})` };

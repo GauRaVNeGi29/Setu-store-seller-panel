@@ -6,12 +6,15 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { decideMapping, mappingOverview, runMatching } from "../lib/sync/matching.server";
-import { cell, headRow, muted, table, Tabs, when } from "../lib/admin/ui";
+import { cell, headRow, muted, plural, table, Tabs, when } from "../lib/admin/ui";
+import { readIds, runEach } from "../lib/admin/bulk.server";
+import { BulkBar, SelectAllBox, SelectBox, useBulkAction, useSelection, type Selection } from "../lib/admin/bulk";
 
 /**
  * The pairs for one vendor: which of their variants is which of ours.
  * sku/barcode pairs arrive approved; fuzzy ones wait under "To approve" for
- * a person's yes or no. Unmapped shows what has no partner (from the last run).
+ * a person's yes or no (one at a time, or tick several and approve or reject
+ * them together). Unmapped shows what has no partner (from the last run).
  */
 
 const VIEWS = ["proposed", "approved", "rejected", "unmapped"] as const;
@@ -56,6 +59,12 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         }
       : { ok: false, error: r.error };
   }
+  if (intent === "pairs_approve" || intent === "pairs_reject") {
+    const approve = intent === "pairs_approve";
+    const r = await runEach(readIds(form), (id) => decideMapping(db, session.shop, id, approve ? "approved" : "rejected", actor),
+      (n) => `${plural(n, "pair")} ${approve ? "approved" : "rejected"}.`);
+    return r.ok ? { ok: true, message: r.message } : { ok: false, error: r.error };
+  }
   if (intent === "approve" || intent === "reject") {
     const r = await decideMapping(db, session.shop, String(form.get("id") ?? ""), intent === "approve" ? "approved" : "rejected", actor);
     return r.ok ? { ok: true, message: intent === "approve" ? "Pair approved." : "Pair rejected." } : { ok: false, error: r.error };
@@ -91,6 +100,7 @@ export default function MatchesPage() {
   };
   const href = (v: View) => `/app/sync/matches?vendor=${encodeURIComponent(params.get("vendor") ?? vendorId)}&view=${v}`;
   const shown = mappings.filter((m) => m.status === view);
+  const sel = useSelection(view === "proposed" ? shown.map((m) => m.id) : []);
 
   return (
     <s-page heading={`Matches – ${vendorName}`}>
@@ -150,9 +160,12 @@ export default function MatchesPage() {
             {view === "proposed" ? "Nothing waiting for approval." : view === "approved" ? "No approved pairs yet." : "No rejected pairs."}
           </s-paragraph>
         ) : (
+          <>
+          {view === "proposed" && <PairsBulkBar sel={sel} />}
           <table style={table}>
             <thead>
               <tr style={headRow}>
+                {view === "proposed" && <th style={{ ...cell, width: 20, paddingRight: 0 }}><SelectAllBox sel={sel} label="pairs to approve" /></th>}
                 <th style={cell}>On {vendorName}&apos;s store</th>
                 <th style={cell}>On Setu Store</th>
                 <th style={cell}>Why paired</th>
@@ -163,6 +176,7 @@ export default function MatchesPage() {
             <tbody>
               {shown.map((m) => (
                 <tr key={m.id}>
+                  {view === "proposed" && <td style={{ ...cell, width: 20, paddingRight: 0 }}><SelectBox sel={sel} id={m.id} label={`pair ${m.vendorTitle}`} /></td>}
                   <td style={cell}>
                     {m.vendorTitle}
                     <div style={{ fontSize: 12, ...muted }}>{m.vendorSku ?? "no SKU"}</div>
@@ -196,9 +210,26 @@ export default function MatchesPage() {
               ))}
             </tbody>
           </table>
+          </>
         )}
       </s-section>
     </s-page>
+  );
+}
+
+/** Approve or reject the selected pairs together. */
+function PairsBulkBar({ sel }: { sel: Selection }) {
+  const bulk = useBulkAction(sel);
+  return (
+    <>
+      <BulkBar sel={sel} noun={["pair", "pairs"]}>
+        <s-button variant="primary" {...(bulk.busy ? { disabled: true } : {})} {...(bulk.pending === "pairs_approve" ? { loading: true } : {})}
+          onClick={() => bulk.run("pairs_approve")}>Approve</s-button>
+        <s-button tone="critical" {...(bulk.busy ? { disabled: true } : {})} {...(bulk.pending === "pairs_reject" ? { loading: true } : {})}
+          onClick={() => bulk.run("pairs_reject")}>Reject</s-button>
+      </BulkBar>
+      {bulk.error && <s-banner tone="critical">{bulk.error}</s-banner>}
+    </>
   );
 }
 

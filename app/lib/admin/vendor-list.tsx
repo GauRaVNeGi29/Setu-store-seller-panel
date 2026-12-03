@@ -1,5 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router";
+import { BulkBar, SelectAllBox, SelectBox, useBulkAction, useSelection, type Selection } from "./bulk";
 import { ManageVendor } from "./manage";
 import { inr, muted, plural, VENDOR_STATUS, vendorHref } from "./ui";
 
@@ -10,6 +12,9 @@ import { inr, muted, plural, VENDOR_STATUS, vendorHref } from "./ui";
  * commission, what is left to do (a missing processing time or minimum shows
  * there), and Open / Manage. Processing time and minimum order are on the
  * vendor's own page.
+ *
+ * Tick vendors (or all shown) to act on them together: set one status, update
+ * their store listings, or delete them (typing "delete N vendors" to confirm).
  */
 export type VendorRow = {
   id: string; vendorName: string; displayName: string; status: string; city: string;
@@ -56,6 +61,10 @@ export function VendorList({ vendors, emptyText }: { vendors: VendorRow[]; empty
     .filter((v) => !q || [v.displayName, v.vendorName, v.city, ...v.owners].some((t) => t.toLowerCase().includes(q)))
     .sort(SORTS[sort].by);
 
+  const sel = useSelection(shown.map((v) => v.id));
+  const bulk = useBulkAction(sel);
+  const names = new Map(vendors.map((v) => [v.id, nameOf(v)]));
+
   if (vendors.length === 0) return <s-paragraph>{emptyText}</s-paragraph>;
 
   const filters = [{ id: "any", label: "All" }, ...Object.entries(VENDOR_STATUS).map(([id, s]) => ({ id, label: s.label }))];
@@ -100,10 +109,24 @@ export function VendorList({ vendors, emptyText }: { vendors: VendorRow[]; empty
         </label>
       </div>
 
+      <BulkBar sel={sel} noun={["vendor", "vendors"]}>
+        <span style={{ fontSize: 13, ...muted }}>Set status</span>
+        {Object.entries(VENDOR_STATUS).map(([id, st]) => (
+          <s-button key={id} {...(bulk.busy ? { disabled: true } : {})} {...(bulk.pending === "vendors_status" ? { loading: true } : {})}
+            onClick={() => bulk.run("vendors_status", { status: id })}>{st.label}</s-button>
+        ))}
+        <span aria-hidden="true" style={{ width: 1, height: 20, background: "#d4d4d4" }} />
+        <s-button {...(bulk.busy ? { disabled: true } : {})} {...(bulk.pending === "vendors_listing" ? { loading: true } : {})}
+          onClick={() => bulk.run("vendors_listing")}>Update store listings</s-button>
+        <BulkDelete sel={sel} names={names} />
+      </BulkBar>
+      {bulk.error && <div role="alert" style={{ margin: "0 0 10px", padding: "8px 12px", borderRadius: 8, background: "#fee9e8", color: "#8e1f0b", fontSize: 13 }}>{bulk.error}</div>}
+
       <div style={{ overflowX: "auto", border: "1px solid #e3e3e3", borderRadius: 10 }}>
         <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 820 }}>
           <thead>
             <tr>
+              <th style={{ ...th, width: 20, paddingRight: 0 }}><SelectAllBox sel={sel} label="vendors shown" /></th>
               <th style={th}>Vendor</th>
               <th style={th}>Status</th>
               <th style={{ ...th, textAlign: "right" }}>Net sales</th>
@@ -118,9 +141,10 @@ export function VendorList({ vendors, emptyText }: { vendors: VendorRow[]; empty
               const [bg, fg] = tintOf(nameOf(v));
               const st = VENDOR_STATUS[v.status];
               return (
-                <tr key={v.id} className="vl-row">
+                <tr key={v.id} className="vl-row" style={sel.has(v.id) ? { background: "#f4f8ff" } : undefined}>
+                  <td style={{ ...td, width: 20, paddingRight: 0 }}><SelectBox sel={sel} id={v.id} label={nameOf(v)} /></td>
                   <td style={td}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 260 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 215 }}>
                       <span aria-hidden="true" style={{ flex: "none", width: 34, height: 34, borderRadius: 8, display: "grid", placeItems: "center", background: bg, color: fg, fontWeight: 650, fontSize: 15 }}>
                         {nameOf(v).trim().charAt(0).toUpperCase()}
                       </span>
@@ -184,5 +208,72 @@ export function VendorList({ vendors, emptyText }: { vendors: VendorRow[]; empty
         {shown.length === vendors.length ? plural(vendors.length, "vendor") : `${shown.length} of ${plural(vendors.length, "vendor")}`}
       </p>
     </div>
+  );
+}
+
+const noChange = () => () => {};
+const small2 = { fontSize: 12.5, color: "#616161", lineHeight: 1.45 } as const;
+
+/** Delete the selected vendors: what goes and what stays, then "delete N vendors" typed to confirm. */
+function BulkDelete({ sel, names }: { sel: Selection; names: Map<string, string> }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const bulk = useBulkAction(sel);
+  const onPage = useSyncExternalStore(noChange, () => true, () => false);
+  const [typed, setTyped] = useState("");
+  const [removePage, setRemovePage] = useState(true);
+  const [tell, setTell] = useState(true);
+  const n = sel.count;
+  const phrase = `delete ${n} ${n === 1 ? "vendor" : "vendors"}`;
+  const ok = typed.trim().toLowerCase().replace(/\s+/g, " ") === phrase;
+  const close = () => dialog.current?.close();
+  // Once everything is deleted the selection is empty, the bar goes, and this window with it.
+
+  return (
+    <>
+      <s-button tone="critical" {...(bulk.busy ? { disabled: true } : {})} onClick={() => { setTyped(""); dialog.current?.showModal(); }}>Delete…</s-button>
+      {onPage && createPortal(
+        /* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */
+        <dialog ref={dialog} aria-label={`Delete ${n} vendors`}
+          onClick={(e) => { if (e.target === dialog.current && !bulk.busy) close(); }}
+          style={{ width: "min(540px, calc(100vw - 32px))", maxHeight: "86vh", padding: 0, border: 0, borderRadius: 14, boxShadow: "0 20px 60px rgba(0,0,0,.28)", overflowY: "auto", boxSizing: "border-box", fontFamily: "Inter, -apple-system, BlinkMacSystemFont, \"San Francisco\", \"Segoe UI\", Roboto, \"Helvetica Neue\", sans-serif", fontSize: 13, lineHeight: 1.45, color: "#303030", textAlign: "left", whiteSpace: "normal" }}>
+          <div style={{ padding: "18px 20px 14px", borderBottom: "1px solid #ebebeb" }}>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 650 }}>Delete {plural(n, "vendor")} and all their data</h2>
+            <p style={{ ...small2, margin: "4px 0 0" }}>{sel.selected.map((id) => names.get(id) ?? "—").join(", ")}</p>
+          </div>
+          <div style={{ padding: "14px 20px", display: "grid", gap: 12 }}>
+            <p style={{ margin: 0 }}>
+              <b>Deleted for good:</b> every seller account of these vendors, their brand and business details, files, commission rates, reviews,
+              stock connection, mails and sign-in history in the app.
+            </p>
+            <p style={{ margin: 0 }}>
+              <b>Kept:</b> Setu Store&apos;s products and orders in Shopify, and each vendor&apos;s collection. If a vendor installed the stock app on its
+              own store, ask it to uninstall it.
+            </p>
+            <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+              <input type="checkbox" checked={removePage} onChange={(e) => setRemovePage(e.target.checked)} style={{ marginTop: 2, accentColor: "#303030" }} />
+              <span>Also take their seller pages off the store <span style={small2}>(pages the Webkul app still uses are kept)</span></span>
+            </label>
+            <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+              <input type="checkbox" checked={tell} onChange={(e) => setTell(e.target.checked)} style={{ marginTop: 2, accentColor: "#303030" }} />
+              <span>Mail their people that their account was closed</span>
+            </label>
+            <label style={{ display: "grid", gap: 6 }}>
+              <span>Type <b>{phrase}</b> to confirm</span>
+              <input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false}
+                style={{ height: 34, padding: "0 10px", border: "1px solid #8a8a8a", borderRadius: 8, font: "inherit" }} />
+            </label>
+            {bulk.error && <p role="alert" style={{ margin: 0, padding: "8px 10px", borderRadius: 8, background: "#fee9e8", color: "#8e1f0b" }}>{bulk.error}</p>}
+          </div>
+          <div style={{ padding: "12px 20px 16px", display: "flex", justifyContent: "flex-end", gap: 8, borderTop: "1px solid #ebebeb" }}>
+            <s-button onClick={close} {...(bulk.busy ? { disabled: true } : {})}>Cancel</s-button>
+            <s-button variant="primary" tone="critical" {...(!ok || bulk.busy ? { disabled: true } : {})} {...(bulk.busy ? { loading: true } : {})}
+              onClick={() => bulk.run("vendors_delete", { confirm: typed, ...(removePage ? { removeStorePage: "on" } : {}), ...(tell ? { tellPeople: "on" } : {}) })}>
+              Delete {plural(n, "vendor")}
+            </s-button>
+          </div>
+        </dialog>,
+        document.body,
+      )}
+    </>
   );
 }
