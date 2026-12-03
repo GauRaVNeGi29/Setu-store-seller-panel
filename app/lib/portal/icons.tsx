@@ -51,3 +51,9 @@ export const BridgeArch = ({ className }: { className?: string }) => (
     })}
   </svg>
 );
+export const IconSync = ({ title }: P) => (
+  <svg {...base(title)}>{title && <title>{title}</title>}<path d="M4.5 10a7.5 7.5 0 0 1 13.3-3.6L20 9" /><path d="M20 4v5h-5" /><path d="M19.5 14a7.5 7.5 0 0 1-13.3 3.6L4 15" /><path d="M4 20v-5h5" /></svg>
+);
+export const IconExternal = ({ title }: P) => (
+  <svg {...base(title)}>{title && <title>{title}</title>}<path d="M14 4h6v6" /><path d="M20 4 11 13" /><path d="M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10" /></svg>
+);

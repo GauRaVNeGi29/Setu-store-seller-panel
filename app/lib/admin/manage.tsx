@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { useFetcher } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { plural, VENDOR_STATUS } from "./ui";
@@ -9,10 +10,14 @@ import type { ManageResult } from "./manage.server";
  * that belongs to it. Opens in a window over the page. Used on the Vendors
  * list and on a vendor's own page; the page's action does the work through
  * manageVendorAction.
+ *
+ * The window is placed on the page body, not where the button is: inside a
+ * table cell it would take the cell's alignment and no-wrap text.
  */
 
 type Vendor = { id: string; brand: string; status: string };
 
+const noChange = () => () => {};
 const ORDER = ["active", "pending", "paused"] as const;
 const box = { border: "1px solid #e3e3e3", borderRadius: 10, padding: "12px 14px" } as const;
 const small = { fontSize: 12.5, color: "#616161", lineHeight: 1.45 } as const;
@@ -27,6 +32,8 @@ export function ManageVendor({ vendor, label = "Manage", onDeleted }: { vendor: 
   const [typed, setTyped] = useState("");
   const [removePage, setRemovePage] = useState(true);
   const [tell, setTell] = useState(true);
+  // The page body only exists in the browser; the window is added once there.
+  const onPage = useSyncExternalStore(noChange, () => true, () => false);
 
   const open = () => {
     setMode("status");
@@ -62,12 +69,13 @@ export function ManageVendor({ vendor, label = "Manage", onDeleted }: { vendor: 
   return (
     <>
       <s-button variant="tertiary" onClick={open}>{label}</s-button>
-      {/* A click on the dimmed page around the window closes it; Esc does too. */}
-      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
+      {onPage && createPortal(
+      /* A click on the dimmed page around the window closes it; Esc does too. */
+      /* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */
       <dialog
         ref={dialog} aria-label={`Manage ${vendor.brand}`}
         onClick={(e) => { if (e.target === dialog.current && !busy) close(); }}
-        style={{ width: "min(560px, calc(100vw - 32px))", maxHeight: "86vh", padding: 0, border: 0, borderRadius: 14, boxShadow: "0 20px 60px rgba(0,0,0,.28)", overflow: "auto", font: "inherit", color: "#303030" }}
+        style={{ width: "min(560px, calc(100vw - 32px))", maxHeight: "86vh", padding: 0, border: 0, borderRadius: 14, boxShadow: "0 20px 60px rgba(0,0,0,.28)", overflowX: "hidden", overflowY: "auto", boxSizing: "border-box", fontFamily: "Inter, -apple-system, BlinkMacSystemFont, \"San Francisco\", \"Segoe UI\", Roboto, \"Helvetica Neue\", sans-serif", fontSize: 13, lineHeight: 1.45, color: "#303030", textAlign: "left", whiteSpace: "normal" }}
       >
         <div style={{ padding: "18px 20px 14px", borderBottom: "1px solid #ebebeb", display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}>
           <div>
@@ -162,7 +170,9 @@ export function ManageVendor({ vendor, label = "Manage", onDeleted }: { vendor: 
             </>
           )}
         </div>
-      </dialog>
+      </dialog>,
+      document.body,
+      )}
     </>
   );
 }
