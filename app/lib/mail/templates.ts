@@ -129,13 +129,36 @@ export const TEMPLATES = {
       lines: [`The Setu Store team has paused portal access for ${d.brand}. Nobody on your team can sign in until it is made active again.`, "Reply to this email if you have questions."],
     }),
   }),
+  vendor_review: t<{ brand: string }>({
+    audience: "seller", group: "Account", name: "Vendor under review", when: "The team sets a vendor to Needs approval", to: "The vendor's owners",
+    sample: { brand: "Ashnur" },
+    words: (d, base) => ({
+      subject: `${d.brand}'s seller account is under review`,
+      lines: [
+        `The Setu Store team is reviewing ${d.brand}'s seller account. Until they approve it, your team can still sign in, but orders and brand details are hidden.`,
+        "You don't need to do anything. Reply to this email if you have questions.",
+      ],
+      link: portal(base, "/portal/login", "Sign in"),
+    }),
+  }),
   vendor_active: t<{ brand: string }>({
-    audience: "seller", group: "Account", name: "Vendor active again", when: "The team makes a paused vendor active", to: "The vendor's owners",
+    audience: "seller", group: "Account", name: "Vendor active again", when: "The team makes a paused vendor, or one under review, active", to: "The vendor's owners",
     sample: { brand: "Ashnur" },
     words: (d, base) => ({
       subject: `${d.brand}'s vendor portal access is active again`,
       lines: [`Portal access for ${d.brand} is active again. Your team can sign in as before.`],
       link: portal(base, "/portal/login", "Sign in"),
+    }),
+  }),
+  account_closed: t<{ brand: string }>({
+    audience: "seller", group: "Account", name: "Seller account closed", when: "The team deletes a vendor (only if they choose to tell its people)", to: "Everyone on the vendor's team",
+    sample: { brand: "Ashnur" },
+    words: (d) => ({
+      subject: `${d.brand}'s Setu Store seller account has been closed`,
+      lines: [
+        `The Setu Store team has closed ${d.brand}'s seller account. Your sign-in to the Setu Store vendor portal no longer works, and the details you saved there have been deleted.`,
+        "Reply to this email if you have questions.",
+      ],
     }),
   }),
 

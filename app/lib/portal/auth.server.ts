@@ -198,7 +198,7 @@ export async function signIn(db: PrismaClient, rawEmail: string, password: strin
   const passwordOk = await checkPassword(password ?? "", user?.passwordHash);
   const allowed = Boolean(
     user && passwordOk &&
-    (user.status === "pending" || (user.status === "active" && user.vendor?.status === "active")),
+    (user.status === "pending" || (user.status === "active" && (user.vendor?.status === "active" || user.vendor?.status === "pending"))),
   );
 
   await db.loginAttempt.create({ data: { shop: ctx.shop, email, ip: ctx.ip ?? null, success: allowed, createdAt: now } });
@@ -209,7 +209,9 @@ export async function signIn(db: PrismaClient, rawEmail: string, password: strin
 
   await db.vendorUser.update({ where: { id: user.id }, data: { lastLoginAt: now } });
   await db.auditLog.create({ data: { shop: ctx.shop, actor: `portal:${email}`, action: "login.success", detail: { vendor: user.vendor?.vendorName ?? null, status: user.status, ip: ctx.ip ?? null } } });
-  return { ok: true, status: user.status === "active" ? "active" : "pending", ...(await createSession(db, user.id, ctx)) };
+  // A vendor under review: its people get in, but only as far as the "under review" page.
+  const full = user.status === "active" && user.vendor?.status === "active";
+  return { ok: true, status: full ? "active" : "pending", ...(await createSession(db, user.id, ctx)) };
 }
 
 async function createSession(db: PrismaClient, vendorUserId: string, ctx: Ctx, teamViewer: string | null = null) {
@@ -238,7 +240,8 @@ export async function createTeamHandoff(db: PrismaClient, shop: string, vendorId
   const now = ctx.now ?? new Date();
   const vendor = await db.vendor.findFirst({ where: { id: vendorId, shop }, include: { users: { where: { status: "active" }, orderBy: { createdAt: "asc" } } } });
   if (!vendor) return { ok: false, error: "Vendor not found" };
-  if (vendor.status !== "active") return { ok: false, error: "This vendor is paused. Reactivate it to view its portal." };
+  if (vendor.status === "paused") return { ok: false, error: "This vendor is paused. Make it active to view its portal." };
+  if (vendor.status !== "active") return { ok: false, error: "This vendor needs approval, so its people see only the “under review” page. Make it active to view its portal." };
   const as = vendor.users.find((u) => u.role === "owner") ?? vendor.users[0];
   if (!as) return { ok: false, error: "No one from this vendor has an active account yet, so there's no portal to view." };
   const token = randomBytes(32).toString("base64url");
@@ -367,6 +370,8 @@ export type PortalIdentity = {
     termsVersion: number | null;
   };
   vendor: { id: string; vendorName: string; displayName: string } | null; // null while pending
+  /** Set when the person's vendor needs approval: they see only that it is under review. The brand name. */
+  reviewBrand: string | null;
 };
 
 /** Resolves a session token to the signed-in person, or null. The only source of "who is this". */
@@ -378,9 +383,17 @@ export async function getIdentity(db: PrismaClient, shop: string, token: string 
   if (u.shop !== shop) return null;
 
   let vendor: PortalIdentity["vendor"] = null;
+  let reviewBrand: string | null = null;
+  let status: "active" | "pending" = u.status === "active" ? "active" : "pending";
   if (u.status === "active") {
-    if (!u.vendor || u.vendor.status !== "active" || u.vendor.shop !== shop) return null;
-    vendor = { id: u.vendor.id, vendorName: u.vendor.vendorName, displayName: u.vendor.displayName };
+    if (!u.vendor || u.vendor.shop !== shop || u.vendor.status === "paused") return null;
+    if (u.vendor.status === "pending") {
+      // Signed in, but the vendor is under review: treated like a sign-up waiting for approval.
+      status = "pending";
+      reviewBrand = u.vendor.displayName || u.vendor.vendorName;
+    } else {
+      vendor = { id: u.vendor.id, vendorName: u.vendor.vendorName, displayName: u.vendor.displayName };
+    }
   } else if (u.status !== "pending") {
     return null; // invited (no password yet), rejected, disabled
   }
@@ -388,7 +401,7 @@ export async function getIdentity(db: PrismaClient, shop: string, token: string 
   if (now.getTime() - s.lastSeenAt.getTime() > TOUCH_EVERY_MS) {
     await db.portalSession.update({ where: { id: s.id }, data: { lastSeenAt: now } });
   }
-  return { sessionId: s.id, teamViewer: s.teamViewer, user: { id: u.id, email: u.email, name: u.name, status: u.status, role: u.role, access: u.access, termsVersion: u.termsVersion }, vendor };
+  return { sessionId: s.id, teamViewer: s.teamViewer, user: { id: u.id, email: u.email, name: u.name, status, role: u.role, access: u.access, termsVersion: u.termsVersion }, vendor, reviewBrand };
 }
 
 export async function endSession(db: PrismaClient, token: string | null) {

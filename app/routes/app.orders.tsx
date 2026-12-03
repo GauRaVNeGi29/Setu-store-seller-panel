@@ -10,7 +10,7 @@ import { fullSync } from "../lib/orders/sync.server";
 import { deliveryTime, resendDeliveryTime, saveDeliveryTime } from "../lib/settings/settings.server";
 import { listAllVendors } from "../lib/vendors/team.server";
 import { daysText, totalDays } from "../lib/vendors/shipping";
-import { cell, day, headRow, inr, input, muted, plural, Stats, table, Tabs, vendorHref, when } from "../lib/admin/ui";
+import { cell, day, headRow, inr, input, muted, plural, Stats, table, Tabs, vendorHref, vendorStatusLabel, when } from "../lib/admin/ui";
 
 /**
  * Shipping and orders, in three views:
@@ -37,7 +37,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     const p = account.get(v.vendorName);
     return {
       ...v, name: p?.displayName ?? v.vendorName, processing: p?.processing ?? null,
-      portal: p ? `${p.status === "active" ? "Active" : "Paused"} · ${plural(p.people, "person", "people")}` : "Not set up",
+      portal: p ? `${vendorStatusLabel(p.status)} · ${plural(p.people, "person", "people")}` : "Not set up",
     };
   });
   return {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { useFetcher, useLoaderData } from "react-router";
+import { useFetcher, useLoaderData, useNavigate } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
@@ -18,11 +18,13 @@ import { portalBaseUrl } from "../lib/portal/context.server";
 import { vendorReviews, type ReviewRow } from "../lib/reviews/reviews.server";
 import { changeReviewVisibility } from "../lib/reviews/team.server";
 import { type ReviewSummary } from "../lib/reviews/rules";
-import { ReviewRowView } from "../lib/admin/ui";
+import { ReviewRowView, VENDOR_STATUS } from "../lib/admin/ui";
+import { ManageVendor } from "../lib/admin/manage";
+import { manageVendorAction } from "../lib/admin/manage.server";
 
 /**
  * One vendor, team-only inside Shopify admin:
- *  - portal access (pause / reactivate the whole vendor)
+ *  - status (Active, Needs approval, Paused) and deleting the vendor with all its data
  *  - business changes waiting for approval
  *  - people: status, role and staff access
  *  - brand and business details (the team edits directly, no approval step)
@@ -50,10 +52,12 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 };
 
 export const action = async ({ request }: ActionFunctionArgs): Promise<{ ok: boolean; message?: string; error?: string; viewUrl?: string }> => {
-  const { session } = await authenticate.admin(request);
+  const { session, admin } = await authenticate.admin(request);
   const shop = session.shop;
   const actor = `admin:${session.onlineAccessInfo?.associated_user?.email ?? "staff"}`;
   const form = await request.formData();
+  const managed = await manageVendorAction(db, admin.graphql, shop, form, actor);
+  if (managed) return managed;
   const f = (k: string) => String(form.get(k) ?? "");
   const intent = f("intent");
   const name = f("name");
@@ -81,6 +85,8 @@ export const action = async ({ request }: ActionFunctionArgs): Promise<{ ok: boo
     case "pause":
     case "activate":
       return done(await setVendorStatus(db, shop, vendor.id, intent === "pause" ? "paused" : "active", actor), intent === "pause" ? "Vendor paused – everyone signed out" : "Vendor active");
+    case "review":
+      return done(await setVendorStatus(db, shop, vendor.id, "pending", actor), "Vendor set to Needs approval");
     case "approve_change":
     case "reject_change":
       return done(
@@ -363,6 +369,7 @@ function PersonRow({ p, name }: { p: Person; name: string }) {
 }
 
 export default function Vendor() {
+  const navigate = useNavigate();
   const { name, lines, vendor, profile, people, change, portalUrl, commission, reviews } = useLoaderData<typeof loader>();
   const fetcher = useFetcher<typeof action>();
   const shopify = useAppBridge();
@@ -395,8 +402,20 @@ export default function Vendor() {
           <PortalAccess
             name={name} portalUrl={portalUrl}
             canView={vendor.status === "active" && people.some((p) => p.status === "active")}
-            why={vendor.status !== "active" ? "This vendor is paused, so its portal can't be opened." : "No one from this vendor has an active account yet, so there's no portal to view."}
+            why={vendor.status === "paused" ? "This vendor is paused, so its portal can't be opened."
+              : vendor.status !== "active" ? "This vendor needs approval, so its people see only the “under review” page. Make it active to view its portal."
+                : "No one from this vendor has an active account yet, so there's no portal to view."}
           />
+
+          <s-section heading="Status">
+            <div style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+              <div>
+                <s-badge tone={VENDOR_STATUS[vendor.status]?.tone ?? "warning"}>{VENDOR_STATUS[vendor.status]?.label ?? vendor.status}</s-badge>
+                <span style={{ marginLeft: 8, fontSize: 13, color: "#616161" }}>{VENDOR_STATUS[vendor.status]?.help}</span>
+              </div>
+              <ManageVendor label="Change status or delete" vendor={{ id: vendor.id, brand: profile?.displayName || name, status: vendor.status }} onDeleted={() => navigate("/app/vendors")} />
+            </div>
+          </s-section>
 
           <CommissionSection name={profile?.displayName ?? name} history={commission} />
 
@@ -544,17 +563,6 @@ export default function Vendor() {
             </s-section>
           )}
 
-          <s-section heading="Portal access">
-            <s-paragraph>
-              Status: <b>{vendor.status === "active" ? "Active" : "Paused"}</b>.{" "}
-              {vendor.status === "active" ? "Pausing signs everyone from this vendor out and stops new sign-ins." : "Nobody from this vendor can sign in."}
-            </s-paragraph>
-            {vendor.status === "active" ? (
-              <s-button tone="critical" onClick={() => submit({ intent: "pause" })} {...(busy ? { disabled: true } : {})}>Pause vendor</s-button>
-            ) : (
-              <s-button onClick={() => submit({ intent: "activate" })} {...(busy ? { disabled: true } : {})}>Reactivate vendor</s-button>
-            )}
-          </s-section>
         </>
       )}
 

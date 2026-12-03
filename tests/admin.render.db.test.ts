@@ -133,6 +133,10 @@ describe("the team's pages draw from real data", () => {
     for (const part of ["All vendors 1", "Needs attention 0", "Sign-ups 1", "Without portal access 1", "Urban Store Co.", "Shopify vendor: Urban Store", "Harpreet", "15%", "₹1,500.00", "10–15 days", "5.0 / 5", "Tools", "Update all store listings"]) {
       expect(all, part).toContain(part);
     }
+    // Each vendor's Manage window: the three statuses, and delete behind its own step.
+    for (const part of ["Manage", "Now: Active", "Status", "Active (now)", "Needs approval", "Paused", "Save status", "Delete vendor", "Removes the vendor, every account of its people, and all its data in the app.", "Delete…"]) {
+      expect(all, part).toContain(part);
+    }
     expect(await draw("vendors", "/app/vendors?view=attention", "vendors-attention")).toContain("No vendor needs anything from you.");
     const none = await draw("vendors", "/app/vendors?view=no-access", "vendors-no-access");
     expect(none).toContain("Shopify vendors without portal access");

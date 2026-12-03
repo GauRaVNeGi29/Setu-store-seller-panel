@@ -86,11 +86,20 @@ export function accessSentence(brand: string, before: { status: string; role: st
   return null;
 }
 
-export const mailVendorStatus = (db: PrismaClient, shop: string, vendorId: string, status: "active" | "paused") => safely("vendor status", async () => {
+export const mailVendorStatus = (db: PrismaClient, shop: string, vendorId: string, status: "active" | "paused" | "pending") => safely("vendor status", async () => {
   // Paused vendors' people can't sign in, but the owners still need to be told.
   const v = await vendorPeople(db, shop, vendorId, "owners");
-  if (v) await queueMail(db, shop, status === "paused" ? "vendor_paused" : "vendor_active", v.people, { brand: v.brand }, { vendorId });
+  const template = status === "paused" ? "vendor_paused" : status === "pending" ? "vendor_review" : "vendor_active";
+  if (v) await queueMail(db, shop, template, v.people, { brand: v.brand }, { vendorId });
 });
+
+/**
+ * After a vendor is deleted: tells the people who could sign in. Written
+ * without the vendor's id, because the vendor and everything tied to it is
+ * already gone.
+ */
+export const mailAccountClosed = (db: PrismaClient, shop: string, brand: string, people: Person[]) =>
+  safely("account closed", () => queueMail(db, shop, "account_closed", people.map(to), { brand }));
 
 // ------------------------------------------------------------------ profile
 

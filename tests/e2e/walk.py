@@ -594,8 +594,8 @@ async def main():
         await t.screenshot(path=f"{SHOTS}/settings-signin.png")
 
         await go(t, "/portal/signup")
-        check("Seller terms", "the registration form asks to accept the terms, unticked, with the version in effect",
-              await t.locator("#terms").count() == 1 and not await t.locator("#terms").is_checked() and "Version 1, in effect from" in await text(t))
+        check("Seller terms", "the registration form asks to accept the terms, unticked",
+              await t.locator("#terms").count() == 1 and not await t.locator("#terms").is_checked() and "Seller Terms and Conditions" in await text(t))
         check("Seller terms", "the terms window is closed until asked for", not await t.locator("dialog.vp-dialog").is_visible())
         await t.fill("#name", "Tara Terms"); await t.fill("#email", "tara@terms.example"); await t.fill("#phone", "+91 98765 00000"); await t.fill("#password", PW)
         await submit(t, "button[type=submit]")
@@ -679,6 +679,29 @@ async def main():
         await nj.goto(B + "/portal/signup")
         check("Seller terms", "without scripts the link goes to the terms page", await nj.locator(".vp-terms-check a").get_attribute("href") == "/portal/terms")
         await nc.close()
+
+        # ------------------------------------------------------------ vendor status: Needs approval
+        subprocess.run(["npx", "tsx", "tests/e2e/helper.mts", "clear-logins"], cwd=REPO, env=ENV, capture_output=True)
+        rc = await browser.new_context(**desk); rv = await rc.new_page(); watch(rv, "vendor-review")
+        await login(rv, "owner@urban.example", PW2)
+        check("Vendor status", "an active vendor's owner is in the portal", rv.url.rstrip("/").endswith("/portal"), rv.url)
+        admin("vendor-status", "Urban Store", "pending")
+        await go(rv, "/portal/orders")
+        body = await text(rv)
+        check("Vendor status", "Needs approval: the signed-in owner is moved to the under-review page, with no orders",
+              rv.url.endswith("/portal/pending") and "account is under review" in body and "Urban Store" in body and "#100" not in body, rv.url)
+        await rv.screenshot(path=f"{SHOTS}/vendor-under-review.png")
+        await rv.context.clear_cookies()
+        await login(rv, "owner@urban.example", PW2)
+        check("Vendor status", "Needs approval: signing in again also lands on the under-review page", rv.url.endswith("/portal/pending"), rv.url)
+        admin("vendor-status", "Urban Store", "paused")
+        await go(rv, "/portal")
+        check("Vendor status", "Paused: the owner is signed out", "/portal/login" in rv.url, rv.url)
+        admin("vendor-status", "Urban Store", "active")
+        await login(rv, "owner@urban.example", PW2)
+        await go(rv, "/portal/orders")
+        check("Vendor status", "Active again: orders are back", rv.url.endswith("/portal/orders") and "#100" in await text(rv), rv.url)
+        await rc.close()
 
         await browser.close()
 

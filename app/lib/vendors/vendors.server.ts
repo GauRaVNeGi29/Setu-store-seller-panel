@@ -36,10 +36,21 @@ export async function enableVendor(db: PrismaClient, shop: string, vendorName: s
   return vendor;
 }
 
-/** Pausing a vendor ends every session of its users immediately. */
-export async function setVendorStatus(db: PrismaClient, shop: string, vendorId: string, status: "active" | "paused", actor: string) {
+export const VENDOR_STATUSES = ["active", "pending", "paused"] as const;
+export type VendorStatusValue = (typeof VENDOR_STATUSES)[number];
+export const isVendorStatus = (v: unknown): v is VendorStatusValue => (VENDOR_STATUSES as readonly unknown[]).includes(v);
+
+/**
+ * Active: its people sign in and see everything. Needs approval: they can
+ * sign in but see only that the account is under review (no orders, no brand
+ * details). Paused: nobody can sign in, and everyone is signed out at once.
+ * The owners are mailed when the status really changes.
+ */
+export async function setVendorStatus(db: PrismaClient, shop: string, vendorId: string, status: VendorStatusValue, actor: string) {
+  if (!isVendorStatus(status)) return { ok: false, error: "Choose Active, Needs approval or Paused." } as VendorResult;
   const vendor = await db.vendor.findFirst({ where: { id: vendorId, shop } });
   if (!vendor) return { ok: false, error: "Vendor not found" } as VendorResult;
+  if (vendor.status === status) return { ok: true } as VendorResult;
   await db.$transaction([
     db.vendor.update({ where: { id: vendor.id }, data: { status } }),
     ...(status === "paused"
