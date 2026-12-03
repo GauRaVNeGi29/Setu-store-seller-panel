@@ -75,8 +75,9 @@ export default function Vendors() {
 
   return (
     <s-page heading="Vendors" inlineSize="large">
-      {/* Top right of the page: the seller panel, opened in a new tab. */}
-      <s-button slot="secondary-actions" onClick={() => window.open(`${portalUrl}/portal/login`, "_blank", "noopener")}>Open seller panel</s-button>
+      {/* Top right of the page: the seller panel, opened in a new tab. A real link
+          with target _blank: the seller panel refuses to load inside Shopify admin's frame, so it must never open there. */}
+      <s-button slot="secondary-actions" href={`${portalUrl}/portal/login`} target="_blank">Open seller panel</s-button>
       <Tabs label="Vendors" current={view} tabs={vendorTabs(counts)} />
       {fetcher.data && !fetcher.data.ok && "error" in fetcher.data && <s-banner tone="critical">{fetcher.data.error}</s-banner>}
 
