@@ -119,6 +119,8 @@ async function draw(name: keyof typeof pages, path: string, file: string) {
 describe("the team's pages draw from real data", () => {
   it("Dashboard: alerts with links, the four areas at a glance, the sales report, recent activity", async () => {
     const text = await draw("dashboard", "/app", "dashboard");
+    // Top right: the seller panel opens in a new tab.
+    expect(text).toContain("Open seller panel");
     for (const part of ["Needs your attention", "1 sign-up is waiting for approval", "At a glance", "Units to ship", "Delivery time 5–7 days", "Sales report: last 30 days", "Top vendors by sales", "Urban Store Co.", "Recent activity"]) {
       expect(text, part).toContain(part);
     }
@@ -130,7 +132,7 @@ describe("the team's pages draw from real data", () => {
 
   it("Vendors: the same tabs on every view, and everything about a vendor in one row", async () => {
     const all = await draw("vendors", "/app/vendors", "vendors");
-    for (const part of ["All vendors 1", "Needs attention 0", "Sign-ups 1", "Without portal access 1", "Urban Store Co.", "Shopify vendor: Urban Store", "Harpreet", "15%", "₹1,500.00", "10–15 days", "5.0 / 5", "Tools", "Update all store listings"]) {
+    for (const part of ["All vendors 1", "Needs attention 0", "Sign-ups 1", "Without portal access 1", "Urban Store Co.", "Shopify vendor: Urban Store", "Harpreet", "15%", "Ludhiana, Punjab · ★ 5.0 · 1 review", "Harpreet · 1 person", "Commission", "Open", "Sort", "Most to ship first", "All set", "Tools", "Update all store listings", "Open seller panel"]) {
       expect(all, part).toContain(part);
     }
     // Each vendor has a Manage button. Its window is added to the page body in the

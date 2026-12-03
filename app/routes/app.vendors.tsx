@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
 import { useFetcher, useLoaderData } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
@@ -8,9 +8,8 @@ import db from "../db.server";
 import { flagsOf, vendorCounts } from "../lib/admin/vendors.server";
 import { portalBaseUrl } from "../lib/portal/context.server";
 import { updateAllStoreListings } from "../lib/storefront/update.server";
-import { daysText } from "../lib/vendors/shipping";
-import { cell, headRow, inr, input, muted, plural, table, Tabs, VENDOR_STATUS, vendorHref, vendorTabs } from "../lib/admin/ui";
-import { ManageVendor } from "../lib/admin/manage";
+import { cell, headRow, inr, table, Tabs, vendorHref, vendorTabs } from "../lib/admin/ui";
+import { VendorList } from "../lib/admin/vendor-list";
 import { manageVendorAction } from "../lib/admin/manage.server";
 
 /**
@@ -63,68 +62,6 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   };
 };
 
-type Row = ReturnType<typeof useLoaderData<typeof loader>>["vendors"][number];
-
-function VendorTable({ vendors }: { vendors: Row[] }) {
-  const [find, setFind] = useState("");
-  const q = find.trim().toLowerCase();
-  const shown = q ? vendors.filter((v) => [v.displayName, v.vendorName, v.city, ...v.owners].some((t) => t.toLowerCase().includes(q))) : vendors;
-  return (
-    <>
-      {vendors.length > 8 && (
-        <div style={{ margin: "0 0 12px" }}>
-          <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search by vendor, owner or city" aria-label="Search vendors" style={{ ...input, width: "min(360px, 100%)" }} />
-          {q && <span style={{ marginLeft: 10, fontSize: 13, ...muted }}>{plural(shown.length, "vendor")} found</span>}
-        </div>
-      )}
-      <div style={{ overflowX: "auto" }}>
-        <table style={table}>
-          <thead>
-            <tr style={headRow}>
-              <th style={cell}>Vendor</th>
-              <th style={cell}>Owner and people</th>
-              <th style={cell}>Commission</th>
-              <th style={cell}>Minimum order</th>
-              <th style={cell}>Processing time</th>
-              <th style={cell}>Rating</th>
-              <th style={cell}>Net sales</th>
-              <th style={cell}>Status</th>
-              <th style={cell}>Needs attention</th>
-              <th style={cell}><span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((v) => (
-              <tr key={v.id}>
-                <td style={cell}>
-                  <s-link href={vendorHref(v.vendorName)}>{v.displayName}</s-link>
-                  {v.displayName !== v.vendorName && <><br /><small style={muted}>Shopify vendor: {v.vendorName}</small></>}
-                  {v.city && <><br /><small style={muted}>{v.city}</small></>}
-                </td>
-                <td style={cell}>
-                  {v.owners.length ? v.owners.join(", ") : <span style={{ color: "#a63a32" }}>No owner</span>}
-                  <br /><small style={muted}>{plural(v.people, "person", "people")} · {v.active} active{v.deactivated ? ` · ${v.deactivated} deactivated` : ""}</small>
-                </td>
-                <td style={cell}>{v.commission !== null ? `${Number(v.commission)}%` : <span style={{ color: "#8a5a12" }}>Not set</span>}</td>
-                <td style={cell}>{v.minimumOrderValue ? inr(v.minimumOrderValue) : <span style={muted}>–</span>}</td>
-                <td style={cell}>{v.processing ? daysText(v.processing) : <span style={{ color: "#8a5a12" }}>Not given</span>}</td>
-                <td style={cell}>{v.rating ? <>{v.rating.average} / 5<br /><small style={muted}>{plural(v.rating.count, "review")}</small></> : <span style={muted}>–</span>}</td>
-                <td style={cell}>
-                  {v.net !== null ? inr(v.net) : <span style={muted}>–</span>}
-                  {v.orders > 0 && <><br /><small style={muted}>{plural(v.orders, "order")}{v.unitsToShip ? ` · ${v.unitsToShip} to ship` : ""}</small></>}
-                </td>
-                <td style={cell}><s-badge tone={VENDOR_STATUS[v.status]?.tone ?? "warning"}>{VENDOR_STATUS[v.status]?.label ?? v.status}</s-badge></td>
-                <td style={cell}>{v.flags.length ? v.flags.map((f) => <div key={f} style={{ marginBottom: 2 }}><s-badge tone="warning">{f}</s-badge></div>) : <span style={muted}>–</span>}</td>
-                <td style={{ ...cell, textAlign: "right", whiteSpace: "nowrap" }}><ManageVendor vendor={{ id: v.id, brand: v.displayName || v.vendorName, status: v.status }} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
-  );
-}
-
 export default function Vendors() {
   const { view, counts, vendors, noAccess, storeNotUpdated, portalUrl } = useLoaderData<typeof loader>();
   const fetcher = useFetcher<typeof action>();
@@ -135,7 +72,9 @@ export default function Vendors() {
   }, [fetcher.data, shopify]);
 
   return (
-    <s-page heading="Vendors">
+    <s-page heading="Vendors" inlineSize="large">
+      {/* Top right of the page: the seller panel, opened in a new tab. */}
+      <s-button slot="secondary-actions" onClick={() => window.open(`${portalUrl}/portal/login`, "_blank", "noopener")}>Open seller panel</s-button>
       <Tabs label="Vendors" current={view} tabs={vendorTabs(counts)} />
       {fetcher.data && !fetcher.data.ok && "error" in fetcher.data && <s-banner tone="critical">{fetcher.data.error}</s-banner>}
 
@@ -171,16 +110,12 @@ export default function Vendors() {
         </s-section>
       ) : (
         <s-section heading={view === "attention" ? "Vendors that need something from you" : "Vendors with portal access"}>
-          {vendors.length === 0 ? (
-            <s-paragraph>
-              {view === "attention"
-                ? "No vendor needs anything from you."
-                : "No vendor has portal access yet. Approve a sign-up, or set up access for a vendor under “Without portal access”."}
-            </s-paragraph>
-          ) : (
-            <VendorTable vendors={vendors} />
-          )}
-          <s-paragraph>Open a vendor to change its people, commission, details, store listing and reviews, or to see its portal as the vendor does.</s-paragraph>
+          <VendorList
+            vendors={vendors}
+            emptyText={view === "attention"
+              ? "No vendor needs anything from you."
+              : "No vendor has portal access yet. Approve a sign-up, or set up access for a vendor under “Without portal access”."}
+          />
         </s-section>
       )}
 
@@ -197,9 +132,9 @@ export default function Vendors() {
             <s-button type="submit" {...(fetcher.state !== "idle" ? { loading: true } : {})}>Update all store listings</s-button>
           </fetcher.Form>
           <s-paragraph>
-            <b>Vendor portal.</b> Sellers sign in at {portalUrl}/portal/login. To see what a vendor sees, open the vendor and choose &ldquo;View portal&rdquo;.
+            <b>Seller panel.</b> Sellers sign in at {portalUrl}/portal/login. To see exactly what one vendor sees, open the vendor and choose &ldquo;View portal&rdquo;.
           </s-paragraph>
-          <s-button href={`${portalUrl}/portal/login`} target="_blank">Open the sign-in page</s-button>
+          <s-button href={`${portalUrl}/portal/login`} target="_blank">Open seller panel</s-button>
         </s-section>
       )}
     </s-page>
