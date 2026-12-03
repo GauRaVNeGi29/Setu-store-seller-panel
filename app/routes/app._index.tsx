@@ -4,6 +4,7 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { dashboard } from "../lib/admin/dashboard.server";
+import { portalBaseUrl } from "../lib/portal/context.server";
 import { activityText, actorText, cell, headRow, inr, muted, plural, Stats, table, vendorHref, when } from "../lib/admin/ui";
 import { daysText } from "../lib/vendors/shipping";
 
@@ -12,19 +13,22 @@ import { daysText } from "../lib/vendors/shipping";
  * team's attention (each line links to where it is dealt with), the main
  * numbers for vendors, shipping, orders and reviews, a sales report for the
  * last 30 days, and the latest activity. Nothing is changed from here.
+ * "Open seller panel" at the top right opens the vendors' sign-in page.
  */
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
-  return dashboard(db, session.shop);
+  return { ...(await dashboard(db, session.shop)), portalUrl: portalBaseUrl(request) };
 };
 
 export default function Dashboard() {
-  const { alerts, numbers: n, report, delivery, lastFullSyncAt, activity } = useLoaderData<typeof loader>();
+  const { alerts, numbers: n, report, delivery, lastFullSyncAt, activity, portalUrl } = useLoaderData<typeof loader>();
   const broken = alerts.filter((a) => a.tone === "critical");
   const waiting = alerts.filter((a) => a.tone === "warning");
 
   return (
     <s-page heading="Dashboard">
+      {/* Top right of the page: the seller panel (the vendors' sign-in page), opened in a new tab. */}
+      <s-button slot="primary-action" variant="primary" onClick={() => window.open(`${portalUrl}/portal/login`, "_blank", "noopener")}>Open seller panel</s-button>
       {broken.map((a) => (
         <s-banner key={a.key} tone="critical">
           {a.text}. <s-link href={a.href}>Fix it</s-link>
