@@ -53,6 +53,7 @@ export async function dashboard(db: PrismaClient, shop: string, now = new Date()
   if (mail.bounced) alerts.push({ key: "mail_bounced", tone: "warning", href: "/app/mail?view=log&status=bounced", text: `${mail.bounced} ${mail.bounced === 1 ? "mail was" : "mails were"} refused by the address in the last 7 days` });
   if (!mail.team.length) alerts.push({ key: "mail_no_team", tone: "warning", href: "/app/mail?view=team", text: "No team address is set, so nobody on the team gets alert mails" });
   if (signups.length) alerts.push({ key: "signups", tone: "warning", href: "/app/signups", text: `${signups.length} ${signups.length === 1 ? "sign-up is" : "sign-ups are"} waiting for approval` });
+  about("vendor_review", vendors.filter((v) => v.status === "pending"), "vendor needs approval", "vendors need approval");
   about("business_changes", vendors.filter((v) => v.pendingChange), "vendor has business changes to review", "vendors have business changes to review");
   about("no_commission", vendors.filter((v) => v.commission === null), "vendor has no commission rate", "vendors have no commission rate");
   about("no_processing_time", vendors.filter((v) => !v.processing), "vendor hasn't given a processing time", "vendors haven't given a processing time");
@@ -65,7 +66,10 @@ export async function dashboard(db: PrismaClient, shop: string, now = new Date()
   return {
     alerts,
     numbers: {
-      vendors: { total: vendors.length, active: vendors.filter((v) => v.status === "active").length, paused: vendors.filter((v) => v.status !== "active").length, signups: signups.length },
+      vendors: {
+        total: vendors.length, active: vendors.filter((v) => v.status === "active").length, paused: vendors.filter((v) => v.status === "paused").length,
+        review: vendors.filter((v) => v.status === "pending").length, signups: signups.length,
+      },
       shipping: { unitsToShip: all.unitsToShip, vendorsToShip: all.vendorsToShip, openOrders: allTime.vendors.reduce((n, v) => n + v.openOrders, 0) },
       orders: { total: allTime.orderCount, net: all.net },
       reviews: { published: reviews.published, hidden: reviews.hidden, average: reviews.average, last30Days: reviews.last30Days },

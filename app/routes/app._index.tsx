@@ -60,7 +60,7 @@ export default function Dashboard() {
         <Stats items={[
           {
             label: "Vendors", value: String(n.vendors.total),
-            note: `${n.vendors.active} active${n.vendors.paused ? `, ${n.vendors.paused} paused` : ""}${n.vendors.signups ? ` · ${plural(n.vendors.signups, "sign-up")} waiting` : ""}`,
+            note: `${n.vendors.active} active${n.vendors.review ? `, ${n.vendors.review} needs approval` : ""}${n.vendors.paused ? `, ${n.vendors.paused} paused` : ""}${n.vendors.signups ? ` · ${plural(n.vendors.signups, "sign-up")} waiting` : ""}`,
             to: "/app/vendors", linkLabel: "All vendors",
           },
           {

@@ -111,6 +111,14 @@ export function Tabs({ tabs, current, label }: { tabs: Tab[]; current: string; l
 }
 
 /** The tabs shared by the Vendors page and the Sign-ups page, with how many are in each. */
+/** How a vendor's status reads in the app, and the badge colour for it. */
+export const VENDOR_STATUS: Record<string, { label: string; tone: "success" | "warning" | "critical"; help: string }> = {
+  active: { label: "Active", tone: "success", help: "Its people sign in and see their orders and brand details." },
+  pending: { label: "Needs approval", tone: "warning", help: "Its people can sign in, but see only that the account is under review: no orders, no brand details." },
+  paused: { label: "Paused", tone: "critical", help: "Nobody from this vendor can sign in. Everyone signed in is signed out at once." },
+};
+export const vendorStatusLabel = (status: string) => VENDOR_STATUS[status]?.label ?? status;
+
 export function vendorTabs(counts: { all: number; attention: number; signups: number; noAccess: number }): Tab[] {
   return [
     { id: "all", label: "All vendors", to: "/app/vendors", count: counts.all },

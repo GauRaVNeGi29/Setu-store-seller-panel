@@ -9,7 +9,9 @@ import { flagsOf, vendorCounts } from "../lib/admin/vendors.server";
 import { portalBaseUrl } from "../lib/portal/context.server";
 import { updateAllStoreListings } from "../lib/storefront/update.server";
 import { daysText } from "../lib/vendors/shipping";
-import { cell, headRow, inr, input, muted, plural, table, Tabs, vendorHref, vendorTabs } from "../lib/admin/ui";
+import { cell, headRow, inr, input, muted, plural, table, Tabs, VENDOR_STATUS, vendorHref, vendorTabs } from "../lib/admin/ui";
+import { ManageVendor } from "../lib/admin/manage";
+import { manageVendorAction } from "../lib/admin/manage.server";
 
 /**
  * Vendors: everything about sellers in one place.
@@ -18,6 +20,8 @@ import { cell, headRow, inr, input, muted, plural, table, Tabs, vendorHref, vend
  *  - Needs attention: only the vendors with something for the team to do.
  *  - Sign-ups: new sellers waiting for approval (its own page, same tabs).
  *  - Without portal access: Shopify vendors that have orders but no account.
+ * Each vendor has "Manage": change its status (Active, Needs approval,
+ * Paused) or delete it with all its data.
  */
 const VIEWS = ["all", "attention", "no-access"] as const;
 type View = (typeof VIEWS)[number];
@@ -40,10 +44,13 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   };
 };
 
-/** Copies every vendor's brand details to its store listing (marketplace_seller entry). */
+/** Status and delete (Manage), and copying every vendor's brand details to its store listing. */
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { session } = await authenticate.admin(request);
+  const { session, admin } = await authenticate.admin(request);
   const form = await request.formData();
+  const actor = `admin:${session.onlineAccessInfo?.associated_user?.email ?? "staff"}`;
+  const managed = await manageVendorAction(db, admin.graphql, session.shop, form, actor);
+  if (managed) return managed;
   if (form.get("intent") !== "store_listings") return { ok: false, error: "Unknown action" };
   const r = await updateAllStoreListings(db, session.shop);
   if (!r.failed.length) return { ok: true, message: `Store listings updated (${r.updated} of ${r.total})` };
@@ -83,6 +90,7 @@ function VendorTable({ vendors }: { vendors: Row[] }) {
               <th style={cell}>Net sales</th>
               <th style={cell}>Status</th>
               <th style={cell}>Needs attention</th>
+              <th style={cell}><span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -105,8 +113,9 @@ function VendorTable({ vendors }: { vendors: Row[] }) {
                   {v.net !== null ? inr(v.net) : <span style={muted}>–</span>}
                   {v.orders > 0 && <><br /><small style={muted}>{plural(v.orders, "order")}{v.unitsToShip ? ` · ${v.unitsToShip} to ship` : ""}</small></>}
                 </td>
-                <td style={cell}>{v.status === "active" ? "Active" : <b>Paused</b>}</td>
+                <td style={cell}><s-badge tone={VENDOR_STATUS[v.status]?.tone ?? "warning"}>{VENDOR_STATUS[v.status]?.label ?? v.status}</s-badge></td>
                 <td style={cell}>{v.flags.length ? v.flags.map((f) => <div key={f} style={{ marginBottom: 2 }}><s-badge tone="warning">{f}</s-badge></div>) : <span style={muted}>–</span>}</td>
+                <td style={{ ...cell, textAlign: "right", whiteSpace: "nowrap" }}><ManageVendor vendor={{ id: v.id, brand: v.displayName || v.vendorName, status: v.status }} /></td>
               </tr>
             ))}
           </tbody>

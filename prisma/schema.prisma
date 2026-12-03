@@ -126,6 +126,7 @@ model AuditLog {
 enum VendorStatus {
   active // its users can sign in and see orders
   paused // nobody from this vendor can sign in; existing sessions end
+  pending // "Needs approval": its people can sign in but see only that the account is under review
 }
 
 /// A vendor on the portal, tied to one Shopify product Vendor value. A vendor

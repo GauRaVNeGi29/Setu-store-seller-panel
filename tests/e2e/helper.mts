@@ -2,7 +2,7 @@
 import { PrismaClient } from "@prisma/client";
 import fixture from "../fixtures/dev-orders-2026-11-20.json";
 import { saveOrder } from "../../app/lib/orders/sync.server";
-import { enableVendor, addVendorUser, approveSignup } from "../../app/lib/vendors/vendors.server";
+import { enableVendor, addVendorUser, approveSignup, setVendorStatus } from "../../app/lib/vendors/vendors.server";
 import { reviewBusinessChange } from "../../app/lib/vendors/team.server";
 import { setCommissionRate } from "../../app/lib/commission/commission.server";
 import { signUp, signIn, createTeamHandoff } from "../../app/lib/portal/auth.server";
@@ -58,6 +58,10 @@ if (cmd === "seed") {
 } else if (cmd === "look") {
   // look <colour> <sign-in title> <help line>: the team changes how the sign-in pages look
   console.log(JSON.stringify(await saveLook(db, shop, { brandColor: a, signInTitle: b, helpText: c }, "admin:team@setustore.test")));
+} else if (cmd === "vendor-status") {
+  // vendor-status <vendor> <active|pending|paused>: the team changes a vendor's status
+  const v = await db.vendor.findFirstOrThrow({ where: { shop, vendorName: a } });
+  console.log(JSON.stringify(await setVendorStatus(db, shop, v.id, b as "active" | "pending" | "paused", "admin:team@setustore.test")));
 } else if (cmd === "user") {
   const u = await db.vendorUser.findFirst({ where: { shop, email: a } });
   console.log(JSON.stringify(u && { status: u.status, role: u.role, access: u.access, ...(u.termsVersion ? { termsVersion: u.termsVersion } : {}) }));

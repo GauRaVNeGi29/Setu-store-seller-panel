@@ -508,3 +508,68 @@ export async function syncListing(
     return { ok: false, error };
   }
 }
+
+// ---------------------------------------------------------------------------
+// Removing a vendor's listing (when the vendor is deleted)
+// ---------------------------------------------------------------------------
+
+const ENTRY_DELETE = `#graphql
+  mutation SetuSellerDelete($id: ID!) {
+    metaobjectDelete(id: $id) { deletedId userErrors { field message code } }
+  }`;
+
+const FILES_DELETE = `#graphql
+  mutation SetuSellerImagesDelete($fileIds: [ID!]!) {
+    fileDelete(fileIds: $fileIds) { deletedFileIds userErrors { field message code } }
+  }`;
+
+export type RemoveListingResult =
+  | { ok: true; entry: "removed" | "none" | "kept_webkul"; images: number }
+  | { ok: false; error: string };
+
+/**
+ * Takes the vendor's seller page off the store: deletes its
+ * `marketplace_seller` entry, and the logo and banner the app copied to the
+ * store's Files for it. Products, orders and the collection of the vendor's
+ * products are not touched.
+ *
+ * An entry that carries a `webkul_seller_id` is kept, because the Webkul app
+ * still uses it; the app never changes Webkul's data.
+ */
+export async function removeListing(
+  graphql: AdminGraphql,
+  vendor: { vendorName: string; storeEntryHandle: string | null },
+  imageFileIds: string[],
+): Promise<RemoveListingResult> {
+  try {
+    const handle = vendor.storeEntryHandle ?? (await findEntryHandle(graphql, vendor.vendorName));
+    let entry: "removed" | "none" | "kept_webkul" = "none";
+    if (handle) {
+      const { metaobjectByHandle: found } = await call<{ metaobjectByHandle: { id: string; fields: { key: string; value: string | null }[] } | null }>(
+        graphql, ENTRY_QUERY, { handle: { type: SELLER_TYPE, handle } },
+      );
+      if (found) {
+        const webkul = found.fields.find((f) => f.key === "webkul_seller_id")?.value?.trim();
+        if (webkul) entry = "kept_webkul";
+        else {
+          const r = await call<{ metaobjectDelete: { deletedId: string | null; userErrors: UserError[] } }>(graphql, ENTRY_DELETE, { id: found.id });
+          userErrors(r.metaobjectDelete.userErrors, "Shopify didn't remove the seller page");
+          entry = "removed";
+        }
+      }
+    }
+    // The images belong only to this vendor's page; while Webkul's entry stays, they stay too.
+    let images = 0;
+    const ids = [...new Set(imageFileIds.filter(Boolean))];
+    if (ids.length && entry !== "kept_webkul") {
+      const r = await call<{ fileDelete: { deletedFileIds: string[] | null; userErrors: UserError[] } }>(graphql, FILES_DELETE, { fileIds: ids });
+      // An image someone already deleted in Shopify is not a reason to stop.
+      const real = r.fileDelete.userErrors.filter((e) => !/not\s*found|does not exist|invalid id/i.test(e.message));
+      userErrors(real, "Shopify didn't remove the seller's images");
+      images = r.fileDelete.deletedFileIds?.length ?? 0;
+    }
+    return { ok: true, entry, images };
+  } catch (e) {
+    return { ok: false, error: e instanceof ListingError ? e.message : friendly(e) };
+  }
+}

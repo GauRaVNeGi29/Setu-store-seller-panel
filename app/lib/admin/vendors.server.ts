@@ -8,6 +8,7 @@ type Listed = Awaited<ReturnType<typeof listAllVendors>>[number];
 /** What the team has to do for a vendor, as short labels. Empty when there is nothing. */
 export function flagsOf(v: Listed): string[] {
   return [
+    v.status === "pending" && "Vendor needs approval",
     v.pendingChange && "Business change to review",
     v.needsApproval > 0 && `${v.needsApproval} requires approval`,
     v.owners.length === 0 && "No owner",

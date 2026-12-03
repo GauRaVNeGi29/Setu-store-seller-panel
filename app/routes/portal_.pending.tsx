@@ -5,7 +5,10 @@ import { requireUser } from "../lib/portal/context.server";
 import { day } from "../lib/portal/format";
 import { AuthLayout, portalLinks } from "../lib/portal/ui";
 
-/** /portal/pending – a self sign-up waiting for the Setu Store team. No order data here. */
+/**
+ * /portal/pending – no order data here. Either a self sign-up waiting for the
+ * Setu Store team, or someone whose vendor the team has set to Needs approval.
+ */
 
 export const links: LinksFunction = portalLinks;
 export const meta: MetaFunction = () => [{ title: "Account under review · Setu Store vendor portal" }, { name: "robots", content: "noindex" }];
@@ -14,11 +17,30 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const me = await requireUser(request);
   if (me.user.status === "active") throw redirect("/portal");
   const u = await db.vendorUser.findUnique({ where: { id: me.user.id }, select: { createdAt: true } });
-  return { name: me.user.name, email: me.user.email, since: u?.createdAt.toISOString() ?? null };
+  return { name: me.user.name, email: me.user.email, since: u?.createdAt.toISOString() ?? null, brand: me.reviewBrand };
 };
 
 export default function Pending() {
   const d = useLoaderData<typeof loader>();
+  if (d.brand) {
+    return (
+      <AuthLayout
+        title={`${d.brand}'s account is under review`}
+        lead={<>The Setu Store team is reviewing {d.brand}&apos;s seller account. Your orders and brand details will be back here as soon as they approve it.</>}
+      >
+        <div className="vp-panel vp-panel-body vp-summary" style={{ marginBottom: 20, position: "static" }}>
+          <dl>
+            <div><dt>Signed in as</dt><dd style={{ fontWeight: 500 }}>{d.email}</dd></div>
+            <div><dt>Status</dt><dd><span className="vp-status vp-status--to_ship">Under review</span></dd></div>
+          </dl>
+        </div>
+        <p className="vp-small">You don&apos;t need to do anything. Questions? Contact the Setu Store team.</p>
+        <Form method="post" action="/portal/logout" className="vp-auth-alt">
+          <button className="vp-btn vp-btn--quiet" type="submit">Sign out</button>
+        </Form>
+      </AuthLayout>
+    );
+  }
   return (
     <AuthLayout
       title={d.name ? `Thanks, ${d.name.split(" ")[0]}. We're reviewing your account.` : "We're reviewing your account."}
