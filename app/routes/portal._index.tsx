@@ -10,7 +10,7 @@ import { reviewSummary } from "../lib/reviews/reviews.server";
 import { Stars } from "../lib/portal/stars";
 import { CHART_GREEN, CHART_MADDER, CHART_TURMERIC, RankedBars, SalesChart, StatusBar } from "../lib/portal/charts";
 import { day, inr } from "../lib/portal/format";
-import { IconBox } from "../lib/portal/icons";
+import { IconBox, IconCheck, IconExternal, IconSync } from "../lib/portal/icons";
 import { plural, Status } from "../lib/portal/ui";
 import { daysText, rangeOf } from "../lib/vendors/shipping";
 
@@ -115,17 +115,28 @@ export default function Dashboard() {
       )}
 
       {stockSync && stockSync.state !== "installed" && (
-        <div className="vp-msg vp-msg--todo" role="status">
-          <b>{stockSync.state === "configured" ? "Keep your stock in step automatically." : "Your stock connection needs a fresh start."}</b>{" "}
-          {stockSync.state === "configured"
-            ? `Setu Store can mirror your own store's stock (${stockSync.domain}), so you never update quantities here yourself.`
-            : `The connection to ${stockSync.domain} stopped working or was removed — one click sets it up again.`}{" "}
-          The connection can only <b>view</b> your products and stock levels, nothing else, and you can remove it any time in your
-          store&apos;s admin under Apps. Your store&apos;s owner connects it here:{" "}
-          <a className="vp-btn" href={stockSync.installUrl} target="_blank" rel="noreferrer" style={{ marginTop: 8, display: "inline-block" }}>
+        <section className={`vp-connect${stockSync.state === "configured" ? "" : " vp-connect--again"}`} aria-labelledby="connect-title">
+          <span className="vp-connect-icon"><IconSync /></span>
+          <div className="vp-connect-body">
+            <h2 className="vp-connect-title" id="connect-title">
+              {stockSync.state === "configured" ? "Keep your stock in step automatically" : "Your stock connection needs a fresh start"}
+            </h2>
+            <p className="vp-connect-text">
+              {stockSync.state === "configured"
+                ? <>Setu Store can mirror the stock of your own store, <b>{stockSync.domain}</b>, so you never update quantities here yourself.</>
+                : <>The connection to <b>{stockSync.domain}</b> stopped working or was removed. One click sets it up again.</>}
+            </p>
+            <ul className="vp-connect-facts">
+              <li><IconCheck /> Sees your products and stock levels only</li>
+              <li><IconCheck /> Remove it any time in your store&apos;s admin under Apps</li>
+              <li><IconCheck /> Your store&apos;s owner connects it</li>
+            </ul>
+          </div>
+          <a className="vp-btn vp-connect-btn" href={stockSync.installUrl} target="_blank" rel="noreferrer">
             {stockSync.state === "configured" ? "Connect my Shopify store" : "Reconnect my Shopify store"}
+            <IconExternal title="Opens in a new tab" />
           </a>
-        </div>
+        </section>
       )}
       {stockSync && stockSync.state === "installed" && (
         <p className="vp-msg vp-msg--ok" role="status">
