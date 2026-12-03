@@ -27,8 +27,9 @@ export default function Dashboard() {
 
   return (
     <s-page heading="Dashboard">
-      {/* Top right of the page: the seller panel (the vendors' sign-in page), opened in a new tab. */}
-      <s-button slot="primary-action" variant="primary" onClick={() => window.open(`${portalUrl}/portal/login`, "_blank", "noopener")}>Open seller panel</s-button>
+      {/* Top right of the page: the seller panel (the vendors' sign-in page), opened in a new tab. A real link
+          with target _blank: the seller panel refuses to load inside Shopify admin's frame, so it must never open there. */}
+      <s-button slot="primary-action" variant="primary" href={`${portalUrl}/portal/login`} target="_blank">Open seller panel</s-button>
       {broken.map((a) => (
         <s-banner key={a.key} tone="critical">
           {a.text}. <s-link href={a.href}>Fix it</s-link>

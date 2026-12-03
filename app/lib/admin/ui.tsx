@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useFetcher } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { HIDE_REASON_MAX } from "../reviews/rules";
@@ -158,7 +158,8 @@ export type TeamReview = {
  * it) and Show again. Posts `hide_review` / `show_review` to the page it is on,
  * with `fields` added so that page knows which vendor it belongs to.
  */
-export function ReviewRowView({ r, fields }: { r: TeamReview; fields: Record<string, string> }) {
+/** One review in a table, with Hide / Show again. `select` puts a checkbox in front (Reviews page, acting on several). */
+export function ReviewRowView({ r, fields, select }: { r: TeamReview; fields: Record<string, string>; select?: ReactNode }) {
   const fetcher = useFetcher<{ ok: boolean; message?: string; error?: string }>();
   const shopify = useAppBridge();
   const busy = fetcher.state !== "idle";
@@ -170,6 +171,7 @@ export function ReviewRowView({ r, fields }: { r: TeamReview; fields: Record<str
   const hidden = Object.entries({ ...fields, reviewId: r.id }).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />);
   return (
     <tr>
+      {select !== undefined && <td style={{ ...cell, width: 20, paddingRight: 0 }}>{select}</td>}
       {r.vendor && <td style={cell}><s-link href={vendorHref(r.vendor.vendorName)}>{r.vendor.name}</s-link></td>}
       <td style={{ ...cell, whiteSpace: "nowrap" }}><b>{r.rating}</b> / 5</td>
       <td style={cell}>

@@ -4,7 +4,11 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { reviewNumbers, teamReviews } from "../lib/reviews/reviews.server";
-import { changeReviewVisibility } from "../lib/reviews/team.server";
+import { changeReviewsVisibility, changeReviewVisibility } from "../lib/reviews/team.server";
+import { readIds } from "../lib/admin/bulk.server";
+import { BulkBar, SelectAllBox, SelectBox, useBulkAction, useSelection } from "../lib/admin/bulk";
+import { HIDE_REASON_MAX } from "../lib/reviews/rules";
+import { useState } from "react";
 import { cell, headRow, input, muted, plural, ReviewRowView, Stats, table, Tabs, vendorHref } from "../lib/admin/ui";
 
 /**
@@ -12,6 +16,8 @@ import { cell, headRow, input, muted, plural, ReviewRowView, Stats, table, Tabs,
  *  - All reviews: newest first, narrowed by seller, by published or hidden,
  *    or by stars. The team can hide a review (with a reason the vendor sees)
  *    or show it again.
+ *    Tick reviews (or all on the page) to hide them with one reason, or show
+ *    them again, together.
  *  - By seller: each seller's rating and how many reviews they have.
  */
 const STATUSES = ["published", "hidden"] as const;
@@ -34,6 +40,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const form = await request.formData();
   const f = (k: string) => String(form.get(k) ?? "");
   const intent = f("intent");
+  if (intent === "reviews_hide" || intent === "reviews_show") {
+    const hide = intent === "reviews_hide";
+    if (hide && !f("reason").trim()) return { ok: false, error: "Say why you're hiding these reviews. The vendors see the reason.", done: 0, failed: 0 };
+    return changeReviewsVisibility(db, session.shop, readIds(form), hide, actor, f("reason"));
+  }
   if (intent !== "hide_review" && intent !== "show_review") return { ok: false, error: "Unknown action" };
   return changeReviewVisibility(db, session.shop, f("vendorId"), f("reviewId"), intent === "hide_review", actor, f("reason"));
 };
@@ -41,6 +52,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 export default function Reviews() {
   const { view, numbers, list, filter } = useLoaderData<typeof loader>();
   const filtered = !!(filter.seller || filter.status || filter.stars);
+  const sel = useSelection(list.reviews.map((r) => r.id));
   const link = (page: number) => {
     const q = new URLSearchParams();
     if (filter.seller) q.set("seller", filter.seller);
@@ -129,10 +141,12 @@ export default function Reviews() {
           ) : (
             <>
               <s-paragraph>{plural(list.total, "review")}{filtered ? " match" : ""}, newest first.</s-paragraph>
+              <ReviewBulkBar sel={sel} />
               <div style={{ overflowX: "auto" }}>
                 <table style={table}>
                   <thead>
                     <tr style={headRow}>
+                      <th style={{ ...cell, width: 20, paddingRight: 0 }}><SelectAllBox sel={sel} label="reviews on this page" /></th>
                       <th style={cell}>Seller</th>
                       <th style={cell}>Rating</th>
                       <th style={cell}>Review</th>
@@ -141,7 +155,7 @@ export default function Reviews() {
                     </tr>
                   </thead>
                   <tbody>
-                    {list.reviews.map((r) => <ReviewRowView key={r.id + r.hidden} r={r} fields={{ vendorId: r.vendor.id }} />)}
+                    {list.reviews.map((r) => <ReviewRowView key={r.id + r.hidden} r={r} fields={{ vendorId: r.vendor.id }} select={<SelectBox sel={sel} id={r.id} label={`${r.authorName}'s review`} />} />)}
                   </tbody>
                 </table>
               </div>
@@ -160,6 +174,37 @@ export default function Reviews() {
         </s-section>
       )}
     </s-page>
+  );
+}
+
+/** Hide (with one reason the vendors see) or show again the selected reviews. */
+function ReviewBulkBar({ sel }: { sel: ReturnType<typeof useSelection> }) {
+  const bulk = useBulkAction(sel);
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState("");
+  return (
+    <>
+      <BulkBar sel={sel} noun={["review", "reviews"]}>
+        {asking ? (
+          <>
+            <label htmlFor="bulk-reason" style={{ fontSize: 13 }}>Why hide them? The vendors see this.</label>
+            <input id="bulk-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={HIDE_REASON_MAX}
+              placeholder="e.g. Abusive language" style={{ ...input, minWidth: 220 }} />
+            <s-button tone="critical" variant="primary" {...(!reason.trim() || bulk.busy ? { disabled: true } : {})} {...(bulk.busy ? { loading: true } : {})}
+              onClick={() => { bulk.run("reviews_hide", { reason }); setAsking(false); setReason(""); }}>Hide {sel.count}</s-button>
+            <s-button variant="tertiary" onClick={() => setAsking(false)}>Cancel</s-button>
+          </>
+        ) : (
+          <>
+            <s-button {...(bulk.busy ? { disabled: true } : {})} {...(bulk.pending === "reviews_show" ? { loading: true } : {})}
+              onClick={() => bulk.run("reviews_show")}>Show again</s-button>
+            <s-button tone="critical" {...(bulk.busy ? { disabled: true } : {})} {...(bulk.pending === "reviews_hide" ? { loading: true } : {})}
+              onClick={() => setAsking(true)}>Hide…</s-button>
+          </>
+        )}
+      </BulkBar>
+      {bulk.error && <s-banner tone="critical">{bulk.error}</s-banner>}
+    </>
   );
 }
 

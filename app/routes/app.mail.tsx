@@ -7,6 +7,8 @@ import { mailLog, mailNumbers, mailSetup, mailTemplates, saveTeamAddresses, send
 import { checkMailSettings, mailSettings, saveMailSettings, type CheckItem } from "../lib/mail/config.server";
 import { LOG_KEPT_DAYS, LOG_STATUSES, TEAM_ADDRESSES_MAX, TEST_LIST_MAX } from "../lib/mail/rules";
 import { cell, headRow, input, muted, plural, Stats, table, Tabs, when } from "../lib/admin/ui";
+import { readIds, runEach } from "../lib/admin/bulk.server";
+import { BulkBar, SelectAllBox, SelectBox, useBulkAction, useSelection, type Selection } from "../lib/admin/bulk";
 
 /**
  * Mail: every mail the app sends to sellers and to the team.
@@ -46,6 +48,10 @@ export const action = async ({ request }: ActionFunctionArgs): Promise<ActionRes
   const key = f("template");
   if (intent === "template_on" || intent === "template_off") return { intent, key, ...(await setTemplateEnabled(db, session.shop, key, intent === "template_on", actor)) };
   if (intent === "test") return { intent, key, ...(await sendTest(db, session.shop, key, f("to"))) };
+  if (intent === "mails_send_again") {
+    const r = await runEach(readIds(form), (id) => sendLogMailAgain(db, session.shop, id), (n) => `${plural(n, "mail")} put back in the queue. They go out within a minute.`);
+    return r.ok ? { intent, ok: true, message: r.message ?? "" } : { intent, ok: false, error: r.error ?? "Not done" };
+  }
   if (intent === "send_again") return { intent, key: f("id"), ...(await sendLogMailAgain(db, session.shop, f("id"))) };
   if (intent === "team_addresses") return { intent, ...(await saveTeamAddresses(db, session.shop, f("addresses"), actor)) };
   if (intent === "settings_save") {
@@ -210,6 +216,7 @@ function TemplateRow({ t, testTo }: { t: Template; testTo: string }) {
 function Log({ log, names }: { log: NonNullable<Awaited<ReturnType<typeof mailLog>>>; names: { key: string; name: string }[] }) {
   const f = log.filter;
   const filtered = !!(f.status || f.template || f.to);
+  const sel = useSelection(log.rows.filter((m) => m.canSendAgain).map((m) => m.id));
   const link = (page: number) => {
     const q = new URLSearchParams({ view: "log" });
     if (f.status) q.set("status", f.status);
@@ -248,10 +255,12 @@ function Log({ log, names }: { log: NonNullable<Awaited<ReturnType<typeof mailLo
       ) : (
         <>
           <s-paragraph>{plural(log.total, "mail")}{filtered ? " match" : ""}, newest first.</s-paragraph>
+          <LogBulkBar sel={sel} />
           <div style={{ overflowX: "auto" }}>
             <table style={table}>
               <thead>
                 <tr style={headRow}>
+                  <th style={{ ...cell, width: 20, paddingRight: 0 }}><SelectAllBox sel={sel} label="mails that can be sent again" /></th>
                   <th style={cell}>When</th>
                   <th style={cell}>To</th>
                   <th style={cell}>Mail</th>
@@ -259,7 +268,7 @@ function Log({ log, names }: { log: NonNullable<Awaited<ReturnType<typeof mailLo
                   <th style={cell}></th>
                 </tr>
               </thead>
-              <tbody>{log.rows.map((m) => <LogRow key={m.id} m={m} />)}</tbody>
+              <tbody>{log.rows.map((m) => <LogRow key={m.id} m={m} sel={sel} />)}</tbody>
             </table>
           </div>
           {log.pages > 1 && (
@@ -279,12 +288,26 @@ function Log({ log, names }: { log: NonNullable<Awaited<ReturnType<typeof mailLo
   );
 }
 
-function LogRow({ m }: { m: NonNullable<Awaited<ReturnType<typeof mailLog>>>["rows"][number] }) {
+/** Send the selected mails again. Only mails that can go again (failed, bounced, not sent) can be ticked. */
+function LogBulkBar({ sel }: { sel: Selection }) {
+  const bulk = useBulkAction(sel);
+  return (
+    <>
+      <BulkBar sel={sel} noun={["mail", "mails"]}>
+        <s-button {...(bulk.busy ? { loading: true } : {})} onClick={() => bulk.run("mails_send_again")}>Send again</s-button>
+      </BulkBar>
+      {bulk.error && <s-banner tone="critical">{bulk.error}</s-banner>}
+    </>
+  );
+}
+
+function LogRow({ m, sel }: { m: NonNullable<Awaited<ReturnType<typeof mailLog>>>["rows"][number]; sel: Selection }) {
   const fetcher = useFetcher<typeof action>();
   const s = STATUS_TEXT[m.status] ?? { label: m.status };
   const result = fetcher.data;
   return (
     <tr>
+      <td style={{ ...cell, width: 20, paddingRight: 0 }}>{m.canSendAgain && <SelectBox sel={sel} id={m.id} label={`mail to ${m.to}`} />}</td>
       <td style={{ ...cell, whiteSpace: "nowrap" }}>{when(m.createdAt)}</td>
       <td style={cell}>
         {m.to}
