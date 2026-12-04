@@ -159,6 +159,14 @@ order value. The cart already reads the minimum from there. Business documents n
   <div class="setu-all-brands"></div>
   ```
   With no placeholder on that page, the list adds itself at the end of the page content.
+- **Shipping time in the cart** (*Shipping time* block, cart page; theme editor → Cart → add block → Apps). "Arrives by
+  10 to 20 March": today + the longest processing time among the sellers in the cart + the store's delivery time
+  (from = largest shortest-processing + shortest delivery; to = largest longest-processing + longest delivery). "View
+  more" opens the breakdown: each seller with its item count and processing time (the slowest marked *Longest*; a
+  seller without one says *Not given* and isn't counted), then longest processing, delivery after dispatch and the total.
+  Liquid only (`snippets/setu-cart-times.liquid`, `setu-days.liquid`, `assets/setu-cart.css`), so it redraws with the
+  cart section whenever the cart changes. Hidden when the store has no delivery time or no seller in the cart has a
+  processing time (the theme editor says why). Settings: title, start opened, item counts, border.
 - **Seller facts** under the name: city and country (`location`), joining date (`joined_on`, the day the seller was added to
   the panel) and the number of products. The street address is never copied to the store.
 - **Ratings and reviews** under the seller's product listing (added to the end of the page content, or wherever the theme

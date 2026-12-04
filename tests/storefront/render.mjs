@@ -84,4 +84,25 @@ fs.writeFileSync(path.join(OUT, "seller-ashnur-long-nojs.html"), fs.readFileSync
 sellerPage(urban, "seller-urban-nodelivery.html", null, { app: NO_APP_DATA });
 sellerPage(urban, "seller-urban-notimes.html", null, { show_times: false, show_values: false });
 sellerPage(ashnur, "seller-ashnur-oneday.html", null, { app: delivery(1, 1) });
+// The cart page (Dwell): items on the left; on the right the app blocks, then the summary with Check out.
+const cartCss = fs.readFileSync(path.join(EXT, "assets/setu-cart.css"), "utf8");
+const cartOf = (lines) => ({ items: lines.map(([vendor, quantity]) => ({ vendor, quantity })), item_count: lines.reduce((n, [, q]) => n + q, 0) });
+const cartPage = (name, lines, more = {}) => {
+  const html = render("setu-cart-times", { cart: cartOf(lines), ...more });
+  fs.writeFileSync(path.join(OUT, name), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cart</title>
+<style>body{margin:0;font:15px/1.5 "Helvetica Neue",Arial,sans-serif;color:#1a1a1a;background:#fbfaf7}.cart{display:grid;grid-template-columns:1fr 380px;gap:48px;max-width:1200px;margin:0 auto;padding:32px 40px}.cart h1{font-weight:400;margin:0 0 20px;grid-column:1/-1}.line{display:flex;gap:16px;padding:16px 0;border-bottom:1px solid #e5e2dc}.line div:first-child{width:80px;aspect-ratio:3/4;background:#e9e4e0}.summary{border-top:1px solid #e5e2dc;padding-top:16px}.checkout{display:block;width:100%;padding:14px;background:#1a1a1a;color:#fff;border:0;font:inherit;margin-top:16px}@media(max-width:749px){.cart{grid-template-columns:1fr;padding:20px 16px;gap:24px}}</style>
+<style>${cartCss}</style></head><body><div class="cart"><h1>Cart</h1><div class="items">${lines.map(([v, q]) => `<div class="line"><div></div><div>${v} · item × ${q}</div></div>`).join("")}</div><div class="sidebar"><div class="cart-page__more-blocks">${html}</div><div class="summary">Subtotal<button class="checkout">Check out</button></div></div></div></body></html>`);
+  return html.trim().length;
+};
+const MIXED = [["Urban Store", 1], ["Ashnur", 1], ["Urban Store", 1], ["Pyramid and Precious", 3]];
+const carts = {
+  mixed: cartPage("cart.html", MIXED),
+  open: cartPage("cart-open.html", MIXED, { open: true }),
+  plain: cartPage("cart-plain.html", [["Ashnur", 2]], { show_border: false, show_items: false, heading: "Delivery estimate" }),
+  oneDay: cartPage("cart-oneday.html", [["Ashnur", 1]], { app: delivery(1, 1) }),
+  noDelivery: cartPage("cart-nodelivery.html", MIXED, { app: NO_APP_DATA }),
+  noProcessing: cartPage("cart-noprocessing.html", [["Pyramid and Precious", 1]]),
+  editor: cartPage("cart-editor.html", [["Pyramid and Precious", 1]], { design_mode: true }),
+};
+console.log(JSON.stringify({ carts }));
 console.log(JSON.stringify({ urban: sellerPage(urban, "seller-urban.html") > 0, ashnur: sellerPage(ashnur, "seller-ashnur.html") > 0, emptySeller: sellerPage(pyramid, "seller-empty.html") > 0, categoryCollection: sellerPage(rings, "not-seller.html"), sameHandleDifferentCollection: sellerPage(other, "not-seller-2.html"), rows: (brands.match(/data-setu-brand /g) || []).length }));

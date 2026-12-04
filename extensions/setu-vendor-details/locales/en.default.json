@@ -70,5 +70,37 @@
     "fb_thanks": "Thank you. Your review has been saved.",
     "fb_sign_in": "Sign in",
     "fb_sign_in_why": "to review this seller. Only buyers who have received an order from them can leave a review."
+  },
+  "setu_cart": {
+    "heading": "Shipping time",
+    "arrives_by": "Arrives by {{ dates }}",
+    "one_date": "{{ day }} {{ month }}",
+    "dates_same_month": "{{ from }} to {{ to }} {{ month }}",
+    "dates": "{{ from_day }} {{ from_month }} to {{ to_day }} {{ to_month }}",
+    "view_more": "View more",
+    "view_less": "View less",
+    "by_seller": "Processing time by seller",
+    "items": {
+      "one": "{{ count }} item",
+      "other": "{{ count }} items"
+    },
+    "longest": "Longest",
+    "not_given": "Not given",
+    "longest_processing": "Longest processing time",
+    "delivery": "Delivery after dispatch",
+    "total": "Total shipping time",
+    "how": "Your order ships when the seller who needs the most time is ready, then takes the delivery time to reach you.",
+    "not_counted": {
+      "one": "{{ names }} hasn't given a processing time yet, so it isn't counted.",
+      "other": "{{ names }} haven't given a processing time yet, so they aren't counted."
+    },
+    "days": {
+      "one": "{{ count }} day",
+      "other": "{{ count }} days"
+    },
+    "days_range": "{{ min }}–{{ max }} days",
+    "editor_no_delivery": "Shipping time shows here once a delivery time is set in the Setu Store Seller Panel app (Shipping and orders).",
+    "editor_empty": "Shipping time shows here when the cart has items.",
+    "editor_no_processing": "Shipping time shows here once a seller in the cart has a processing time in the Setu Store Seller Panel app."
   }
 }
