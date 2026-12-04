@@ -1,0 +1,196 @@
+{%- doc -%}
+  When the items in the cart arrive. Every seller's processing time comes from
+  its marketplace_seller entry; the delivery time is the store's one setting,
+  kept by the Setu Store Seller Panel app. The cart ships when its slowest
+  seller is ready, so:
+    from = today + the largest shortest-processing time + shortest delivery
+    to   = today + the largest longest-processing time  + longest delivery
+  "View more" opens the breakdown (no script needed). Sellers without a
+  processing time are listed but not counted. Renders nothing when the store
+  has no delivery time or no seller in the cart has a processing time; in the
+  theme editor it says why instead.
+
+  @param {object} cart - the cart
+  @param {string} [heading] - small title above the date
+  @param {boolean} [open] - show the breakdown opened
+  @param {boolean} [show_items] - show how many items each seller has in the cart
+  @param {boolean} [show_border] - draw a box around the block
+  @param {boolean} [design_mode] - in the theme editor: explain an empty block
+{%- enddoc -%}
+{%- liquid
+  assign d_min = app.metafields.setu_seller.delivery_days_min.value
+  assign d_max = app.metafields.setu_seller.delivery_days_max.value
+  assign has_delivery = false
+  if d_min != blank and d_max != blank and d_max > 0 and d_max >= d_min
+    assign has_delivery = true
+  endif
+
+  assign vendors = cart.items | map: 'vendor' | uniq
+  assign slow_min = -1
+  assign slow_max = -1
+  assign slow_vendor = ''
+  assign unknown = ''
+  assign unknown_count = 0
+
+  # First pass: the slowest seller (largest longest processing time; ties: largest shortest).
+  for vendor in vendors
+    assign seller = nil
+    assign vendor_handle = vendor | handleize
+    assign seller = shop.metaobjects.marketplace_seller[vendor_handle]
+    if seller != nil and seller.vendor_name.value != vendor
+      assign seller = nil
+    endif
+    if seller == nil
+      for entry in shop.metaobjects.marketplace_seller.values
+        if entry.vendor_name.value == vendor
+          assign seller = entry
+          break
+        endif
+      endfor
+    endif
+    assign p_min = seller.processing_days_min.value
+    assign p_max = seller.processing_days_max.value
+    if seller != nil and p_min != blank and p_max != blank and p_max > 0 and p_max >= p_min
+      if p_max > slow_max or p_max == slow_max and p_min > slow_min
+        assign slow_vendor = vendor
+      endif
+      if p_max > slow_max
+        assign slow_max = p_max
+      endif
+      if p_min > slow_min
+        assign slow_min = p_min
+      endif
+    else
+      assign name = seller.display_name.value | default: seller.vendor_name.value | default: vendor
+      if unknown_count > 0
+        assign unknown = unknown | append: ', '
+      endif
+      assign unknown = unknown | append: name
+      assign unknown_count = unknown_count | plus: 1
+    endif
+  endfor
+-%}
+{%- if has_delivery and slow_max > 0 -%}
+  {%- liquid
+    assign total_min = slow_min | plus: d_min
+    assign total_max = slow_max | plus: d_max
+    assign now_s = 'now' | date: '%s' | plus: 0
+    assign from_s = total_min | times: 86400 | plus: now_s
+    assign to_s = total_max | times: 86400 | plus: now_s
+    assign from_day = from_s | date: '%-d'
+    assign to_day = to_s | date: '%-d'
+    assign from_month = from_s | date: '%B'
+    assign to_month = to_s | date: '%B'
+    assign from_ym = from_s | date: '%Y-%m'
+    assign to_ym = to_s | date: '%Y-%m'
+    if from_s == to_s
+      assign dates = 'setu_cart.one_date' | t: day: to_day, month: to_month
+    elsif from_ym == to_ym
+      assign dates = 'setu_cart.dates_same_month' | t: from: from_day, to: to_day, month: to_month
+    else
+      assign dates = 'setu_cart.dates' | t: from_day: from_day, from_month: from_month, to_day: to_day, to_month: to_month
+    endif
+    assign heading_text = 'setu_cart.heading' | t
+    if heading != blank
+      assign heading_text = heading
+    endif
+  -%}
+  <div class="setu-cart-times{% if show_border != false %} setu-cart-times--boxed{% endif %}" data-setu-cart-times>
+    <div class="setu-cart-times__head">
+      <svg class="setu-cart-times__icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.75 5.75h10.5v9.5H2.75z"/><path d="M13.25 8.75h4l3 3.25v3.25h-7"/><circle cx="6.5" cy="18" r="1.75"/><circle cx="17" cy="18" r="1.75"/></svg>
+      <div class="setu-cart-times__text">
+        <p class="setu-cart-times__label">{{ heading_text | escape }}</p>
+        <p class="setu-cart-times__date">{{ 'setu_cart.arrives_by' | t: dates: dates }}</p>
+      </div>
+    </div>
+    <details class="setu-cart-times__more"{% if open %} open{% endif %}>
+      <summary class="setu-cart-times__toggle">
+        <span class="setu-cart-times__toggle-more">{{ 'setu_cart.view_more' | t }}</span>
+        <span class="setu-cart-times__toggle-less">{{ 'setu_cart.view_less' | t }}</span>
+        <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg>
+      </summary>
+      <div class="setu-cart-times__breakdown">
+        <p class="setu-cart-times__sub">{{ 'setu_cart.by_seller' | t }}</p>
+        <ul class="setu-cart-times__rows" role="list">
+          {%- for vendor in vendors -%}
+            {%- liquid
+              assign seller = nil
+              assign vendor_handle = vendor | handleize
+              assign seller = shop.metaobjects.marketplace_seller[vendor_handle]
+              if seller != nil and seller.vendor_name.value != vendor
+                assign seller = nil
+              endif
+              if seller == nil
+                for entry in shop.metaobjects.marketplace_seller.values
+                  if entry.vendor_name.value == vendor
+                    assign seller = entry
+                    break
+                  endif
+                endfor
+              endif
+              assign name = seller.display_name.value | default: seller.vendor_name.value | default: vendor
+              assign p_min = seller.processing_days_min.value
+              assign p_max = seller.processing_days_max.value
+              assign known = false
+              if seller != nil and p_min != blank and p_max != blank and p_max > 0 and p_max >= p_min
+                assign known = true
+              endif
+              assign count = 0
+              for item in cart.items
+                if item.vendor == vendor
+                  assign count = count | plus: item.quantity
+                endif
+              endfor
+            -%}
+            <li class="setu-cart-times__row{% if vendor == slow_vendor %} setu-cart-times__row--slowest{% endif %}">
+              <span class="setu-cart-times__seller">
+                <span class="setu-cart-times__name">{{ name | escape }}</span>
+                {%- if show_items != false -%}
+                  <span class="setu-cart-times__count">{{ 'setu_cart.items' | t: count: count }}</span>
+                {%- endif -%}
+              </span>
+              <span class="setu-cart-times__days">
+                {%- if known -%}
+                  {%- if vendor == slow_vendor -%}<span class="setu-cart-times__tag">{{ 'setu_cart.longest' | t }}</span>{{ ' ' }}{%- endif -%}
+                  {%- render 'setu-days', min: p_min, max: p_max -%}
+                {%- else -%}
+                  <span class="setu-cart-times__unknown">{{ 'setu_cart.not_given' | t }}</span>
+                {%- endif -%}
+              </span>
+            </li>
+          {%- endfor -%}
+        </ul>
+        <dl class="setu-cart-times__sum">
+          <div>
+            <dt>{{ 'setu_cart.longest_processing' | t }}</dt>
+            <dd>{%- render 'setu-days', min: slow_min, max: slow_max -%}</dd>
+          </div>
+          <div>
+            <dt>{{ 'setu_cart.delivery' | t }}</dt>
+            <dd>{%- render 'setu-days', min: d_min, max: d_max -%}</dd>
+          </div>
+          <div class="setu-cart-times__total">
+            <dt>{{ 'setu_cart.total' | t }}</dt>
+            <dd>{%- render 'setu-days', min: total_min, max: total_max -%}</dd>
+          </div>
+        </dl>
+        <p class="setu-cart-times__how">{{ 'setu_cart.how' | t }}</p>
+        {%- if unknown_count > 0 -%}
+          <p class="setu-cart-times__how">{{ 'setu_cart.not_counted' | t: count: unknown_count, names: unknown }}</p>
+        {%- endif -%}
+      </div>
+    </details>
+  </div>
+{%- elsif design_mode -%}
+  <div class="setu-cart-times setu-cart-times--boxed setu-cart-times--editor">
+    <p class="setu-cart-times__how">
+      {%- if has_delivery == false -%}
+        {{ 'setu_cart.editor_no_delivery' | t }}
+      {%- elsif cart.item_count == 0 -%}
+        {{ 'setu_cart.editor_empty' | t }}
+      {%- else -%}
+        {{ 'setu_cart.editor_no_processing' | t }}
+      {%- endif -%}
+    </p>
+  </div>
+{%- endif -%}

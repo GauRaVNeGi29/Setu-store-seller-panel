@@ -1,0 +1,55 @@
+{%- comment -%}
+  Cart page: when the cart's items arrive ("Arrives by 10 to 20 March"), with
+  "View more" for each seller's processing time, the delivery time and the
+  total. Add it to the cart section in the theme editor. It is part of the
+  cart section, so the theme redraws it whenever the cart changes.
+{%- endcomment -%}
+{%- render 'setu-cart-times',
+  cart: cart,
+  heading: block.settings.heading,
+  open: block.settings.open,
+  show_items: block.settings.show_items,
+  show_border: block.settings.show_border,
+  design_mode: request.design_mode
+-%}
+
+{% schema %}
+{
+  "name": "Shipping time",
+  "target": "section",
+  "stylesheet": "setu-cart.css",
+  "enabled_on": {
+    "templates": ["cart"]
+  },
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "Shows when the cart's items arrive: today plus the longest processing time among the sellers in the cart, plus the store's delivery time. Processing times are set per seller, and the delivery time under Shipping and orders, in the Setu Store Seller Panel app."
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Title",
+      "default": "Shipping time"
+    },
+    {
+      "type": "checkbox",
+      "id": "open",
+      "label": "Show the breakdown opened",
+      "default": false
+    },
+    {
+      "type": "checkbox",
+      "id": "show_items",
+      "label": "Show how many items each seller has",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_border",
+      "label": "Show a border",
+      "default": true
+    }
+  ]
+}
+{% endschema %}

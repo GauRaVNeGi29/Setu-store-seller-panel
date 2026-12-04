@@ -1,0 +1,11 @@
+{%- doc -%}
+  A range of days: "3–5 days", "7 days", "1 day".
+
+  @param {number} min - fewest days
+  @param {number} max - most days
+{%- enddoc -%}
+{%- if min == max -%}
+  {{- 'setu_cart.days' | t: count: max -}}
+{%- else -%}
+  {{- 'setu_cart.days_range' | t: min: min, max: max -}}
+{%- endif -%}

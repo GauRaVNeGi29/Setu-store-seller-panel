@@ -5,6 +5,12 @@ from playwright.async_api import async_playwright
 
 # "Dec 10": the date so many days from today, as the seller page writes it.
 day = lambda n: (datetime.date.today() + datetime.timedelta(days=n)).strftime("%b %-d")
+# "Arrives by 18 to 25 December" / "28 December to 4 January" / "12 December": the cart's shipping time.
+def arrives(a, b):
+    x, y = (datetime.date.today() + datetime.timedelta(days=n) for n in (a, b))
+    if x == y: return f"Arrives by {y.day} {y:%B}"
+    if (x.year, x.month) == (y.year, y.month): return f"Arrives by {x.day} to {y.day} {y:%B}"
+    return f"Arrives by {x.day} {x:%B} to {y.day} {y:%B}"
 OUT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".cache/storefront")
 res = []
 # The pages are served over http so the Feedback block can call its address; the app's answers are stood in for below.
@@ -297,6 +303,39 @@ async def main():
             check(f"[{label}] a seller with one brand value shows just that one", one == ["Cruelty-free"], str(one))
             await p.goto(f"{BASE}/not-seller.html"); await p.wait_for_timeout(300)
             check(f"[{label}] an ordinary collection gets no header and keeps its title", await p.locator(".setu-seller").count() == 0 and await p.locator(".setu-seller-header").count() == 0 and await p.is_visible("h1"))
+            # Cart: shipping time. Urban Store 10–15 days and Ashnur 7 days processing, Pyramid none; delivery 5–7 days.
+            await p.goto(f"{BASE}/cart.html"); await p.wait_for_selector(".setu-cart-times")
+            check(f"[{label}] cart: the date is today + the slowest seller (15 days) + delivery (5–7 days) = 15 to 22 days", await p.inner_text(".setu-cart-times__date") == arrives(15, 22), await p.inner_text(".setu-cart-times__date"))
+            check(f"[{label}] cart: the breakdown is closed, with View more", not await p.is_visible(".setu-cart-times__breakdown") and await p.is_visible("text=View more"))
+            await p.screenshot(path=f"{OUT}/cart-{label}.png", full_page=True)
+            await p.click(".setu-cart-times__toggle")
+            check(f"[{label}] cart: View more opens the breakdown and becomes View less", await p.is_visible(".setu-cart-times__breakdown") and await p.is_visible("text=View less") and not await p.is_visible("text=View more"))
+            rows = await p.eval_on_selector_all(".setu-cart-times__row", "els => els.map(e => [e.querySelector('.setu-cart-times__name').textContent.trim(), e.querySelector('.setu-cart-times__count').textContent.trim(), e.querySelector('.setu-cart-times__days').textContent.trim().replace(/\\s+/g, ' ')])")
+            check(f"[{label}] cart: one row per seller, items counted, the slowest marked Longest, a seller without a time says so", rows == [["Urban Store", "2 items", "Longest 10–15 days"], ["Ashnur Candles", "1 item", "7 days"], ["Pyramid and Precious", "3 items", "Not given"]], str(rows))
+            sums = await p.eval_on_selector_all(".setu-cart-times__sum > div", "els => els.map(e => e.innerText.replace(/\\s+/g, ' ').trim())")
+            check(f"[{label}] cart: longest processing 10–15, delivery 5–7, total 15–22 days", sums == ["Longest processing time 10–15 days", "Delivery after dispatch 5–7 days", "Total shipping time 15–22 days"], str(sums))
+            notes = await p.eval_on_selector_all(".setu-cart-times__how", "els => els.map(e => e.textContent.trim())")
+            check(f"[{label}] cart: says how it's worked out, and that Pyramid isn't counted", len(notes) == 2 and notes[1] == "Pyramid and Precious hasn't given a processing time yet, so it isn't counted.", str(notes))
+            sw = await p.evaluate("document.documentElement.scrollWidth")
+            box = await p.evaluate("(() => { const r = document.querySelector('.setu-cart-times').getBoundingClientRect(), s = document.querySelector('.sidebar').getBoundingClientRect(); return [r.left - s.left, s.right - r.right] })()")
+            check(f"[{label}] cart: fits the sidebar, no sideways scroll", sw <= vp["width"] and abs(box[0]) < 1 and abs(box[1]) < 1, f"{box} sw={sw}")
+            await p.screenshot(path=f"{OUT}/cart-open-{label}.png", full_page=True)
+            await p.click(".setu-cart-times__toggle")
+            check(f"[{label}] cart: View less closes it again", not await p.is_visible(".setu-cart-times__breakdown"))
+            await p.focus(".setu-cart-times__toggle"); await p.keyboard.press("Enter")
+            check(f"[{label}] cart: the keyboard opens it too", await p.is_visible(".setu-cart-times__breakdown"))
+            await p.goto(f"{BASE}/cart-open.html"); await p.wait_for_selector(".setu-cart-times")
+            check(f"[{label}] cart: can be set to start opened", await p.is_visible(".setu-cart-times__breakdown"))
+            await p.goto(f"{BASE}/cart-plain.html"); await p.wait_for_selector(".setu-cart-times")
+            await p.click(".setu-cart-times__toggle")
+            check(f"[{label}] cart: own title, no border, no item counts when switched off", await p.inner_text(".setu-cart-times__label") == "Delivery estimate" and await p.locator(".setu-cart-times--boxed").count() == 0 and await p.locator(".setu-cart-times__count").count() == 0)
+            await p.goto(f"{BASE}/cart-oneday.html"); await p.wait_for_selector(".setu-cart-times")
+            check(f"[{label}] cart: both ends the same: one date", await p.inner_text(".setu-cart-times__date") == arrives(8, 8), await p.inner_text(".setu-cart-times__date"))
+            for page_name, what in [("cart-nodelivery.html", "no delivery time on the store"), ("cart-noprocessing.html", "no seller in the cart has a processing time")]:
+                await p.goto(f"{BASE}/{page_name}"); await p.wait_for_selector(".checkout")
+                check(f"[{label}] cart: nothing shows when {what}", await p.locator(".setu-cart-times").count() == 0)
+            await p.goto(f"{BASE}/cart-editor.html"); await p.wait_for_selector(".checkout")
+            check(f"[{label}] cart, theme editor: says why it's empty", "once a seller in the cart has a processing time" in await p.inner_text(".setu-cart-times"))
             await ctx.close()
         errors = [e for e in errors if "Failed to load resource" not in e]  # the app-not-answering check does that on purpose
         check("no script errors", not errors, str(errors[:3]))
