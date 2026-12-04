@@ -305,6 +305,8 @@ async def main():
             check(f"[{label}] an ordinary collection gets no header and keeps its title", await p.locator(".setu-seller").count() == 0 and await p.locator(".setu-seller-header").count() == 0 and await p.is_visible("h1"))
             # Cart: shipping time. Urban Store 10–15 days and Ashnur 7 days processing, Pyramid none; delivery 5–7 days.
             await p.goto(f"{BASE}/cart.html"); await p.wait_for_selector(".setu-cart-times")
+            tight = await p.evaluate("(() => { const b = document.querySelector('.setu-cart-times').getBoundingClientRect(), t = document.querySelector('.setu-cart-times__toggle').getBoundingClientRect(); return b.bottom - t.bottom })()")
+            check(f"[{label}] cart: closed, the card ends just under View more (the theme's own details spacing doesn't leak in)", 14 <= tight <= 20, str(tight))
             check(f"[{label}] cart: the date is today + the slowest seller (15 days) + delivery (5–7 days) = 15 to 22 days", await p.inner_text(".setu-cart-times__date") == arrives(15, 22), await p.inner_text(".setu-cart-times__date"))
             check(f"[{label}] cart: the breakdown is closed, with View more", not await p.is_visible(".setu-cart-times__breakdown") and await p.is_visible("text=View more"))
             await p.screenshot(path=f"{OUT}/cart-{label}.png", full_page=True)
@@ -317,9 +319,13 @@ async def main():
             notes = await p.eval_on_selector_all(".setu-cart-times__how", "els => els.map(e => e.textContent.trim())")
             check(f"[{label}] cart: says how it's worked out, and that Pyramid isn't counted", len(notes) == 2 and notes[1] == "Pyramid and Precious hasn't given a processing time yet, so it isn't counted.", str(notes))
             sw = await p.evaluate("document.documentElement.scrollWidth")
-            box = await p.evaluate("(() => { const r = document.querySelector('.setu-cart-times').getBoundingClientRect(), s = document.querySelector('.sidebar').getBoundingClientRect(); return [r.left - s.left, s.right - r.right] })()")
-            check(f"[{label}] cart: fits the sidebar, no sideways scroll", sw <= vp["width"] and abs(box[0]) < 1 and abs(box[1]) < 1, f"{box} sw={sw}")
-            await p.screenshot(path=f"{OUT}/cart-open-{label}.png", full_page=True)
+            geo = await p.evaluate("""(() => { const R = (s) => document.querySelector(s).getBoundingClientRect(), b = R('.setu-cart-times'), d = R('.row'), c = [...document.querySelectorAll('.seller')].pop().getBoundingClientRect(), t = R('.cart-title h2');
+              return { left: b.left - d.left, right: d.right - b.right, gapAbove: b.top - c.bottom, belowTitleTop: b.top - t.top } })()""")
+            if label == "desktop":
+                check(f"[{label}] cart: lines up with the summary's rows on both sides, level with the cart title", sw <= vp["width"] and abs(geo["left"]) < 1 and abs(geo["right"]) < 1 and abs(geo["belowTitleTop"]) < 16, f"{geo} sw={sw}")
+            else:
+                check(f"[{label}] cart: full width under the seller cards, with the cards' gap above it, no sideways scroll", sw <= vp["width"] and abs(geo["left"]) < 1 and abs(geo["right"]) < 1 and abs(geo["gapAbove"] - 20) < 1, f"{geo} sw={sw}")
+            await p.wait_for_timeout(300); await p.screenshot(path=f"{OUT}/cart-open-{label}.png", full_page=True)
             await p.click(".setu-cart-times__toggle")
             check(f"[{label}] cart: View less closes it again", not await p.is_visible(".setu-cart-times__breakdown"))
             await p.focus(".setu-cart-times__toggle"); await p.keyboard.press("Enter")

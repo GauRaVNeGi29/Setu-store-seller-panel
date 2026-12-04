@@ -1,61 +1,115 @@
-/* Setu Store: cart shipping time (blocks/cart-shipping-time.liquid). Takes the theme's font and colours. */
+/*
+ * Setu Store: cart shipping time (blocks/cart-shipping-time.liquid).
+ * Takes the theme's font and colours, and its spacing scale where it has one
+ * (Horizon / Dwell: --padding-*, --page-margin, --sidebar-width,
+ * --color-foreground-rgb, --opacity-10-25), with plain fallbacks elsewhere.
+ * The card matches Dwell's seller cards (square, hairline border); the
+ * "View more" row matches the summary's own rows (divider, label left,
+ * chevron right).
+ */
 .setu-cart-times {
-  --setu-line: color-mix(in srgb, currentColor 14%, transparent);
-  --setu-soft: color-mix(in srgb, currentColor 66%, transparent);
-  margin: 0 0 16px;
-  font-size: 0.95em;
+  --setu-line: rgb(var(--color-foreground-rgb, 26 26 26) / var(--opacity-10-25, 0.14));
+  --setu-soft: var(--color-foreground-subdued, color-mix(in srgb, currentColor 68%, transparent));
+  --setu-pad: var(--padding-xl, 20px);
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
   line-height: 1.45;
 }
-.setu-cart-times--boxed { padding: 14px 16px; border: 1px solid var(--setu-line); border-radius: 10px; }
+.setu-cart-times *,
+.setu-cart-times *::before,
+.setu-cart-times *::after { box-sizing: border-box; }
+.setu-cart-times--boxed {
+  padding: var(--setu-pad) var(--setu-pad) var(--padding-lg, 16px);
+  border: var(--style-border-width, 1px) solid var(--setu-line);
+}
 .setu-cart-times p { margin: 0; }
-.setu-cart-times__head { display: flex; align-items: flex-start; gap: 12px; }
-.setu-cart-times__icon { flex: none; margin-top: 2px; }
-.setu-cart-times__label { font-size: 0.85em; color: var(--setu-soft); }
-.setu-cart-times__date { font-size: 1.08em; font-weight: 600; margin-top: 1px !important; }
 
-.setu-cart-times__more { margin-top: 8px; padding-left: 34px; }
-.setu-cart-times__toggle {
-  display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none;
-  font-size: 0.88em; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--setu-line);
+/* Head: icon, small title, the date. */
+.setu-cart-times__head { display: grid; grid-template-columns: auto 1fr; column-gap: 14px; align-items: start; }
+.setu-cart-times__icon { margin-top: 3px; color: var(--setu-soft); }
+.setu-cart-times__label { font-size: var(--cart-font-size--sm, 0.875em); color: var(--setu-soft); letter-spacing: 0.01em; }
+.setu-cart-times__date { margin-top: 2px !important; font-size: 1.125em; font-weight: inherit; line-height: 1.3; }
+
+/* "View more": a full-width row with a divider, like the summary's Discount row. */
+.setu-cart-times details.setu-cart-times__more {
+  margin: var(--padding-lg, 16px) 0 0;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--setu-line);
+}
+.setu-cart-times summary.setu-cart-times__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: var(--padding-md, 12px) 0 0;
+  min-height: 0;
+  border: 0;
+  background: none;
+  list-style: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--cart-font-size--sm, 0.9375em);
+  color: inherit;
 }
 .setu-cart-times__toggle::-webkit-details-marker { display: none; }
 .setu-cart-times__toggle::marker { content: ""; }
-.setu-cart-times__toggle:hover { text-decoration-color: currentColor; }
-.setu-cart-times__toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 2px; }
-.setu-cart-times__toggle svg { transition: transform 0.15s ease; }
+.setu-cart-times__toggle::before,
+.setu-cart-times__toggle::after { content: none !important; }
+.setu-cart-times__toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+.setu-cart-times__toggle:hover .setu-cart-times__toggle-more,
+.setu-cart-times__toggle:hover .setu-cart-times__toggle-less { text-decoration: underline; text-underline-offset: 3px; }
+.setu-cart-times__toggle svg { flex: none; width: 12px; height: 12px; transition: transform 0.2s ease; }
 .setu-cart-times__toggle-less,
 .setu-cart-times__more[open] .setu-cart-times__toggle-more { display: none; }
 .setu-cart-times__more[open] .setu-cart-times__toggle-less { display: inline; }
 .setu-cart-times__more[open] .setu-cart-times__toggle svg { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .setu-cart-times__toggle svg { transition: none; } }
 
-.setu-cart-times__breakdown { margin-top: 12px; font-size: 0.9em; }
-.setu-cart-times__sub { font-size: 0.92em; color: var(--setu-soft); margin-bottom: 4px !important; }
-.setu-cart-times__rows { list-style: none; margin: 0; padding: 0; }
-.setu-cart-times__row {
+/* The breakdown. */
+.setu-cart-times__breakdown { padding-top: var(--padding-md, 12px); font-size: var(--cart-font-size--sm, 0.9em); }
+.setu-cart-times__sub { color: var(--setu-soft); margin-bottom: 2px !important; }
+.setu-cart-times ul.setu-cart-times__rows { list-style: none; margin: 0; padding: 0; }
+.setu-cart-times li.setu-cart-times__row {
   display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
-  padding: 7px 0; border-bottom: 1px solid var(--setu-line);
+  margin: 0; padding: 9px 0; border-bottom: 1px solid var(--setu-line); list-style: none;
 }
+.setu-cart-times li.setu-cart-times__row::marker { content: ""; }
 .setu-cart-times__seller { min-width: 0; }
 .setu-cart-times__name { overflow-wrap: anywhere; }
-.setu-cart-times__count { display: block; font-size: 0.88em; color: var(--setu-soft); }
+.setu-cart-times__count { display: block; margin-top: 1px; font-size: 0.9em; color: var(--setu-soft); }
 .setu-cart-times__days { flex: none; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.setu-cart-times__row--slowest .setu-cart-times__days { font-weight: 600; }
+.setu-cart-times__row--slowest .setu-cart-times__days { font-weight: 500; }
 .setu-cart-times__tag {
-  display: inline-block; margin-right: 2px; padding: 0 6px; border: 1px solid var(--setu-line); border-radius: 999px;
-  font-size: 0.78em; font-weight: 500; line-height: 1.6; vertical-align: 1px;
+  display: inline-block; margin-right: 4px; padding: 0 7px; border: 1px solid var(--setu-line);
+  font-size: 0.8em; line-height: 1.7; vertical-align: 1px; color: var(--setu-soft);
 }
 .setu-cart-times__unknown { color: var(--setu-soft); }
 
-.setu-cart-times__sum { margin: 10px 0 0; }
+.setu-cart-times dl.setu-cart-times__sum { margin: 10px 0 0; padding: 0; }
 .setu-cart-times__sum > div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
-.setu-cart-times__sum dt { color: var(--setu-soft); }
+.setu-cart-times__sum dt { margin: 0; color: var(--setu-soft); }
 .setu-cart-times__sum dd { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.setu-cart-times__total { margin-top: 4px; padding-top: 7px !important; border-top: 1px solid var(--setu-line); }
-.setu-cart-times__total dt, .setu-cart-times__total dd { color: inherit; font-weight: 600; }
+.setu-cart-times__sum > div.setu-cart-times__total { margin-top: 6px; padding-top: 9px; border-top: 1px solid var(--setu-line); }
+.setu-cart-times__total dt, .setu-cart-times__total dd { color: inherit; font-weight: inherit; }
 .setu-cart-times__how { margin-top: 10px !important; font-size: 0.92em; color: var(--setu-soft); }
 .setu-cart-times--editor .setu-cart-times__how { margin-top: 0 !important; }
 
-@media (max-width: 480px) {
-  .setu-cart-times__more { padding-left: 0; }
+/*
+ * Place in Dwell's cart sidebar. On a phone the sidebar sits under the seller
+ * cards: leave the same gap the cards keep between themselves. On a wide
+ * screen, line up with the cart title, and with the summary's content edges
+ * when the summary is "extended" (its content is then inset by the page
+ * margin, as Dwell does for the duties card).
+ */
+.cart-page__more-blocks .setu-cart-times { margin-block: var(--padding-xl, 20px) 0; }
+@media screen and (min-width: 750px) {
+  .cart-page__sidebar .setu-cart-times { margin-block-start: var(--padding-4xl, 32px); }
+  .cart-page:has(.cart-summary--extend) .cart-page__more-blocks .setu-cart-times {
+    width: calc(min(100%, var(--sidebar-width, 100%)) - var(--page-margin, 0px) - var(--page-margin, 0px));
+    margin-inline: var(--page-margin, 0px) 0;
+  }
 }
