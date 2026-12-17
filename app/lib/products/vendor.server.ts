@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
+import { mailProductsWaiting } from "../mail/notify.server";
 import type { AdminGraphql } from "../orders/sync.server";
 import { primaryLocationId } from "../sync/writer.server";
 import { canEdit, type Me as TeamMe } from "../vendors/team.server";
@@ -478,6 +479,7 @@ export async function saveMyProduct(
     return { ok: false, error: "The product was saved in the store, but Setu Store could not record it. Reload the page, check the product and save again." };
   }
   await writeStatusCopy(graphql, saved.id, to).catch((e) => console.error(`[vendor-portal] status copy for product ${saved.id} not written`, e));
+  if (to === "requires_approval" && from !== "requires_approval") await mailProductsWaiting(db, me.shop);
 
   const message =
     to === "requires_approval" ? (live ? "Saved and sent to Setu Store for approval. The product is off sale until it is approved." : from === "requires_approval" ? "Saved. Setu Store will review this version." : "Saved and sent to Setu Store for approval.")
@@ -547,6 +549,7 @@ export async function moveMyProduct(db: PrismaClient, graphql: AdminGraphql, me:
       } });
     });
     await writeStatusCopy(graphql, row.shopifyProductId, to).catch((e) => console.error(`[vendor-portal] status copy for product ${row.shopifyProductId} not written`, e));
+    if (to === "requires_approval") await mailProductsWaiting(db, me.shop);
     const message = to === "requires_approval" ? "Sent to Setu Store for approval." : to === "unlisted" ? "The product is now Unlisted: buyers can open it by its link, but it is not shown in the shop." : from === "requires_approval" ? "Withdrawn. The product is a draft again." : "The product is now a draft, and off sale.";
     return { ok: true, id: row.id, status: to, message };
   } catch (e) {

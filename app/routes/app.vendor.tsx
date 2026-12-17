@@ -388,6 +388,7 @@ export default function Vendor() {
       <s-link slot="breadcrumb-actions" href="/app/vendors">Vendors</s-link>
       {fetcher.data && !fetcher.data.ok && fetcher.data.error && <s-banner tone="critical">{fetcher.data.error}</s-banner>}
       {fetcher.data && fetcher.data.ok && fetcher.data.error && <s-banner tone="warning">{fetcher.data.error}</s-banner>}
+      {vendor && <s-paragraph><s-link href={`/app/products?view=all&vendor=${vendor.id}`}>See this vendor&apos;s products</s-link></s-paragraph>}
 
       {!vendor ? (
         <s-section heading="Vendor portal access">

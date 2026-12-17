@@ -96,7 +96,7 @@ function service(answers: (number | "down")[] = []) {
 
 describe("the mails themselves", () => {
   it("every mail has a subject, words, and reads properly with its example", () => {
-    expect(TEMPLATE_KEYS.length).toBe(32);
+    expect(TEMPLATE_KEYS.length).toBe(35);
     for (const key of TEMPLATE_KEYS) {
       const t = TEMPLATES[key] as unknown as { sample: never; audience: string; name: string; when: string; to: string };
       const w = wordsFor(key, t.sample, "https://vendors.setustore.test");
@@ -693,7 +693,7 @@ describe("the Mail page", () => {
     expect(list.find((t) => t.key === "review_new")).toMatchObject({ enabled: false, required: false });
     expect(list.find((t) => t.key === "password_reset")).toMatchObject({ enabled: true, required: true, secret: true });
     expect(list.find((t) => t.key === "order_new")!.preview.text).toContain("https://vendors.setustore.test/portal/orders/1");
-    expect(new Set(list.map((t) => t.group))).toEqual(new Set(["Account", "Profile", "Orders", "Reviews", "Team alerts"]));
+    expect(new Set(list.map((t) => t.group))).toEqual(new Set(["Account", "Profile", "Orders", "Products", "Reviews", "Team alerts"]));
   });
 
   it("team addresses: cleaned, checked, limited, and recorded", async () => {

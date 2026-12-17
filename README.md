@@ -35,7 +35,7 @@ Custom Shopify app that will give Setu Store's vendors a secure place to see the
 | Reviews (rules, seller page, team controls) | `app/lib/reviews/`, `app/routes/portal.reviews.tsx`, `app/routes/app.vendor.tsx` |
 | Store settings (delivery time) | `app/routes/app.orders.tsx`, `app/lib/settings/`, `app/lib/vendors/shipping.ts` |
 | Vendor products, step 1 of 7 (no pages yet): status rules, Shopify product layer, product index, product webhooks | `app/lib/products/`, `app/routes/webhooks.products.tsx` |
-| Tests (465): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list, CSV export and product form | `tests/` |
+| Tests (476): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list, CSV export and product form, the team's product review | `tests/` |
 
 ## The app in Shopify admin
 
@@ -229,8 +229,8 @@ order value. The cart already reads the minimum from there. Business documents n
 
 Vendors will add and edit their own products in the seller panel, and the team approves them in the admin app. The full
 plan and the owner's ten decisions are in the project doc *Vendor product management and approval: audit and architecture
-plan*. Built in seven steps; **steps 1 (foundation), 2 (the vendor's product list and CSV export) and 3 (the product
-form) are in**. The team's review pages come with step 4; until then a submitted product waits as Requires approval.
+plan*. Built in seven steps; **steps 1 (foundation), 2 (the vendor's product list and CSV export), 3 (the product
+form) and 4 (the team's review pages) are in**. CSV import is next.
 
 - **Where things live.** Product data stays in Shopify only. The app keeps the *marketplace status* and the review
   history in its own tables (`MarketplaceProduct`, `ProductSubmission`), plus import jobs (`ProductImportJob`,
@@ -274,8 +274,23 @@ form) are in**. The team's review pages come with step 4; until then a submitted
     never for variants the stock connection manages. Staff with view access and the team's view can read only.
   - **Pictures** (`/portal/products/upload`): checked by content (PNG, JPG, WebP, 10 MB), sent to Shopify's staged
     upload storage, and tied to the vendor by a signed ticket; the app keeps no copy.
-  - Not in yet: quick actions on list rows and on many rows at once (step 6), the team's extra fields (Plating,
-    Birthstone) and the product-type list setting (step 4; until the list is filled the type is free text).
+  - Not in yet: quick actions on list rows and on many rows at once (step 6); the extra fields (Plating, Birthstone)
+    come with the category attributes, after the core system.
+- **The team's pages** (admin app → **Products**; `team.server.ts`, `app.products.tsx`, `app.products_.$id.tsx`):
+  - Tabs: Requires approval (longest wait first), Disapproved, Problems, Deleted by vendor, and **Find any product**
+    (every vendor, any status). Tick products to approve, disapprove with one reason, or set a status together.
+  - The review page reads the product from Shopify again and shows it whole, what changed since the approved version,
+    and the review history. Actions: approve, disapprove (reason optional, common reasons offered), set any status,
+    restore the last approved version, and for a product the vendor deleted, restore or delete for good.
+  - **Approval** sets Shopify status Active, publishes to Online Store and Point of Sale, reads the product back, and
+    only then records Active with the approver, the time and the approved copy. If a step fails the product is put back
+    to Draft in Shopify, stays Requires approval here, and is listed under Problems. The product's Vendor in Shopify
+    must be the owning vendor's.
+  - Mails (switchable on the Mail page): "Products waiting for approval" to the team (one mail an hour at most, for
+    everything waiting), "Product approved" and "Product not approved" (with the reason) to the vendor's owners and the
+    person who sent it.
+  - **Settings → Products** holds the list of product types vendors choose from. The Dashboard lists products that
+    need approval or are out of step.
 - **Check on the dev store:** **Vendors → Tools → Check product writing** creates one Draft product named "Setu Store
   write check", tries every step (save, same id twice, rejected save, edit, approve, back to Draft) and deletes it. It
   is refused on the live store.
