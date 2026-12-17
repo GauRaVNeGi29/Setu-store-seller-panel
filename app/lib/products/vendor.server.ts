@@ -82,7 +82,7 @@ export function parseForm(raw: unknown): ProductForm | null {
     variants: list(r.variants, MAX_VARIANTS + 1).map((v): FormVariant => {
       const x = (v ?? {}) as Record<string, unknown>;
       return {
-        id: idOrNull(x.id), options: list(x.options, MAX_OPTIONS + 1).map((o) => str(o, 300)), price: str(x.price, 30), compareAtPrice: str(x.compareAtPrice, 30), cost: str(x.cost, 30),
+        id: idOrNull(x.id), options: list(x.options, MAX_OPTIONS + 1).map((o) => str(o, 300)), price: str(x.price, 30), compareAtPrice: str(x.compareAtPrice, 30),
         sku: str(x.sku, 300), barcode: str(x.barcode, 300), quantity: str(x.quantity, 30), quantityWas: str(x.quantityWas, 30), weight: str(x.weight, 30), mediaId: idOrNull(x.mediaId),
       };
     }),
@@ -193,8 +193,6 @@ export function applyForm(before: ProductContent | null, f: ProductForm, ctx: { 
     if (price === null) e[`${at}.price`] = v.price.trim() ? "Enter a price like 325 or 325.50." : "Enter a price.";
     const compareAt = v.compareAtPrice.trim() ? money(v.compareAtPrice.trim()) : null;
     if (v.compareAtPrice.trim() && compareAt === null) e[`${at}.compareAtPrice`] = "Enter an MSRP like 400 or 400.50, or leave it empty.";
-    const cost = v.cost.trim() ? money(v.cost.trim()) : null;
-    if (v.cost.trim() && cost === null) e[`${at}.cost`] = "Enter a cost like 150 or 150.50, or leave it empty.";
     if (v.sku.trim().length > 255) e[`${at}.sku`] = "A SKU can be up to 255 characters.";
     if (v.barcode.trim().length > 255) e[`${at}.barcode`] = "A barcode can be up to 255 characters.";
 
@@ -215,7 +213,8 @@ export function applyForm(before: ProductContent | null, f: ProductForm, ctx: { 
 
     if (v.mediaId && !knownMedia.has(v.mediaId)) e[at] ??= "Choose a picture that is saved on this product.";
     return {
-      id: v.id, options: opts, price: price ?? v.price, compareAtPrice: compareAt, cost, sku: v.sku.trim() || null, barcode: v.barcode.trim() || null,
+      // Cost per item has no field in the form: whatever Shopify holds is carried over as it is.
+      id: v.id, options: opts, price: price ?? v.price, compareAtPrice: compareAt, cost: old?.cost ?? null, sku: v.sku.trim() || null, barcode: v.barcode.trim() || null,
       taxable: shared(f.taxable, lead?.taxable ?? true, old?.taxable ?? undefined),
       inventoryPolicy: shared(f.continueSelling ? "CONTINUE" : "DENY", lead?.inventoryPolicy ?? "DENY", old?.inventoryPolicy ?? undefined),
       tracked, quantity,

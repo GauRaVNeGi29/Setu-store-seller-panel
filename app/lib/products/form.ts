@@ -32,7 +32,6 @@ export type FormVariant = {
   options: string[];
   price: string;
   compareAtPrice: string;
-  cost: string;
   sku: string;
   barcode: string;
   quantity: string;
@@ -67,7 +66,7 @@ export type ProductForm = {
   hsCode: string;
 };
 
-const blankVariant = (options: string[] = []): FormVariant => ({ id: null, options, price: "", compareAtPrice: "", cost: "", sku: "", barcode: "", quantity: "0", quantityWas: "", weight: "", mediaId: null });
+const blankVariant = (options: string[] = []): FormVariant => ({ id: null, options, price: "", compareAtPrice: "", sku: "", barcode: "", quantity: "0", quantityWas: "", weight: "", mediaId: null });
 
 export const blankForm = (): ProductForm => ({
   title: "", descriptionHtml: "", descriptionTouched: false, productType: "", categoryId: null, categoryName: null, tags: [], handle: "", seoTitle: "", seoDescription: "",
@@ -86,7 +85,7 @@ export function formFromContent(c: ProductContent, description: string): Product
     options: c.options.map((o) => ({ name: o.name, values: [...o.values] })),
     media: c.media.map((m) => ({ id: m.id ?? null, url: m.url ?? "", ticket: null, preview: m.url ?? null, alt: m.alt ?? "", kind: m.kind ?? "IMAGE" })),
     variants: c.variants.map((v) => ({
-      id: v.id ?? null, options: [...v.options], price: v.price, compareAtPrice: text(v.compareAtPrice), cost: text(v.cost), sku: text(v.sku), barcode: text(v.barcode),
+      id: v.id ?? null, options: [...v.options], price: v.price, compareAtPrice: text(v.compareAtPrice), sku: text(v.sku), barcode: text(v.barcode),
       quantity: text(v.quantity), quantityWas: text(v.quantity), weight: text(v.weight), mediaId: v.mediaId ?? null,
     })),
     tracked: first?.tracked ?? true, continueSelling: first?.inventoryPolicy === "CONTINUE", requiresShipping: first?.requiresShipping ?? true, taxable: first?.taxable ?? true,

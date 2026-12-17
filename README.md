@@ -260,8 +260,8 @@ form) are in**. The team's review pages come with step 4; until then a submitted
   the activity log (`product.export`).
 - **The product form** (`/portal/products/new`, `/portal/products/<id>`; `vendor.server.ts`, `form.ts`, `form-ui.tsx`):
   title, description (cleaned on the server with `sanitize-html`, `html.server.ts`), pictures and YouTube/Vimeo links,
-  up to three options with an "Order Quantity" tier helper, a row per variant (price, MSRP, cost, SKU, barcode, stock,
-  weight, picture), stock/shipping/tax answers, category search, product type, tags, search listing.
+  up to three options with an "Order Quantity" tier helper, a row per variant (price, MSRP, SKU, barcode, stock, weight,
+  picture; Shopify's "Cost per item" is not asked for and is left as it is), stock/shipping/tax answers, category search, product type, tags, search listing.
   - **Save as draft** or **Save & submit for approval**. On a product that is on sale, a new title, price, MSRP or
     stock goes live at once; any other change is written with Shopify status Draft in the same call and waits as
     Requires approval, with the changed fields recorded against the approved copy.
