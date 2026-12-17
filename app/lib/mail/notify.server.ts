@@ -204,6 +204,31 @@ export const mailReviewVisibility = (db: PrismaClient, shop: string, vendorId: s
   else await queueMail(db, shop, "review_shown", v.people, { brand: v.brand, rating: review.rating }, { vendorId });
 });
 
+// ------------------------------------------------------------------ products
+
+const hourKey = (now = new Date()) => now.toISOString().slice(0, 13);
+
+/** A product was sent for approval: one mail to the team for everything waiting, at most once an hour. */
+export const mailProductsWaiting = (db: PrismaClient, shop: string, now = new Date()) => safely("products waiting", async () => {
+  const where = { shop, status: "requires_approval" as const, deletedAt: null };
+  const [count, some] = await Promise.all([
+    db.marketplaceProduct.count({ where }),
+    db.marketplaceProduct.findMany({ where, orderBy: { updatedAt: "desc" }, take: 5, select: { title: true, vendor: { select: { displayName: true, vendorName: true } } } }),
+  ]);
+  if (!count) return;
+  await queueMail(db, shop, "admin_products_waiting", await teamAddresses(db, shop), { count, examples: some.map((p) => `${p.title} (${p.vendor.displayName || p.vendor.vendorName})`) }, { dedupe: `admin_products_waiting:${hourKey(now)}` });
+});
+
+/** The team's decision on a product, to the vendor's owners and the person who sent it. */
+export const mailProductDecided = (db: PrismaClient, shop: string, vendorId: string, p: { id: string; title: string; approved: boolean; reason: string | null; submittedBy: string | null }) => safely("product decided", async () => {
+  const v = await vendorPeople(db, shop, vendorId, "owners");
+  if (!v) return;
+  const sender = p.submittedBy ? await db.vendorUser.findFirst({ where: { shop, vendorId, email: p.submittedBy, status: "active" }, select: { email: true, name: true } }) : null;
+  const people = [...v.people, ...(sender ? [to(sender)] : [])];
+  if (p.approved) await queueMail(db, shop, "product_approved", people, { brand: v.brand, title: p.title, productId: p.id }, { vendorId });
+  else await queueMail(db, shop, "product_disapproved", people, { brand: v.brand, title: p.title, productId: p.id, reason: p.reason }, { vendorId });
+});
+
 // ------------------------------------------------------------------ the team: things that broke (at most once a day each)
 
 export const mailSyncFailed = (db: PrismaClient, shop: string, error: string, now = new Date()) =>

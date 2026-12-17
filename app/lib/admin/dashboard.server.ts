@@ -1,3 +1,4 @@
+import { teamCounts } from "../products/team.server";
 import type { PrismaClient } from "@prisma/client";
 import { recentActivity, storeTotals, vendorOverview } from "../orders/admin.server";
 import { reviewNumbers } from "../reviews/reviews.server";
@@ -26,7 +27,7 @@ const REPORT_DAYS = 30;
 
 export async function dashboard(db: PrismaClient, shop: string, now = new Date()) {
   const since = new Date(now.getTime() - REPORT_DAYS * 24 * 60 * 60 * 1000);
-  const [vendors, signups, delivery, allTime, period, reviews, activity, mail] = await Promise.all([
+  const [vendors, signups, delivery, allTime, period, reviews, activity, mail, products] = await Promise.all([
     listAllVendors(db, shop),
     listSignups(db, shop),
     deliveryTime(db, shop),
@@ -35,6 +36,7 @@ export async function dashboard(db: PrismaClient, shop: string, now = new Date()
     reviewNumbers(db, shop, now),
     recentActivity(db, shop, 8, true),
     mailNumbers(db, shop, now),
+    teamCounts(db, shop),
   ]);
 
   const alerts: Alert[] = [];
@@ -53,6 +55,8 @@ export async function dashboard(db: PrismaClient, shop: string, now = new Date()
   if (mail.bounced) alerts.push({ key: "mail_bounced", tone: "warning", href: "/app/mail?view=log&status=bounced", text: `${mail.bounced} ${mail.bounced === 1 ? "mail was" : "mails were"} refused by the address in the last 7 days` });
   if (!mail.team.length) alerts.push({ key: "mail_no_team", tone: "warning", href: "/app/mail?view=team", text: "No team address is set, so nobody on the team gets alert mails" });
   if (signups.length) alerts.push({ key: "signups", tone: "warning", href: "/app/signups", text: `${signups.length} ${signups.length === 1 ? "sign-up is" : "sign-ups are"} waiting for approval` });
+  if (products.waiting) alerts.push({ key: "products_waiting", tone: "warning", href: "/app/products", text: `${products.waiting} ${products.waiting === 1 ? "product needs" : "products need"} approval` });
+  if (products.problems) alerts.push({ key: "products_problems", tone: "critical", href: "/app/products?view=problems", text: `${products.problems} ${products.problems === 1 ? "product is" : "products are"} out of step with Shopify` });
   about("vendor_review", vendors.filter((v) => v.status === "pending"), "vendor needs approval", "vendors need approval");
   about("business_changes", vendors.filter((v) => v.pendingChange), "vendor has business changes to review", "vendors have business changes to review");
   about("no_commission", vendors.filter((v) => v.commission === null), "vendor has no commission rate", "vendors have no commission rate");

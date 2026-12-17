@@ -16,7 +16,7 @@ export type Words = { subject: string; lines: string[]; link?: MailLink };
 
 export type Template<D> = {
   audience: Audience;
-  group: "Account" | "Profile" | "Orders" | "Reviews" | "Team alerts";
+  group: "Account" | "Profile" | "Orders" | "Products" | "Reviews" | "Team alerts";
   name: string;
   /** When it goes out, for the Mail page. */
   when: string;
@@ -190,6 +190,24 @@ export const TEMPLATES = {
       link: portal(base, "/portal/profile", "Open your details"),
     }),
   }),
+  product_approved: t<{ brand: string; title: string; productId: string }>({
+    audience: "seller", group: "Products", name: "Product approved", when: "The team approves a product", to: "The vendor's owners and the person who sent it",
+    sample: { brand: "Ashnur", title: "Ribbed Pillar Candle", productId: "example" },
+    words: (d, base) => ({
+      subject: `“${d.title}” is approved and on sale`,
+      lines: [`Setu Store approved “${d.title}”. It is now on sale on Setu Store.`, "A new title, price, MSRP or stock figure goes live as soon as you save it. Any other change comes back to us for approval first."],
+      link: portal(base, `/portal/products/${d.productId}`, "Open the product"),
+    }),
+  }),
+  product_disapproved: t<{ brand: string; title: string; productId: string; reason: string | null }>({
+    audience: "seller", group: "Products", name: "Product not approved", when: "The team disapproves a product", to: "The vendor's owners and the person who sent it",
+    sample: { brand: "Ashnur", title: "Ribbed Pillar Candle", productId: "example", reason: "The photos are too dark. Please add brighter ones on a plain background." },
+    words: (d, base) => ({
+      subject: `“${d.title}” was not approved`,
+      lines: [`Setu Store did not approve “${d.title}”, so it is not on sale.`, ...(d.reason ? [`Reason: ${d.reason}`] : []), "You can change the product and send it again at any time."],
+      link: portal(base, `/portal/products/${d.productId}`, "Open the product"),
+    }),
+  }),
   details_changed_by_team: t<{ brand: string }>({
     audience: "seller", group: "Profile", name: "Details changed by the team", when: "The team edits a vendor's brand or business details", to: "The vendor's owners",
     sample: { brand: "Ashnur" },
@@ -274,6 +292,19 @@ export const TEMPLATES = {
     words: (d) => ({
       subject: `New seller sign-up: ${d.name || d.email}`,
       lines: [`${d.name ? `${d.name} (${d.email})` : d.email} signed up on the vendor portal and is waiting for approval.`, inApp("Vendors → Sign-ups")],
+    }),
+  }),
+  admin_products_waiting: t<{ count: number; examples: string[] }>({
+    audience: "admin", group: "Team alerts", name: "Products waiting for approval", when: "A vendor sends a product for approval (at most one mail an hour, for everything waiting)", to: "Team addresses",
+    sample: { count: 3, examples: ["Ribbed Pillar Candle (Ashnur)", "Brass Diya, set of 4 (Urban Store)"] },
+    words: (d) => ({
+      subject: d.count === 1 ? "1 product is waiting for approval" : `${d.count} products are waiting for approval`,
+      lines: [
+        d.count === 1 ? "A vendor sent a product for approval." : `${d.count} products from vendors are waiting for approval.`,
+        ...d.examples.map((x) => `• ${x}`),
+        ...(d.count > d.examples.length ? [`• and ${d.count - d.examples.length} more`] : []),
+        inApp("Products"),
+      ],
     }),
   }),
   admin_change_waiting: t<{ brand: string; fields: string[] }>({

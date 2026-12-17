@@ -4,6 +4,8 @@ import { useFetcher, useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
+import { saveProductTypes } from "../lib/products/team.server";
+import { productTypesOf } from "../lib/products/vendor.server";
 import { cell, headRow, input, muted, plural, table, Tabs, when } from "../lib/admin/ui";
 import { cleanColor, DEFAULT_LOOK, LOOK_LIMITS, shades, type Look } from "../lib/settings/look";
 import { lookSettings, saveLook } from "../lib/settings/look.server";
@@ -19,7 +21,7 @@ import { captchaSettings, saveCaptcha, type CaptchaSettings } from "../lib/porta
  *    Conditions, and of who has accepted them.
  *  - Other settings: where the settings that live on other pages are.
  */
-const VIEWS = ["pages", "terms", "other"] as const;
+const VIEWS = ["pages", "terms", "products", "other"] as const;
 type View = (typeof VIEWS)[number];
 type ActionResult = { intent: string } & ({ ok: true; message: string } | { ok: false; error: string; errors?: Record<string, string> });
 
@@ -27,13 +29,14 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
   const q = new URL(request.url).searchParams;
   const view: View = (VIEWS as readonly string[]).includes(q.get("view") ?? "") ? (q.get("view") as View) : "pages";
-  const [pages, terms, reading, captcha] = await Promise.all([
+  const [pages, terms, reading, captcha, productTypes] = await Promise.all([
     view === "pages" ? lookSettings(db, session.shop) : Promise.resolve(null),
     termsOverview(db, session.shop),
     view === "terms" && q.get("read") ? termsVersionText(db, session.shop, Number(q.get("read"))) : Promise.resolve(null),
     view === "pages" ? captchaSettings(db, session.shop) : Promise.resolve(null),
+    view === "products" ? productTypesOf(db, session.shop) : Promise.resolve(null),
   ]);
-  return { view, pages, terms, reading, captcha };
+  return { view, pages, terms, reading, captcha, productTypes };
 };
 
 export const action = async ({ request }: ActionFunctionArgs): Promise<ActionResult> => {
@@ -59,6 +62,7 @@ export const action = async ({ request }: ActionFunctionArgs): Promise<ActionRes
   if (intent === "captcha_save") {
     return { intent, ...(await saveCaptcha(db, session.shop, { siteKey: f("siteKey"), secret: f("secret"), version: f("version"), remove: f("remove") === "on" }, actor)) };
   }
+  if (intent === "product_types_save") return { intent, ...(await saveProductTypes(db, session.shop, f("types"), actor)) };
   if (intent === "terms_draft") return { intent, ...(await saveTermsDraft(db, session.shop, f("title"), f("body"), actor)) };
   if (intent === "terms_publish") {
     if (f("sure") !== "on") return { intent, ok: false, error: "Tick the box to confirm, then publish." };
@@ -68,19 +72,48 @@ export const action = async ({ request }: ActionFunctionArgs): Promise<ActionRes
 };
 
 export default function Settings() {
-  const { view, pages, terms, reading, captcha } = useLoaderData<typeof loader>();
+  const { view, pages, terms, reading, captcha, productTypes } = useLoaderData<typeof loader>();
   return (
     <s-page heading="Settings">
       <Tabs label="Settings" current={view} tabs={[
         { id: "pages", label: "Sign-in pages", to: "/app/settings" },
         { id: "terms", label: "Seller terms", to: "/app/settings?view=terms" },
+        { id: "products", label: "Products", to: "/app/settings?view=products" },
         { id: "other", label: "Other settings", to: "/app/settings?view=other" },
       ]} />
       {view === "pages" && pages && <SignInPages key={pages.updatedAt ?? "new"} s={pages} />}
       {view === "pages" && captcha && <Captcha key={`${captcha.siteKey ?? ""}:${captcha.secretHint ?? ""}`} c={captcha} />}
       {view === "terms" && <SellerTerms key={`${terms.current?.version ?? 0}:${terms.draft.savedAt ?? ""}`} t={terms} reading={reading} />}
+      {view === "products" && productTypes && <ProductTypes key={productTypes.join("|")} types={productTypes} />}
       {view === "other" && <Other />}
     </s-page>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Products: the list of product types vendors choose from
+// ---------------------------------------------------------------------------
+
+function ProductTypes({ types }: { types: string[] }) {
+  const fetcher = useFetcher<typeof action>();
+  const result = fetcher.data && fetcher.data.intent === "product_types_save" ? fetcher.data : null;
+  return (
+    <s-section heading="Product types">
+      <s-paragraph>
+        The product types a vendor can choose in the product form, one per line. With an empty list, vendors type the
+        product type themselves. A product keeps the type it already has, even if that type is not in the list.
+        {types.length ? ` The list has ${types.length} ${types.length === 1 ? "type" : "types"}.` : " The list is empty."}
+      </s-paragraph>
+      {result && !result.ok && <s-banner tone="critical">{result.error}</s-banner>}
+      {result?.ok && <s-banner tone="success">{result.message}</s-banner>}
+      <fetcher.Form method="post">
+        <input type="hidden" name="intent" value="product_types_save" />
+        <label htmlFor="product-types" style={{ display: "block", fontSize: 13, margin: "0 0 4px" }}>Product types</label>
+        <textarea id="product-types" name="types" defaultValue={types.join("\n")} rows={Math.min(24, Math.max(8, types.length + 2))}
+          placeholder={"Pillar Candle\nDiya\nCushion Cover"} style={{ width: "100%", maxWidth: 480, padding: 8, border: "1px solid #ccc", borderRadius: 6, font: "inherit", fontSize: 13 }} />
+        <div style={{ marginTop: 10 }}><s-button type="submit" variant="primary" {...(fetcher.state !== "idle" ? { loading: true } : {})}>Save the list</s-button></div>
+      </fetcher.Form>
+    </s-section>
   );
 }
 

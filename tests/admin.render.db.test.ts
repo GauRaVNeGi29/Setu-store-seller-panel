@@ -208,7 +208,7 @@ describe("the team's pages draw from real data", () => {
   it("Settings: the sign-in pages with a preview, the seller terms from draft to published, and where the other settings are", async () => {
     const pagesView = await draw("settings", "/app/settings", "settings");
     for (const part of [
-      "Settings", "Sign-in pages Seller terms Other settings", "Brand colour", "Small label under “Setu Store”", "Side panel", "Headline", "Up to three points under it",
+      "Settings", "Sign-in pages Seller terms Products Other settings", "Brand colour", "Small label under “Setu Store”", "Side panel", "Headline", "Up to three points under it",
       "Sign-in page", "Registration page", "Help line under the form", "Save", "Preview", "Your Setu Store orders, in one place.", "A sketch of the page as you type.",
     ]) expect(pagesView, part).toContain(part);
     expect(pagesView).not.toContain("Go back to the built-in look");

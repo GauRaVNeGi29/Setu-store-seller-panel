@@ -25,6 +25,19 @@ const ACTIVITY: Record<string, string> = {
   "sync.full": "All orders copied from Shopify",
   "order.synced": "Order copied from Shopify",
   "order.removed": "Order removed",
+  "product.created": "Vendor added a product",
+  "product.updated": "Product changed",
+  "product.submitted": "Product sent for approval, or withdrawn",
+  "product.approved": "Product approved",
+  "product.disapproved": "Product disapproved",
+  "product.status_changed": "Product status changed",
+  "product.deleted": "Product deleted or restored",
+  "product.refused": "Product change refused",
+  "product.synced": "Product settled with Shopify",
+  "product.export": "Vendor exported products",
+  "product.index_filled": "Products read from the store",
+  "product.vendor_read": "A vendor's products read from the store",
+  "settings.product_types_saved": "Product type list changed",
   "signup.created": "New sign-up",
   "signup.approved": "Sign-up approved",
   "signup.rejected": "Sign-up declined",
@@ -206,4 +219,14 @@ export function ReviewRowView({ r, fields, select }: { r: TeamReview; fields: Re
       </td>
     </tr>
   );
+}
+
+const PRODUCT_STATUS: Record<string, { label: string; tone?: "success" | "warning" | "critical" | "info" }> = {
+  active: { label: "Active", tone: "success" }, draft: { label: "Draft" }, unlisted: { label: "Unlisted", tone: "info" },
+  requires_approval: { label: "Requires approval", tone: "warning" }, disapproved: { label: "Disapproved", tone: "critical" }, archived: { label: "Archived" },
+};
+/** A vendor product's marketplace status. */
+export function ProductStatusBadge({ status }: { status: string }) {
+  const s = PRODUCT_STATUS[status];
+  return <s-badge {...(s?.tone ? { tone: s.tone } : {})}>{s?.label ?? status}</s-badge>;
 }
