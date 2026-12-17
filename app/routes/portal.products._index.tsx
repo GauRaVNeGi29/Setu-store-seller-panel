@@ -8,6 +8,7 @@ import { IconDownload, IconInfo, IconSearch } from "../lib/portal/icons";
 import { plural, Status } from "../lib/portal/ui";
 import { ensureVendorIndexed, isProductSort, isProductTab, listMyProducts, MAX_SEARCH, PRODUCT_SORTS, PRODUCT_TABS } from "../lib/products/portal.server";
 import { MARKET_STATUS_LABEL } from "../lib/products/rules";
+import { canEdit } from "../lib/vendors/team.server";
 
 /**
  * /portal/products – the signed-in vendor's products: tabs by status with
@@ -31,7 +32,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const reading = !list.q && ensureVendorIndexed(db, scope, list.counts.all);
   // The tab and sort lists travel with the data: the page itself takes nothing from the server-only code.
   return {
-    ...list, reading, maxSearch: MAX_SEARCH,
+    ...list, reading, maxSearch: MAX_SEARCH, canAdd: canEdit(me), deleted: url.searchParams.get("done") === "deleted",
     tabs: PRODUCT_TABS.map((t) => ({ value: t, label: t === "all" ? "All" : MARKET_STATUS_LABEL[t] })),
     sorts: Object.entries(PRODUCT_SORTS).map(([value, s]) => ({ value, label: s.label })),
   };
@@ -78,12 +79,17 @@ export default function MyProducts() {
     <section className="vp-panel" aria-labelledby="products-title">
       <div className="vp-panel-head">
         <h1 className="vp-h2" id="products-title">Products</h1>
-        {d.counts.all > 0 && (
-          <a className="vp-btn vp-btn--quiet" href={`/portal/products/export${exportView.size ? `?${exportView}` : ""}`} download>
-            <IconDownload />{filtered ? `Export this list (${d.total})` : "Export all as CSV"}
-          </a>
-        )}
+        <div className="vp-panel-acts">
+          {d.counts.all > 0 && (
+            <a className="vp-btn vp-btn--quiet" href={`/portal/products/export${exportView.size ? `?${exportView}` : ""}`} download>
+              <IconDownload />{filtered ? `Export this list (${d.total})` : "Export all as CSV"}
+            </a>
+          )}
+          {d.canAdd && <Link className="vp-btn" to="/portal/products/new">Add product</Link>}
+        </div>
       </div>
+
+      {d.deleted && <p className="vp-prodnote vp-prodnote--ok" role="status">The product was deleted.</p>}
 
       {d.reading && (
         <p className="vp-prodnote" role="status">Reading your products from Setu Store. Large catalogues take a few minutes; this page fills in as they arrive.</p>
@@ -123,7 +129,7 @@ export default function MyProducts() {
           ) : d.reading ? (
             <p className="vp-h3">Your products are on their way</p>
           ) : (
-            <><p className="vp-h3">No products yet</p><p>Products listed under your brand on Setu Store appear here.</p></>
+            <><p className="vp-h3">No products yet</p><p>{d.canAdd ? <Link to="/portal/products/new">Add your first product</Link> : "Products listed under your brand on Setu Store appear here."}</p></>
           )}
         </div>
       ) : (
@@ -157,7 +163,7 @@ export default function MyProducts() {
                     <div className="vp-prod">
                       {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" width={44} height={44} /> : <span className="vp-prod-noimg" aria-hidden="true" />}
                       <div>
-                        <b>{p.title}</b>
+                        <Link className="vp-prod-title" to={`/portal/products/${p.id}`}>{p.title}</Link>
                         <span>{[p.sku, p.variants > 1 ? `${p.variants} variants` : null].filter(Boolean).join(", ") || "No SKU"}</span>
                         {p.notSaved && <span className="vp-prod-warn">{p.notSaved}</span>}
                       </div>
@@ -178,7 +184,7 @@ export default function MyProducts() {
                 <div className="vp-prod">
                   {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" width={44} height={44} /> : <span className="vp-prod-noimg" aria-hidden="true" />}
                   <div>
-                    <b>{p.title}</b>
+                    <Link className="vp-prod-title" to={`/portal/products/${p.id}`}>{p.title}</Link>
                     <span>{price(p.priceMin, p.priceMax)}{p.stock !== null ? `, ${p.stock} in stock` : ""}</span>
                     {p.notSaved && <span className="vp-prod-warn">{p.notSaved}</span>}
                   </div>

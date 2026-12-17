@@ -35,7 +35,7 @@ Custom Shopify app that will give Setu Store's vendors a secure place to see the
 | Reviews (rules, seller page, team controls) | `app/lib/reviews/`, `app/routes/portal.reviews.tsx`, `app/routes/app.vendor.tsx` |
 | Store settings (delivery time) | `app/routes/app.orders.tsx`, `app/lib/settings/`, `app/lib/vendors/shipping.ts` |
 | Vendor products, step 1 of 7 (no pages yet): status rules, Shopify product layer, product index, product webhooks | `app/lib/products/`, `app/routes/webhooks.products.tsx` |
-| Tests (442): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list and CSV export | `tests/` |
+| Tests (465): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list, CSV export and product form | `tests/` |
 
 ## The app in Shopify admin
 
@@ -229,8 +229,8 @@ order value. The cart already reads the minimum from there. Business documents n
 
 Vendors will add and edit their own products in the seller panel, and the team approves them in the admin app. The full
 plan and the owner's ten decisions are in the project doc *Vendor product management and approval: audit and architecture
-plan*. Built in seven steps; **steps 1 (foundation) and 2 (the vendor's product list and CSV export) are in**. Adding
-and editing products comes with step 3.
+plan*. Built in seven steps; **steps 1 (foundation), 2 (the vendor's product list and CSV export) and 3 (the product
+form) are in**. The team's review pages come with step 4; until then a submitted product waits as Requires approval.
 
 - **Where things live.** Product data stays in Shopify only. The app keeps the *marketplace status* and the review
   history in its own tables (`MarketplaceProduct`, `ProductSubmission`), plus import jobs (`ProductImportJob`,
@@ -257,7 +257,25 @@ and editing products comes with step 3.
   reason. Each product is read from Shopify as the file is written (three at a time) and its Vendor is checked again;
   the file is sent as it is read, and a read that fails ends the download as failed, never as a short file. Text that
   a spreadsheet would run as a formula gets a leading apostrophe. Staff with view access can export; every export is in
-  the activity log (`product.exported`).
+  the activity log (`product.export`).
+- **The product form** (`/portal/products/new`, `/portal/products/<id>`; `vendor.server.ts`, `form.ts`, `form-ui.tsx`):
+  title, description (cleaned on the server with `sanitize-html`, `html.server.ts`), pictures and YouTube/Vimeo links,
+  up to three options with an "Order Quantity" tier helper, a row per variant (price, MSRP, cost, SKU, barcode, stock,
+  weight, picture), stock/shipping/tax answers, category search, product type, tags, search listing.
+  - **Save as draft** or **Save & submit for approval**. On a product that is on sale, a new title, price, MSRP or
+    stock goes live at once; any other change is written with Shopify status Draft in the same call and waits as
+    Requires approval, with the changed fields recorded against the approved copy.
+  - **Status moves** by the vendor: to Draft, to Unlisted (Active with approved content only), submit, withdraw. Never
+    to Active. **Delete**: a product never approved is deleted; one that was on sale is archived and hidden.
+  - **Server rules**: a product is found by shop, vendor and id together (anyone else's is "not found"); its Vendor in
+    Shopify is checked before each write; Vendor, status, channels and collections in a request are ignored; variant and
+    picture ids must be the product's own; a save carries the version it started from; the form's token is the new
+    product's id, so a save sent twice makes one product; stock is written only where the vendor changed the figure, and
+    never for variants the stock connection manages. Staff with view access and the team's view can read only.
+  - **Pictures** (`/portal/products/upload`): checked by content (PNG, JPG, WebP, 10 MB), sent to Shopify's staged
+    upload storage, and tied to the vendor by a signed ticket; the app keeps no copy.
+  - Not in yet: quick actions on list rows and on many rows at once (step 6), the team's extra fields (Plating,
+    Birthstone) and the product-type list setting (step 4; until the list is filled the type is free text).
 - **Check on the dev store:** **Vendors → Tools → Check product writing** creates one Draft product named "Setu Store
   write check", tries every step (save, same id twice, rejected save, edit, approve, back to Draft) and deletes it. It
   is refused on the live store.

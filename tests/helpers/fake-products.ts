@@ -217,6 +217,18 @@ export function fakeProductStore(opts: { pos?: boolean } = {}) {
         if (!products.delete(id)) return data({ productDelete: { deletedProductId: null, userErrors: [{ field: ["id"], message: "Product does not exist" }] } });
         return data({ productDelete: { deletedProductId: id, userErrors: [] } });
       }
+      case "SetuSyncPrimaryLocation":
+        return data({ locations: { nodes: [{ id: LOCATION }] } });
+      case "SetuStagedUpload": {
+        if (refused) return data({ stagedUploadsCreate: { stagedTargets: null, userErrors: refused } });
+        const f = (v.input as { filename: string }[])[0];
+        const n = next("Upload").split("/").pop();
+        return data({ stagedUploadsCreate: { stagedTargets: [{ url: "https://uploads.shopify.example/staged", resourceUrl: `https://uploads.shopify.example/staged/${n}/${f.filename}`, parameters: [{ name: "key", value: `tmp/${n}/${f.filename}` }, { name: "policy", value: "signed" }] }], userErrors: [] } });
+      }
+      case "SetuCategories": {
+        const all = [{ id: RINGS, fullName: CATEGORY_NAMES[RINGS] }, { id: "gid://shopify/TaxonomyCategory/hg-3-12", fullName: "Home & Garden > Decor > Candles" }];
+        return data({ taxonomy: { categories: { nodes: all.filter((c) => c.fullName.toLowerCase().includes(String(v.search).toLowerCase())) } } });
+      }
       case "SetuProductDefinition": {
         const d = v.definition as { namespace: string; key: string };
         const k = `${d.namespace}.${d.key}`;

@@ -31,7 +31,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   }
 
   await db.auditLog.create({ data: {
-    shop: me.shop, actor: me.teamViewer ?? `portal:${me.user.email}`, action: "product.exported", target: `vendor:${me.vendor.id}`,
+    shop: me.shop, actor: me.teamViewer ?? `portal:${me.user.email}`, action: "product.export", target: `vendor:${me.vendor.id}`,
     detail: { products: targets.length, picked: ids.length > 0, ...(ids.length ? {} : { status: isProductTab(status) ? status : "all" }) },
   } });
 
