@@ -181,7 +181,7 @@ export function ProductFormUi(p: FormProps) {
               <thead>
                 <tr>
                   {f.options.length > 0 && <th scope="col">Variant</th>}
-                  <th scope="col">Price (₹)</th><th scope="col">MSRP (₹)</th><th scope="col">Cost (₹)</th><th scope="col">SKU</th><th scope="col">Barcode</th>
+                  <th scope="col">Price (₹)</th><th scope="col">MSRP (₹)</th><th scope="col">SKU</th><th scope="col">Barcode</th>
                   <th scope="col">Stock</th><th scope="col">Weight</th>{savedPictures.length > 0 && f.options.length > 0 && <th scope="col">Picture</th>}
                 </tr>
               </thead>
@@ -190,7 +190,7 @@ export function ProductFormUi(p: FormProps) {
                   const name = v.options.join(" / ") || "This product";
                   const at = `variant.${i}`;
                   const isManaged = !!v.id && p.managed.includes(v.id);
-                  const cell = (field: "price" | "compareAtPrice" | "cost" | "sku" | "barcode" | "weight", label: string, mode: "decimal" | "text") => (
+                  const cell = (field: "price" | "compareAtPrice" | "sku" | "barcode" | "weight", label: string, mode: "decimal" | "text") => (
                     <td>
                       <input className="vp-input" value={v[field]} inputMode={mode} aria-label={`${label} of ${name}`} aria-invalid={bad(`${at}.${field}`)} onChange={(e) => setVariant(i, { [field]: e.target.value })} />
                       {err(`${at}.${field}`)}
@@ -199,7 +199,7 @@ export function ProductFormUi(p: FormProps) {
                   return (
                     <tr key={variantKey(v.options)}>
                       {f.options.length > 0 && <th scope="row">{name}{err(at)}</th>}
-                      {cell("price", "Price", "decimal")}{cell("compareAtPrice", "MSRP", "decimal")}{cell("cost", "Cost", "decimal")}{cell("sku", "SKU", "text")}{cell("barcode", "Barcode", "text")}
+                      {cell("price", "Price", "decimal")}{cell("compareAtPrice", "MSRP", "decimal")}{cell("sku", "SKU", "text")}{cell("barcode", "Barcode", "text")}
                       <td>
                         <input className="vp-input" value={f.tracked ? v.quantity : ""} inputMode="numeric" disabled={!f.tracked || isManaged} aria-label={`Stock of ${name}`} aria-invalid={bad(`${at}.quantity`)}
                           title={isManaged ? "Set by your own store through the stock connection" : undefined} onChange={(e) => setVariant(i, { quantity: e.target.value })} />

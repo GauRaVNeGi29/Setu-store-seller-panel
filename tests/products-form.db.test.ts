@@ -277,6 +277,7 @@ describe("editing a product that is on sale", () => {
     const live = await liveProduct(a);
     const form = structuredClone(live.form);
     form.title = "Brass Diya, large"; form.variants[0].price = "250"; form.variants[0].compareAtPrice = "300"; form.variants[1].quantity = "75";
+    (form.variants[0] as unknown as { cost: string }).cost = "1";
     const r = await run(editPage.action, post(`/portal/products/${live.row.id}`, a.cookie, { intent: "submit", version: String(live.version), form: JSON.stringify(form) }), { productId: live.row.id });
     expect(r.data).toMatchObject({ ok: true, message: "Saved. Your changes are live." });
 
@@ -289,6 +290,8 @@ describe("editing a product that is on sale", () => {
     expect(sent.variants.map((v) => "inventoryQuantities" in v)).toEqual([false, true]); // stock the vendor did not touch is never overwritten
     // The description was not touched in the editor, so it is exactly as it was, frame and all.
     expect(sent.descriptionHtml).toContain("<iframe");
+    // Cost per item has no field in the form; what Shopify holds stays, and a cost slipped into the request is ignored.
+    expect(p.variants.map((v) => v.item.cost)).toEqual(["110.00", "110.00"]);
     // Each variant kept its own HS code: the form's one answer was not changed, so it was not spread over them.
     expect(p.variants.map((v) => v.item.harmonizedSystemCode)).toEqual(["741999", "741800"]);
 
@@ -604,7 +607,8 @@ describe("the pages", () => {
     expect((page.data as { token: string }).token).toMatch(/^[a-f0-9]{32}$/);
     who.data = page.data; who.action = { ok: false, error: "Some entries need a second look. They are marked below.", errors: { title: "Enter a title.", "variant.0.price": "Enter a price." } };
     const html = renderToStaticMarkup(createElement(newPage.default));
-    for (const part of ["Add a product", "Title and description", "Pictures and video", "Prices and variants", "Price by order quantity", "Stock, shipping and tax", "How it is organised", "Search listing", "Save as draft", "Save &amp; submit for approval", "Enter a title.", "Enter a price.", "India"]) expect(html).toContain(part);
+    for (const part of ["Add a product", "Title and description", "Pictures and video", "Prices and variants", "Price by order quantity", "Stock, shipping and tax", "How it is organised", "Search listing", "Save as draft", "Save &amp; submit for approval", "Enter a title.", "Enter a price.", "India", "MSRP (₹)", ">SKU<", ">Barcode<"]) expect(html).toContain(part);
+    expect(html).not.toMatch(/Cost \(|aria-label="Cost/); // vendors are not asked what a product costs them
     expect(html).toContain("Ashnur"); // the Vendor is shown, not asked for
     expect(html).not.toContain('name="vendor"');
 
