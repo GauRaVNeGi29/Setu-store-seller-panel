@@ -100,7 +100,7 @@ export const approvalChannels = (c: Channels) => [c.online, ...(c.pos ? [c.pos] 
 // --------------------------------------------------------------------------
 
 const SUMMARY_FIELDS = `
-  id title handle vendor status productType updatedAt totalInventory
+  id title handle vendor status productType updatedAt totalInventory tracksInventory
   publishedOnPublication(publicationId: $online)
   featuredMedia { preview { image { url } } }
   variantsCount { count }
@@ -119,7 +119,7 @@ const SUMMARIES_QUERY = `#graphql
   }`;
 
 type RawSummary = {
-  id: string; title: string; handle: string; vendor: string; status: string; productType: string; updatedAt: string; totalInventory: number | null;
+  id: string; title: string; handle: string; vendor: string; status: string; productType: string; updatedAt: string; totalInventory: number | null; tracksInventory?: boolean;
   publishedOnPublication: boolean;
   featuredMedia: { preview: { image: { url: string } | null } | null } | null;
   variantsCount: { count: number } | null;
@@ -143,7 +143,8 @@ function toSummary(p: RawSummary): ProductSummary {
     imageUrl: p.featuredMedia?.preview?.image?.url ?? null,
     variantCount: p.variantsCount?.count ?? p.skuList.nodes.length,
     priceMin: p.priceRangeV2?.minVariantPrice.amount ?? null, priceMax: p.priceRangeV2?.maxVariantPrice.amount ?? null,
-    inventoryTotal: p.totalInventory,
+    // No figure for a product whose stock isn't tracked: Shopify reports 0, which would read as "sold out".
+    inventoryTotal: p.tracksInventory === false ? null : p.totalInventory,
     skus: uniq(p.skuList.nodes.map((v) => v.sku)), barcodes: uniq(p.skuList.nodes.map((v) => v.barcode)),
   };
 }
@@ -171,7 +172,7 @@ const PRODUCT_QUERY = `#graphql
     product(id: $id) {
       ${SUMMARY_FIELDS}
       descriptionHtml tags
-      category { id }
+      category { id fullName }
       seo { title description }
       options { name values }
       media(first: ${PAGE}, after: $mediaCursor) {
@@ -206,7 +207,7 @@ type RawVariant = {
   };
 };
 type RawProduct = RawSummary & {
-  descriptionHtml: string; tags: string[]; category: { id: string } | null; seo: { title: string | null; description: string | null };
+  descriptionHtml: string; tags: string[]; category: { id: string; fullName?: string | null } | null; seo: { title: string | null; description: string | null };
   options: { name: string; values: string[] }[]; media: Page<RawMedia>; variants: Page<RawVariant>;
 };
 
@@ -235,7 +236,7 @@ export async function readProduct(graphql: AdminGraphql, shop: string, id: bigin
 
   const plain = isPlaceholder(first.options);
   const content: ProductContent = {
-    title: first.title, descriptionHtml: first.descriptionHtml ?? "", productType: first.productType ?? "", categoryId: first.category?.id ?? null,
+    title: first.title, descriptionHtml: first.descriptionHtml ?? "", productType: first.productType ?? "", categoryId: first.category?.id ?? null, categoryName: first.category?.fullName ?? null,
     tags: first.tags, handle: first.handle, seoTitle: first.seo?.title ?? null, seoDescription: first.seo?.description ?? null,
     options: plain ? [] : first.options.map((o) => ({ name: o.name, values: o.values })),
     media: media.map((x): ContentMedia => ({

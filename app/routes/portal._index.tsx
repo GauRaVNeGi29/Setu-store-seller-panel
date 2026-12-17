@@ -27,7 +27,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const want = new URL(request.url).searchParams.get("range");
   const range: RangeKey = isRange(want) ? want : "30";
   const owner = canManagePeople(me);
-  const [dash, earnings, details, change, people, reviews, syncApp] = await Promise.all([
+  const [dash, earnings, details, change, people, reviews, syncApp, productGroups] = await Promise.all([
     sellerDashboard(db, { shop: me.shop, vendorName: me.vendor.vendorName }, range),
     vendorEarnings(db, { shop: me.shop, vendorName: me.vendor.vendorName, vendorId: me.vendor.id }, range),
     vendorDetails(db, me.shop, me.vendor.id),
@@ -35,7 +35,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     owner ? db.vendorUser.count({ where: { shop: me.shop, vendorId: me.vendor.id, status: { in: ["active", "invited"] } } }) : Promise.resolve(null),
     reviewSummary(db, me.shop, me.vendor.id),
     db.vendorSyncApp.findUnique({ where: { vendorId: me.vendor.id }, select: { status: true, vendorDomain: true } }),
+    db.marketplaceProduct.groupBy({ by: ["status"], where: { shop: me.shop, vendorId: me.vendor.id, deletedAt: null }, _count: { _all: true } }),
   ]);
+  const productCount = (status?: string) => productGroups.filter((g) => !status || g.status === status).reduce((n, g) => n + g._count._all, 0);
   const hour = Number(new Date().toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }));
   return {
     dash,
@@ -51,6 +53,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     change: { pending: !!change.pending, declined: !change.pending && change.last?.status === "rejected" },
     people,
     reviews: { count: reviews.count, average: reviews.average },
+    products: { total: productCount(), waiting: productCount("requires_approval"), disapproved: productCount("disapproved") },
     // The stock-sync note appears only once the team has set the vendor's app up.
     stockSync: syncApp && {
       state: syncApp.status,
@@ -92,7 +95,7 @@ function Tile({ label, value, children }: { label: string; value: string; childr
 }
 
 export default function Dashboard() {
-  const { dash: d, earn, greeting, firstName, brand, change, people, reviews, teamView , stockSync } = useLoaderData<typeof loader>();
+  const { dash: d, earn, greeting, firstName, brand, change, people, reviews, products, teamView , stockSync } = useLoaderData<typeof loader>();
   const loading = useNavigation().state === "loading";
   const period = d.range === "all" ? "" : `${d.range} days`;
   const k = d.kpis;
@@ -200,6 +203,13 @@ export default function Dashboard() {
             <div>
               <dt>Processing time</dt>
               <dd>{brand?.processing ? daysText(brand.processing) : <Link to="/portal/profile?edit=brand">Add</Link>}</dd>
+            </div>
+            <div>
+              <dt>Products</dt>
+              <dd><Link to="/portal/products">
+                {products.total ? plural(products.total, "product", "products") : "See your products"}
+                {products.disapproved > 0 ? `, ${products.disapproved} disapproved` : products.waiting > 0 ? `, ${products.waiting} waiting for approval` : ""}
+              </Link></dd>
             </div>
             <div>
               <dt>Reviews</dt>

@@ -151,7 +151,8 @@ export async function fillIndex(db: PrismaClient, graphql: AdminGraphql, shop: s
   }
 
   const result: FillResult = { ...out, startedAt: startedAt.toISOString(), finishedAt: new Date().toISOString() };
-  await db.auditLog.create({ data: { shop, actor, action: "product.index_filled", detail: result } });
+  // A read of named vendors is logged under its own name, so the admin app's "last read" stays the last full read.
+  await db.auditLog.create({ data: { shop, actor, action: opts.vendorIds ? "product.vendor_read" : "product.index_filled", detail: opts.vendorIds ? { ...result, vendorIds: opts.vendorIds } : result } });
   return result;
 }
 

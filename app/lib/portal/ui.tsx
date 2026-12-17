@@ -322,6 +322,8 @@ export function DevEmailPreview({ preview }: { preview?: { subject: string; link
 const STATUS_LABEL: Record<string, string> = {
   to_ship: "To ship", partly_shipped: "Partly shipped", shipped: "Shipped", refunded: "Refunded", cancelled: "Cancelled",
   unfulfilled: "To ship", partial: "Partly shipped", fulfilled: "Shipped",
+  // products
+  active: "Active", draft: "Draft", unlisted: "Unlisted", requires_approval: "Requires approval", disapproved: "Disapproved", archived: "Archived",
 };
 export const Status = ({ value }: { value: string }) => (
   <span className={`vp-status vp-status--${value}`}>{STATUS_LABEL[value] ?? value}</span>

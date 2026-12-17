@@ -132,6 +132,8 @@ export type ProductContent = {
   descriptionHtml: string;
   productType: string;
   categoryId: string | null;
+  /** The category's full name ("Apparel & Accessories > Jewelry > Rings"), as read from Shopify; for display and CSV only. */
+  categoryName?: string | null;
   tags: string[];
   handle: string | null;
   seoTitle: string | null;

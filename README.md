@@ -35,7 +35,7 @@ Custom Shopify app that will give Setu Store's vendors a secure place to see the
 | Reviews (rules, seller page, team controls) | `app/lib/reviews/`, `app/routes/portal.reviews.tsx`, `app/routes/app.vendor.tsx` |
 | Store settings (delivery time) | `app/routes/app.orders.tsx`, `app/lib/settings/`, `app/lib/vendors/shipping.ts` |
 | Vendor products, step 1 of 7 (no pages yet): status rules, Shopify product layer, product index, product webhooks | `app/lib/products/`, `app/routes/webhooks.products.tsx` |
-| Tests (427): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products | `tests/` |
+| Tests (442): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list and CSV export | `tests/` |
 
 ## The app in Shopify admin
 
@@ -229,7 +229,8 @@ order value. The cart already reads the minimum from there. Business documents n
 
 Vendors will add and edit their own products in the seller panel, and the team approves them in the admin app. The full
 plan and the owner's ten decisions are in the project doc *Vendor product management and approval: audit and architecture
-plan*. Built in seven steps; **step 1 (foundation) is in**: no vendor pages yet.
+plan*. Built in seven steps; **steps 1 (foundation) and 2 (the vendor's product list and CSV export) are in**. Adding
+and editing products comes with step 3.
 
 - **Where things live.** Product data stays in Shopify only. The app keeps the *marketplace status* and the review
   history in its own tables (`MarketplaceProduct`, `ProductSubmission`), plus import jobs (`ProductImportJob`,
@@ -246,6 +247,17 @@ plan*. Built in seven steps; **step 1 (foundation) is in**: no vendor pages yet.
   date by the `products/create`, `products/update` and `products/delete` webhooks (`npm run dev` registers them) and by
   **Vendors → Tools → Read products from the store**. A waiting or disapproved product that someone makes live in Shopify
   admin is flagged "out of step", not followed.
+- **The vendor's list** (`/portal/products`, `portal.server.ts`): tabs for every status with counts, search by title,
+  SKU or barcode, sort, 25 to a page, the team's reason behind an icon on a disapproved product. Every query is limited
+  to the signed-in vendor of this shop; the vendor never comes from the address. A vendor with nothing in the index yet
+  has its products read from Shopify once, in the background (logged as `product.vendor_read`).
+- **CSV export** (`/portal/products/export`, `csv.ts`): everything, the list in view (`?status=…&q=…`) or the rows ticked
+  (`?id=…`). The file uses the column names of Shopify's own product CSV, one row per variant and one more per extra
+  picture, then four columns Shopify has no place for: HS code, Country of origin, Marketplace status, Disapproval
+  reason. Each product is read from Shopify as the file is written (three at a time) and its Vendor is checked again;
+  the file is sent as it is read, and a read that fails ends the download as failed, never as a short file. Text that
+  a spreadsheet would run as a formula gets a leading apostrophe. Staff with view access can export; every export is in
+  the activity log (`product.exported`).
 - **Check on the dev store:** **Vendors → Tools → Check product writing** creates one Draft product named "Setu Store
   write check", tries every step (save, same id twice, rejected save, edit, approve, back to Draft) and deletes it. It
   is refused on the live store.

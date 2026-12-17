@@ -27,6 +27,8 @@ export type FakeProduct = {
 export const ONLINE = "gid://shopify/Publication/1";
 export const POS = "gid://shopify/Publication/2";
 export const LOCATION = "gid://shopify/Location/1";
+export const RINGS = "gid://shopify/TaxonomyCategory/aa-6-9";
+const CATEGORY_NAMES: Record<string, string> = { [RINGS]: "Apparel & Accessories > Jewelry > Rings" };
 
 type Failure = "throttled" | "network" | "userError" | "topLevel";
 
@@ -67,6 +69,7 @@ export function fakeProductStore(opts: { pos?: boolean } = {}) {
     return {
       id: p.id, title: p.title, handle: p.handle, vendor: p.vendor, status: p.status, productType: p.productType, updatedAt: p.updatedAt,
       totalInventory: p.variants.reduce((n, v) => n + (v.item.tracked ? v.quantity ?? 0 : 0), 0),
+      tracksInventory: p.variants.some((v) => v.item.tracked),
       publishedOnPublication: p.published.has(online),
       featuredMedia: p.media[0] ? { preview: { image: { url: p.media[0].url } } } : null,
       variantsCount: { count: p.variants.length },
@@ -175,7 +178,7 @@ export function fakeProductStore(opts: { pos?: boolean } = {}) {
         if (!p) return data({ product: null });
         return data({
           product: {
-            ...summary(p, v.online as string), descriptionHtml: p.descriptionHtml, tags: p.tags, category: p.category ? { id: p.category } : null, seo: p.seo, options: p.options,
+            ...summary(p, v.online as string), descriptionHtml: p.descriptionHtml, tags: p.tags, category: p.category ? { id: p.category, fullName: CATEGORY_NAMES[p.category] ?? null } : null, seo: p.seo, options: p.options,
             media: page(p.media.map((m) => ({ id: m.id, alt: m.alt, mediaContentType: m.type, preview: { image: { url: m.url } } })), v.mediaCursor),
             variants: page(p.variants.map((x) => ({
               id: x.id, sku: x.sku, barcode: x.barcode, price: x.price, compareAtPrice: x.compareAtPrice, taxable: x.taxable, inventoryPolicy: x.inventoryPolicy, inventoryQuantity: x.quantity,

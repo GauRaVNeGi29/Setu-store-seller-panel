@@ -3,7 +3,7 @@ import { Form, NavLink, Outlet, useLoaderData } from "react-router";
 import db from "../db.server";
 import { requireVendor } from "../lib/portal/context.server";
 import { listToShip } from "../lib/portal/data.server";
-import { IconBox, IconHome, IconOrders, IconOut, IconRupee, IconStar, IconStore, IconTeam } from "../lib/portal/icons";
+import { IconBox, IconHome, IconOrders, IconOut, IconRupee, IconStar, IconStore, IconTag, IconTeam } from "../lib/portal/icons";
 import { portalLinks, Wordmark } from "../lib/portal/ui";
 import { canManagePeople } from "../lib/vendors/team.server";
 
@@ -28,6 +28,8 @@ const NAV = [
   { to: "/portal", label: "Home", long: "Dashboard", Icon: IconHome, end: true },
   { to: "/portal/orders", label: "Orders", long: "My orders", Icon: IconOrders, end: false },
   { to: "/portal/ship", label: "To ship", long: "What to ship", Icon: IconBox, end: false },
+  // Products: sidebar on desktop; on phones a link on the dashboard (five tabs fit, more don't).
+  { to: "/portal/products", label: "Products", long: "Products", Icon: IconTag, end: false, noTab: true },
   { to: "/portal/earnings", label: "Earnings", long: "Earnings", Icon: IconRupee, end: false },
   { to: "/portal/profile", label: "My brand", long: "My brand", Icon: IconStore, end: false },
   // Reviews and Team stay in the sidebar; on phones Reviews is a link on the dashboard and Team a link on My brand (five tabs fit, more don't).
