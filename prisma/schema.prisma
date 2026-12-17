@@ -156,7 +156,7 @@ model Vendor {
   /// The vendor's own Shopify store, always "<name>.myshopify.com". For stock
   /// management (the inventory sync's per-vendor app points at it). Never
   /// copied to the storefront.
-  myshopifyDomain String?
+  myshopifyDomain   String?
   logoFileId        String?
   bannerFileId      String?
   processingDaysMin Int? // days the vendor needs to make or ready an order, as a range; both set or both empty
@@ -175,17 +175,19 @@ model Vendor {
   policy      String?
   productNote String?
 
-  createdAt      DateTime              @default(now())
-  updatedAt      DateTime              @updatedAt
-  users          VendorUser[]
-  changeRequests VendorChangeRequest[]
-  files          VendorFile[]
-  commissions    VendorCommission[]
-  reviews        VendorReview[]
-  syncApp        VendorSyncApp?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  users           VendorUser[]
+  changeRequests  VendorChangeRequest[]
+  files           VendorFile[]
+  commissions     VendorCommission[]
+  reviews         VendorReview[]
+  syncApp         VendorSyncApp?
   variantMappings VariantMapping[]
-  matchRuns      MatchRun[]
-  syncRuns       SyncRun[]
+  matchRuns       MatchRun[]
+  syncRuns        SyncRun[]
+  products        MarketplaceProduct[]
+  importJobs      ProductImportJob[]
 
   @@unique([shop, vendorName])
 }
@@ -416,13 +418,13 @@ model VendorReview {
   orderName  String // "#1003"
   authorName String // what is shown with the review: a first name, or "Verified buyer"
 
-  rating  Int // 1–5
-  comment String? @db.Text
+  rating        Int // 1–5
+  comment       String? @db.Text
   // City and country from the address on the buyer's order ("Bengaluru, India"). Shown beside their name. Never the street.
   buyerLocation String?
 
   // The products the buyer says the review is about: ones they bought from this vendor. Optional.
-  items VendorReviewItem[]
+  items        VendorReviewItem[]
   // Before reviews could name several products. No longer written; kept until older branches are merged.
   productId    BigInt?
   productTitle String?
@@ -506,6 +508,9 @@ model PortalSetting {
   termsDraftAt    DateTime?
   termsDraftBy    String?
 
+  /// Product types vendors choose from when adding a product (managed by the team).
+  productTypes String[] @default([])
+
   updatedBy String? // "admin:<team member>"
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -514,11 +519,11 @@ model PortalSetting {
 /// Seller Terms and Conditions. Each publish is a new version that is never
 /// changed afterwards, so what a seller accepted can always be shown.
 model TermsVersion {
-  id      String @id @default(cuid())
-  shop    String
-  version Int
-  title   String
-  body    String @db.Text
+  id          String   @id @default(cuid())
+  shop        String
+  version     Int
+  title       String
+  body        String   @db.Text
   /// People who already have an account must accept this version when they next sign in.
   mustAccept  Boolean  @default(true)
   publishedBy String?
@@ -665,11 +670,11 @@ model VendorSyncApp {
 
   /// While true (the default), reconcile runs only record what they would
   /// change; nothing is written to Setu Store. Going live is a deliberate act.
-  dryRun Boolean @default(true)
+  dryRun       Boolean @default(true)
   /// Held back from what the vendor really has. 0 (the default, owner's call
   /// 1 Dec 2026): Setu Store copies the exact count. Raise it per vendor if a
   /// fast-selling vendor ever oversells in the sync lag window.
-  safetyBuffer Int @default(0)
+  safetyBuffer Int     @default(0)
 
   // The expiring offline token pair, encrypted. Both replaced on every refresh.
   accessTokenEnc        String?
@@ -841,4 +846,194 @@ model SyncWebhookEvent {
 enum RecaptchaVersion {
   v2 // the visible "I'm not a robot" checkbox
   v3 // invisible, score-based
+}
+
+// ---------------------------------------------------------------------------
+// Vendor products and their approval
+//
+// Product data lives in Shopify only. These tables hold what Shopify cannot:
+// the marketplace status, the review history, and a small index for lists.
+// ---------------------------------------------------------------------------
+
+/// The marketplace's status for a product. Requires approval and Disapproved
+/// are never written to Shopify's status field: both are Draft there.
+enum ProductMarketStatus {
+  active // approved and published
+  draft // not published; the vendor's own work in progress, or unpublished by vendor or team
+  archived // archived by the team
+  unlisted // approved; reachable by direct link only
+  requires_approval // waiting for the team; Draft in Shopify
+  disapproved // declined by the team; Draft in Shopify
+}
+
+enum ProductSyncState {
+  in_step // the index matches Shopify as last read
+  writing // a change is being written to Shopify; settled by the answer or by the sweep
+  failed // the last change did not reach Shopify (see syncError)
+  out_of_step // waiting or disapproved here, but live in Shopify: the team decides
+}
+
+enum ProductSource {
+  panel // added in the seller panel's form or grid
+  csv // added by a CSV import
+  shopify // already in Shopify when the index first read it, or added in Shopify admin
+}
+
+/// One row per Shopify product of a portal vendor: the marketplace status and
+/// what lists, counts, search and sort need. Refreshed from Shopify; never the
+/// source of product data.
+model MarketplaceProduct {
+  id               String  @id @default(cuid()) // also the product's custom id in Shopify, so a retried save finds the same product
+  shop             String
+  vendorId         String
+  vendor           Vendor  @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  shopifyProductId BigInt? // null only between creating this row and Shopify's answer
+
+  status        ProductMarketStatus
+  shopifyStatus String? // ACTIVE, DRAFT, ARCHIVED or UNLISTED, as last read
+  published     Boolean             @default(false) // on the Online Store channel, as last read
+
+  // For lists and search (copied from Shopify)
+  title            String
+  handle           String?
+  imageUrl         String?
+  productType      String?
+  skus             String[]  @default([])
+  priceMin         Decimal?  @db.Decimal(14, 2)
+  priceMax         Decimal?  @db.Decimal(14, 2)
+  inventoryTotal   Int?
+  variantCount     Int       @default(0)
+  searchText       String    @default("") // lower-case title, handle, SKUs and barcodes
+  shopifyUpdatedAt DateTime?
+
+  // Approval. "Content is approved" = the product's fingerprint equals
+  // approvedFingerprint, or everApproved with no fingerprint yet (a product
+  // that was live before the panel managed it, not edited since).
+  everApproved        Boolean   @default(false)
+  approvedFingerprint String?
+  approvedCopy        Json? // the product as last approved, for "what changed" and "restore"
+  approvedAt          DateTime?
+  approvedBy          String?
+
+  syncState     ProductSyncState @default(in_step)
+  syncError     String?
+  pendingChange Json? // what was entered when a save did not reach Shopify, so Retry needs no retyping
+  version       Int              @default(1) // goes up with every change made through the app; a save must carry the version it started from
+  source        ProductSource    @default(panel)
+
+  deletedAt DateTime? // deleted by the vendor: archived in Shopify, hidden from the vendor, kept for the team
+  deletedBy String?
+
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  submissions ProductSubmission[]
+  importRows  ProductImportRow[]
+
+  @@unique([shop, shopifyProductId])
+  @@index([shop, vendorId, status])
+  @@index([shop, status, updatedAt])
+}
+
+enum SubmissionKind {
+  new // a product sent for review for the first time
+  edit // a change to a product that was live
+  resubmission // sent again after a disapproval
+  status_request // unchanged content, asking to be made Active again
+}
+
+enum SubmissionDecision {
+  waiting
+  approved
+  disapproved
+  withdrawn // the vendor took it back
+}
+
+/// One row per time a product is sent for review. Rows are added, never
+/// rewritten, so every decision and reason stays in the history.
+model ProductSubmission {
+  id            String             @id @default(cuid())
+  shop          String
+  productId     String
+  product       MarketplaceProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  number        Int // 1, 2, 3… per product
+  kind          SubmissionKind
+  submittedById String? // VendorUser id
+  submittedBy   String // who, in words ("owner@urban.example", "admin:harsh")
+  submittedAt   DateTime           @default(now())
+  changes       Json? // [{ field, from, to }] against the last approved copy
+  copy          Json? // the product as submitted
+  decision      SubmissionDecision @default(waiting)
+  decidedAt     DateTime?
+  decidedBy     String?
+  reason        String? // the team's reason when disapproved; shown to the vendor
+  /// = productId while this submission waits, else null. Unique, so the
+  /// database allows one waiting submission per product.
+  waitingKey    String?            @unique
+
+  @@unique([productId, number])
+  @@index([shop, decision, submittedAt])
+}
+
+enum ImportJobState {
+  checking // the file is being read and checked
+  ready // checked; waiting for the vendor to start it
+  running
+  done
+  stopped // cancelled, or the file could not be read
+}
+
+/// A CSV upload of products.
+model ProductImportJob {
+  id           String             @id @default(cuid())
+  shop         String
+  vendorId     String
+  vendor       Vendor             @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  uploadedById String?
+  uploadedBy   String
+  fileName     String
+  state        ImportJobState     @default(checking)
+  error        String? // why the whole file was refused
+  total        Int                @default(0)
+  valid        Int                @default(0)
+  invalid      Int                @default(0)
+  created      Int                @default(0)
+  updated      Int                @default(0)
+  unchanged    Int                @default(0)
+  failed       Int                @default(0)
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  rows         ProductImportRow[]
+
+  @@index([shop, vendorId, createdAt])
+}
+
+enum ImportRowState {
+  valid // checked; will be imported
+  invalid // left out; see messages
+  waiting // the job is running and has not reached it
+  created
+  updated
+  unchanged
+  failed // Shopify refused it; see messages
+}
+
+/// One product of a CSV upload (its variant and picture rows folded in).
+model ProductImportRow {
+  id        String              @id @default(cuid())
+  jobId     String
+  job       ProductImportJob    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  position  Int // order in the file, from 1
+  firstLine Int // the file line the product starts on, for messages
+  handle    String?
+  title     String?
+  content   Json // the product as read from the file
+  state     ImportRowState
+  messages  Json? // [{ line, column, message }]
+  productId String?
+  product   MarketplaceProduct? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@unique([jobId, position])
+  @@index([jobId, state])
 }

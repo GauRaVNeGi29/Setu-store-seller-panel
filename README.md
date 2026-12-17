@@ -34,7 +34,8 @@ Custom Shopify app that will give Setu Store's vendors a secure place to see the
 | Store listing (vendor details, seller collections, Brands page) | `app/lib/storefront/`, `extensions/setu-vendor-details/`, `tests/storefront/` |
 | Reviews (rules, seller page, team controls) | `app/lib/reviews/`, `app/routes/portal.reviews.tsx`, `app/routes/app.vendor.tsx` |
 | Store settings (delivery time) | `app/routes/app.orders.tsx`, `app/lib/settings/`, `app/lib/vendors/shipping.ts` |
-| Tests (386): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete | `tests/` |
+| Vendor products, step 1 of 7 (no pages yet): status rules, Shopify product layer, product index, product webhooks | `app/lib/products/`, `app/routes/webhooks.products.tsx` |
+| Tests (427): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products | `tests/` |
 
 ## The app in Shopify admin
 
@@ -223,6 +224,31 @@ order value. The cart already reads the minimum from there. Business documents n
 - Reset links: random token (only its hash stored), single use, 30 minutes; a reset ends every session. "Forgot password" answers the same for unknown emails.
 - Sessions: random token in an `HttpOnly; Secure; SameSite=Lax` cookie, only its hash stored; end after 12 h idle, 7 days, sign-out, password reset, or when the team pauses the vendor, declines the sign-up or removes the person.
 - Every portal query is filtered by the signed-in vendor from the session. Another vendor's order returns the same "not found" as an order that doesn't exist. Portal pages can't be framed and aren't cached.
+
+## Vendor products and approval (being built)
+
+Vendors will add and edit their own products in the seller panel, and the team approves them in the admin app. The full
+plan and the owner's ten decisions are in the project doc *Vendor product management and approval: audit and architecture
+plan*. Built in seven steps; **step 1 (foundation) is in**: no vendor pages yet.
+
+- **Where things live.** Product data stays in Shopify only. The app keeps the *marketplace status* and the review
+  history in its own tables (`MarketplaceProduct`, `ProductSubmission`), plus import jobs (`ProductImportJob`,
+  `ProductImportRow`). Migration `20261217100000_vendor_products` only adds.
+- **Statuses** (`app/lib/products/rules.ts`): Active, Draft, Unlisted, Requires approval, Disapproved, Archived. Requires
+  approval and Disapproved are Draft in Shopify. A vendor can never set Active, Disapproved or Archived; Unlisted needs
+  approved content. The team can set any status.
+- **What needs review** (`content.server.ts`): everything except the title, price, compare-at price and stock quantity.
+  A fingerprint of the reviewed part says whether a product is still what was approved.
+- **Shopify calls** (`shopify.server.ts`, Admin API 2026-10): `productSet` for create and edit (variants and media are
+  always sent whole, with their ids; collections and metafields are never sent), status, publish to Online Store and
+  Point of Sale, delete, and the app's two product fields (`$app:setu.product_id`, `$app:setu.approval_status`).
+- **Product index** (`index.server.ts`): one row per Shopify product of a portal vendor, for lists and search. Kept up to
+  date by the `products/create`, `products/update` and `products/delete` webhooks (`npm run dev` registers them) and by
+  **Vendors → Tools → Read products from the store**. A waiting or disapproved product that someone makes live in Shopify
+  admin is flagged "out of step", not followed.
+- **Check on the dev store:** **Vendors → Tools → Check product writing** creates one Draft product named "Setu Store
+  write check", tries every step (save, same id twice, rejected save, edit, approve, back to Draft) and deletes it. It
+  is refused on the live store.
 
 ## Tests
 
