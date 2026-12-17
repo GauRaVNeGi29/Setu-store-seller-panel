@@ -20,7 +20,7 @@ import { listSummaries, readSummary, vendorFilter, type ProductSummary } from ".
 export const searchTextOf = (s: Pick<ProductSummary, "title" | "handle" | "skus" | "barcodes">) =>
   [s.title, s.handle, ...s.skus, ...s.barcodes].join(" ").toLowerCase().slice(0, 4000);
 
-const summaryFields = (s: ProductSummary) => ({
+export const summaryFields = (s: ProductSummary) => ({
   shopifyStatus: s.status,
   published: s.published,
   title: s.title,

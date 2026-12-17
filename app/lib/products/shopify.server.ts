@@ -431,3 +431,53 @@ export async function ensureProductDefinitions(graphql: AdminGraphql, shop: stri
   }
   defined.add(shop);
 }
+
+// --------------------------------------------------------------------------
+// Pictures and categories, for the product form
+// --------------------------------------------------------------------------
+
+const STAGED_UPLOAD = `#graphql
+  mutation SetuStagedUpload($input: [StagedUploadInput!]!) {
+    stagedUploadsCreate(input: $input) { stagedTargets { url resourceUrl parameters { name value } } userErrors { field message } }
+  }`;
+
+type Poster = (url: string, init: { method: "POST"; body: FormData }) => Promise<{ ok: boolean; status: number }>;
+let poster: Poster = (url, init) => fetch(url, init);
+/** Tests replace the upload to Shopify's storage. */
+export const configureUploadPost = (p: Poster | null) => { poster = p ?? ((url, init) => fetch(url, init)); };
+
+/**
+ * Sends one picture to Shopify's upload storage and returns the address
+ * Shopify knows it by. That address goes into `productSet` as a new picture;
+ * until then the upload belongs to no product and Shopify discards it.
+ */
+export async function stageImage(graphql: AdminGraphql, file: { name: string; mime: string; bytes: Buffer }): Promise<string> {
+  const data = await call<{ stagedUploadsCreate: { stagedTargets: { url: string; resourceUrl: string; parameters: { name: string; value: string }[] }[] | null; userErrors: UserError[] } }>(
+    graphql, STAGED_UPLOAD, { input: [{ resource: "IMAGE", filename: file.name, mimeType: file.mime, httpMethod: "POST", fileSize: String(file.bytes.length) }] },
+  );
+  refuseOn(data.stagedUploadsCreate.userErrors, "Shopify didn't accept the picture");
+  const target = data.stagedUploadsCreate.stagedTargets?.[0];
+  if (!target?.url || !target.resourceUrl) throw new ProductError("Shopify gave no place to upload to.", [], true);
+  const body = new FormData();
+  for (const p of target.parameters) body.append(p.name, p.value);
+  body.append("file", new Blob([new Uint8Array(file.bytes)], { type: file.mime }), file.name); // the file goes last
+  let sent: { ok: boolean; status: number };
+  try {
+    sent = await poster(target.url, { method: "POST", body });
+  } catch (e) {
+    throw new ProductError(`The picture could not be sent to Shopify: ${e instanceof Error ? e.message : String(e)}`, [], true);
+  }
+  if (!sent.ok) throw new ProductError(`Shopify's upload storage answered ${sent.status}.`, [], true);
+  return target.resourceUrl;
+}
+
+const CATEGORY_SEARCH = `#graphql
+  query SetuCategories($search: String!) {
+    taxonomy { categories(search: $search, first: 20) { nodes { id fullName } } }
+  }`;
+
+/** Shopify's standard product categories whose name matches the words typed. */
+export async function searchCategories(graphql: AdminGraphql, search: string): Promise<{ id: string; name: string }[]> {
+  const data = await call<{ taxonomy: { categories: { nodes: { id: string; fullName: string }[] } } | null }>(graphql, CATEGORY_SEARCH, { search });
+  return (data.taxonomy?.categories.nodes ?? []).map((c) => ({ id: c.id, name: c.fullName }));
+}

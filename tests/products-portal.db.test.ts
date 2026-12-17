@@ -345,7 +345,7 @@ describe("CSV export", () => {
     expect(rows[5]).toMatchObject({ Title: "", SKU: "", "Product image URL": "https://cdn.example/candle-3.jpg", "Image position": "3", "Image alt text": "Box" });
     expect(JSON.stringify(rows)).not.toMatch(/Statement Ring|URB-RING|Urban/);
 
-    const log = await db.auditLog.findFirstOrThrow({ where: { shop, action: "product.exported" } });
+    const log = await db.auditLog.findFirstOrThrow({ where: { shop, action: "product.export" } });
     expect(log).toMatchObject({ actor: "portal:nusrat@ashnur.example", target: `vendor:${w.ashnur.vendor.id}`, detail: { products: 4, picked: false, status: "all" } });
   });
 
@@ -401,7 +401,7 @@ describe("CSV export", () => {
     const cookie = cookieOf(s.token);
     expect(((await get(listPage, "/portal/products", cookie)).data as List).total).toBe(4);
     expect((await download("/portal/products/export?status=active", cookie)).rows).toHaveLength(3);
-    expect(await db.auditLog.count({ where: { shop, action: "product.exported", actor: "portal:viewer@ashnur.example" } })).toBe(1);
+    expect(await db.auditLog.count({ where: { shop, action: "product.export", actor: "portal:viewer@ashnur.example" } })).toBe(1);
   });
 
   it("a download that cannot be finished fails; it never ends early looking complete", async () => {
