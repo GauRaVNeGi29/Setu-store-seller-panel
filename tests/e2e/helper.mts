@@ -62,6 +62,25 @@ if (cmd === "seed") {
   // vendor-status <vendor> <active|pending|paused>: the team changes a vendor's status
   const v = await db.vendor.findFirstOrThrow({ where: { shop, vendorName: a } });
   console.log(JSON.stringify(await setVendorStatus(db, shop, v.id, b as "active" | "pending" | "paused", "admin:team@setustore.test")));
+} else if (cmd === "products") {
+  // products <vendor>: fills the product list as "Read products from the store" would (32 rows, every status), plus one row of another vendor
+  const v = await db.vendor.findFirstOrThrow({ where: { shop, vendorName: a } });
+  await db.marketplaceProduct.deleteMany({ where: { shop } });
+  const statuses = ["active", "active", "active", "draft", "requires_approval", "unlisted", "archived", "active"] as const;
+  for (let i = 1; i <= 32; i++) {
+    const status = i === 4 ? "disapproved" : statuses[i % statuses.length];
+    const title = i === 4 ? "Brass Diya, set of 4" : `Handloom Cushion Cover ${String(i).padStart(2, "0")}`;
+    const p = await db.marketplaceProduct.create({ data: {
+      shop, vendorId: v.id, shopifyProductId: BigInt(9000 + i), title, handle: title.toLowerCase().replace(/[^a-z0-9]+/g, "-"), status,
+      shopifyStatus: status === "active" ? "ACTIVE" : status === "unlisted" ? "UNLISTED" : status === "archived" ? "ARCHIVED" : "DRAFT", published: status === "active" || status === "unlisted",
+      skus: i % 5 === 0 ? [`URB-${i}-A`, `URB-${i}-B`, `URB-${i}-C`] : [`URB-${i}`], variantCount: i % 5 === 0 ? 3 : 1, priceMin: 200 + i * 10, priceMax: i % 5 === 0 ? 260 + i * 10 : 200 + i * 10,
+      inventoryTotal: i % 7 === 0 ? null : i * 3, searchText: `${title} urb-${i}`.toLowerCase(), shopifyUpdatedAt: new Date(Date.UTC(2026, 11, 1 + (i % 16), 6)),
+    } });
+    if (i === 4) await db.productSubmission.create({ data: { shop, productId: p.id, number: 1, kind: "new", submittedBy: "owner@urban.example", changes: [], copy: {}, decision: "disapproved", reason: "The photos show a different finish from the description. Please add photos of the antique finish.", decidedAt: new Date(), decidedBy: "team@setustore.test" } });
+  }
+  const other = await enableVendor(db, shop, "Ashnur", "admin:e2e");
+  await db.marketplaceProduct.create({ data: { shop, vendorId: other.id, shopifyProductId: 8001n, title: "Ashnur Pillar Candle", status: "active", shopifyStatus: "ACTIVE", published: true, skus: ["ASH-PIL-01"], searchText: "ashnur pillar candle ash-pil-01" } });
+  console.log(JSON.stringify({ ok: true }));
 } else if (cmd === "user") {
   const u = await db.vendorUser.findFirst({ where: { shop, email: a } });
   console.log(JSON.stringify(u && { status: u.status, role: u.role, access: u.access, ...(u.termsVersion ? { termsVersion: u.termsVersion } : {}) }));

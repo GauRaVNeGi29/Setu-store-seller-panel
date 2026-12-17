@@ -57,3 +57,15 @@ export const IconSync = ({ title }: P) => (
 export const IconExternal = ({ title }: P) => (
   <svg {...base(title)}>{title && <title>{title}</title>}<path d="M14 4h6v6" /><path d="M20 4 11 13" /><path d="M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10" /></svg>
 );
+export const IconTag = ({ title }: P) => (
+  <svg {...base(title)}>{title && <title>{title}</title>}<path d="M4 4h7.5l8.5 8.5-7.5 7.5L4 11.5z" /><circle cx="8.5" cy="8.5" r="1.4" /></svg>
+);
+export const IconInfo = ({ title }: P) => (
+  <svg {...base(title)}>{title && <title>{title}</title>}<circle cx="12" cy="12" r="8.5" /><path d="M12 11v5.5M12 7.6v.2" /></svg>
+);
+export const IconDownload = ({ title }: P) => (
+  <svg {...base(title)}>{title && <title>{title}</title>}<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5" /><path d="M5 19.5h14" /></svg>
+);
+export const IconSearch = ({ title }: P) => (
+  <svg {...base(title)}>{title && <title>{title}</title>}<circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg>
+);
