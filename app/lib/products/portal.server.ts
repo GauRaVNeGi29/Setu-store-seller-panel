@@ -92,8 +92,46 @@ let adminFor = async (shop: string): Promise<AdminGraphql> => {
   return (await unauthenticated.admin(shop)).admin.graphql as unknown as AdminGraphql;
 };
 const realAdminFor = adminFor;
-export const configureProductAdmin = (f: ((shop: string) => Promise<AdminGraphql>) | null) => { adminFor = f ?? realAdminFor; };
-export const productAdmin = (shop: string) => adminFor(shop);
+let renewMs = 2 * 60 * 1000;
+export const configureProductAdmin = (f: ((shop: string) => Promise<AdminGraphql>) | null, o: { renewMs?: number } = {}) => {
+  adminFor = f ?? realAdminFor;
+  renewMs = o.renewMs ?? 2 * 60 * 1000;
+};
+
+/** Shopify's way of saying the access token is no longer good. */
+function tokenRefused(e: unknown): boolean {
+  if (e instanceof Response) return e.status === 401;
+  const code = (e as { response?: { code?: number } } | null)?.response?.code;
+  return code === 401 || /\b401\b|unauthori[sz]ed|invalid api key or access token/i.test(e instanceof Error ? e.message : "");
+}
+
+/**
+ * The shop's Admin API for work that may run for a long time (an import, an
+ * export, a read of the whole catalogue).
+ *
+ * The app's access token lasts an hour, and Shopify's library renews it only
+ * at the moment the client is asked for. A client that is fetched once and
+ * kept stops working when its token runs out, part-way through the job. So
+ * the client returned here fetches a new one every two minutes, and at once
+ * if Shopify refuses the token.
+ *
+ * Throws if the shop has no stored session.
+ */
+export async function productAdmin(shop: string): Promise<AdminGraphql> {
+  let client = await adminFor(shop);
+  let at = Date.now();
+  const renew = async () => { client = await adminFor(shop); at = Date.now(); };
+  return (async (query: string, options?: { variables?: Record<string, unknown> }) => {
+    if (Date.now() - at >= renewMs) await renew();
+    try {
+      return await client(query, options);
+    } catch (e) {
+      if (!tokenRefused(e)) throw e;
+      await renew();
+      return client(query, options);
+    }
+  }) as AdminGraphql;
+}
 
 const reading = new Map<string, Promise<unknown>>();
 const tried = new Set<string>();
@@ -110,7 +148,7 @@ export function ensureVendorIndexed(db: PrismaClient, scope: ProductScope, count
   if (reading.has(scope.vendorId)) return true;
   if (count > 0 || tried.has(scope.vendorId)) return false;
   tried.add(scope.vendorId);
-  const run = adminFor(scope.shop)
+  const run = productAdmin(scope.shop)
     .then((graphql) => fillIndex(db, graphql, scope.shop, "portal:first-read", { vendorIds: [scope.vendorId] }))
     .catch((e) => console.error(`[vendor-portal] first read of products for vendor ${scope.vendorId} failed`, e))
     .finally(() => reading.delete(scope.vendorId));

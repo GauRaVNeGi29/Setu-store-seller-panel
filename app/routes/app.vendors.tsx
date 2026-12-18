@@ -13,6 +13,7 @@ import { VendorList } from "../lib/admin/vendor-list";
 import { bulkVendorAction, manageVendorAction } from "../lib/admin/manage.server";
 import type { AdminGraphql } from "../lib/orders/sync.server";
 import { indexOverview, startFill } from "../lib/products/index.server";
+import { productAdmin } from "../lib/products/portal.server";
 import { checkProductWriting } from "../lib/products/selfcheck.server";
 import { LIVE_STORE } from "../lib/guard.server";
 
@@ -59,7 +60,10 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const bulk = await bulkVendorAction(db, admin.graphql, session.shop, form, actor);
   if (bulk) return bulk;
   if (form.get("intent") === "products_read") {
-    return startFill(db, admin.graphql as unknown as AdminGraphql, session.shop, actor)
+    // The read of a whole catalogue can outlast one access token, so it gets a client that renews itself
+    // (and this request's own client if the app's stored session can't be had).
+    const longLived = await productAdmin(session.shop).catch(() => admin.graphql as unknown as AdminGraphql);
+    return startFill(db, longLived, session.shop, actor)
       ? { ok: true, message: "Reading products from the store. Reload this page in a minute to see the result." }
       : { ok: true, message: "Products are already being read." };
   }

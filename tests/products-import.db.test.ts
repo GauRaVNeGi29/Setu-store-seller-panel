@@ -9,8 +9,8 @@ import { addVendorUser, enableVendor } from "../app/lib/vendors/vendors.server";
 import { addStaff } from "../app/lib/vendors/team.server";
 import { EXPORT_COLUMNS, parseCsv } from "../app/lib/products/csv";
 import { fillIndex } from "../app/lib/products/index.server";
-import { IMPORT_MAX_BYTES, IMPORT_MAX_PRODUCTS, confirmImport, errorReport, importSettled, importTemplate, importTemplateXlsx, listImports, loadImport, readImportFile, restartImport, resumeImports, startImport, stopImport } from "../app/lib/products/import.server";
-import { configureProductAdmin, exportCsv, exportTargets, resetVendorReads } from "../app/lib/products/portal.server";
+import { IMPORT_MAX_BYTES, IMPORT_MAX_PRODUCTS, configureImport, confirmImport, errorReport, importSettled, importTemplate, importTemplateXlsx, listImports, loadImport, readImportFile, restartImport, resumeImports, startImport, stopImport } from "../app/lib/products/import.server";
+import { configureProductAdmin, exportCsv, exportTargets, productAdmin, resetVendorReads } from "../app/lib/products/portal.server";
 import { configureProductCalls, resetChannelCache } from "../app/lib/products/shopify.server";
 import { approveProduct } from "../app/lib/products/team.server";
 import { readXlsx, writeXlsx } from "../app/lib/products/xlsx.server";
@@ -555,6 +555,113 @@ describe("the job", () => {
     // Products are imported side by side, so either of the two may be the one Shopify refused.
     expect(done.rows.map((x) => [x.state, x.messages[0]?.message ?? null]).sort()).toEqual([["created", null], ["failed", "Shopify did not accept the product: Shopify refused this"]]);
     expect(parseCsv((await errorReport(db, a.scope, two.id))!.csv).slice(1).map((l) => l.at(-1))).toEqual(["Shopify did not accept the product: Shopify refused this"]);
+  });
+
+  it("a long check outlives the app's access token: the token is renewed and no product is left out", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    const cups = file(Array.from({ length: 12 }, (_, i) => ({ Title: `Cup ${i + 1}`, "URL handle": `cup-${i + 1}`, Price: "10", Status: "draft" })));
+    // Each access token is good for five calls; after that Shopify answers 401, as it does for a token past its hour.
+    let issued = 0;
+    configureProductAdmin(async () => {
+      issued++;
+      let left = 5;
+      return (async (query: string, options?: { variables?: Record<string, unknown> }) => {
+        if (left-- <= 0) throw Object.assign(new Error("Received an error response (401 Unauthorized) from Shopify"), { response: { code: 401 } });
+        return store.graphql(query, options);
+      }) as typeof store.graphql;
+    });
+    const preview = await upload(a, cups);
+    expect(preview).toMatchObject({ state: "ready", total: 12, valid: 12, invalid: 0 });
+    expect(issued).toBeGreaterThan(1);
+    expect(await run(a, preview.id)).toMatchObject({ state: "done", created: 12, failed: 0 });
+    expect(store.products.size).toBe(12);
+
+    // The client is also renewed by the clock, before Shopify has to refuse anything.
+    issued = 0;
+    configureProductAdmin(async () => { issued++; return store.graphql; }, { renewMs: 0 });
+    const g = await productAdmin(shop);
+    await g("query SetuProductHandle($handle: String!) { x }", { variables: { handle: "cup-1" } });
+    await g("query SetuProductHandle($handle: String!) { x }", { variables: { handle: "cup-2" } });
+    expect(issued).toBe(3);
+    // A refusal that a new token does not cure is passed on, not retried for ever.
+    configureProductAdmin(async () => (async () => { throw Object.assign(new Error("401"), { response: { code: 401 } }); }) as unknown as typeof store.graphql);
+    await expect((await productAdmin(shop))("query X { x }")).rejects.toMatchObject({ response: { code: 401 } });
+  });
+
+  it("a product Shopify gives no answer for is tried again, never marked as wrong; if Shopify is gone the job stops and later carries on", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    const cups = (n: number, from = 0) => file(Array.from({ length: n }, (_, i) => ({ Title: `Cup ${from + i + 1}`, "URL handle": `cup-${from + i + 1}`, Price: "10", Status: "draft", "Product category": "Home & Garden > Decor" })));
+    configureImport({ retryMs: 1 });
+    /** Shopify gives no answer about one product's address, for the first `times` askings. */
+    const silentFor = (handle: string, times: number) => {
+      let n = 0;
+      configureProductAdmin(async () => (async (query: string, options?: { variables?: Record<string, unknown> }) => {
+        if (/SetuProductHandle/.test(query) && options?.variables?.handle === handle && n++ < times) throw new Error("fetch failed");
+        return store.graphql(query, options);
+      }) as typeof store.graphql);
+    };
+
+    // One look-up fails three times over (all the tries of one call), and so does the first reading of the category tree.
+    // Shopify answers otherwise, so the product gets a second go, and the category is asked for again.
+    silentFor("cup-3", 3);
+    store.fail("SetuCategoryChildren", "network", 3);
+    expect(await upload(a, cups(7))).toMatchObject({ state: "ready", valid: 7, invalid: 0 });
+
+    // Shopify stops answering part-way through the check.
+    let answering = true, calls = 0;
+    configureProductAdmin(async () => (async (query: string, options?: { variables?: Record<string, unknown> }) => {
+      if (/SetuProductHandle/.test(query) && ++calls > 4) answering = false;
+      if (!answering) throw new Error("fetch failed");
+      return store.graphql(query, options);
+    }) as typeof store.graphql);
+    const r = await startImport(db, a.me, { name: "p.csv", bytes: cups(9, 100) });
+    if (!r.ok) throw new Error(r.error);
+    await importSettled(r.jobId);
+    const stopped = (await loadImport(db, a.scope, r.jobId))!;
+    expect(stopped).toMatchObject({ state: "stopped", invalid: 0, error: expect.stringContaining("lost its connection to Shopify") });
+    expect(stopped.error).toContain("Check the file again");
+    expect(stopped.valid).toBeGreaterThan(0);
+    expect(stopped.valid + stopped.waiting).toBe(9);
+    expect(await db.productImportRow.count({ where: { jobId: r.jobId, state: "invalid" } })).toBe(0);
+
+    // Back again: the check takes up the products it had not reached, and the import makes each once.
+    configureProductAdmin(async () => store.graphql);
+    expect(await restartImport(db, a.me, r.jobId)).toEqual({ ok: true });
+    await importSettled(r.jobId);
+    expect((await loadImport(db, a.scope, r.jobId))!).toMatchObject({ state: "ready", valid: 9, invalid: 0, waiting: 0 });
+
+    // The same during the import itself: nothing is marked as failed, and nothing is made twice.
+    answering = true; calls = 0;
+    configureProductAdmin(async () => (async (query: string, options?: { variables?: Record<string, unknown> }) => {
+      if (/SetuProductSet/.test(query) && ++calls > 4) answering = false;
+      if (!answering) throw new Error("fetch failed");
+      return store.graphql(query, options);
+    }) as typeof store.graphql);
+    expect(await confirmImport(db, a.me, r.jobId)).toEqual({ ok: true });
+    await importSettled(r.jobId);
+    const half = (await loadImport(db, a.scope, r.jobId))!;
+    expect(half).toMatchObject({ state: "stopped", failed: 0, error: expect.stringContaining("Carry on importing") });
+    expect(half.created).toBeGreaterThan(0);
+    expect(half.created + half.waiting).toBe(9);
+    configureProductAdmin(async () => store.graphql);
+    expect(await restartImport(db, a.me, r.jobId)).toEqual({ ok: true });
+    await importSettled(r.jobId);
+    expect((await loadImport(db, a.scope, r.jobId))!).toMatchObject({ state: "done", created: 9, failed: 0, waiting: 0 });
+    expect([...store.products.values()].filter((p) => /^Cup 10\d$/.test(p.title)).map((p) => p.title).sort()).toEqual(Array.from({ length: 9 }, (_, i) => `Cup ${101 + i}`));
+
+    // A product that alone gets no answer, three times over, while Shopify answers for the rest: it is reported, and the others go through.
+    silentFor("cup-202", 1000);
+    const one = await upload(a, cups(4, 200));
+    expect(one).toMatchObject({ state: "ready", valid: 3, invalid: 1 });
+    expect(one.rows.find((x) => x.state === "invalid")).toMatchObject({ title: "Cup 202", messages: [{ message: expect.stringMatching(/Shopify did not answer for this product after three tries/) }] });
+    configureImport({});
+  });
+
+  it("reads the barcode column under the name Shopify's own export gives it", () => {
+    const read = readImportFile("Handle,Title,Variant SKU,Variant Barcodes,Variant Price\r\nclay-lamp,Clay Lamp,CL-1,8901234500028,60\r\n");
+    if (!read.ok) throw new Error(read.error);
+    expect(read.cols.has("Barcodes")).toBe(true);
+    expect(read.notes.join(" ")).not.toContain("Variant Barcodes");
   });
 
   it("test 7: only the vendor's own people with edit access can import, and an upload is the vendor's alone", async () => {
