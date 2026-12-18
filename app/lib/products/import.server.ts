@@ -6,8 +6,8 @@ import { BOM, cell as csvCell, parseCsv } from "./csv";
 import { blankForm, formFromContent, variantKey, type FormMedia, type FormVariant, type ProductForm, type WeightUnit } from "./form";
 import { productAdmin } from "./portal.server";
 import { isPublished, type ContentOption, type MarketStatus, type ProductContent } from "./rules";
-import { categoryChildren, productAtHandle, searchCategories } from "./shopify.server";
-import { DAILY_LIMIT, saveMyProduct, type Me } from "./vendor.server";
+import { ProductError, categoryChildren, productAtHandle, searchCategories } from "./shopify.server";
+import { DAILY_LIMIT, UNREACHABLE, saveMyProduct, type Me } from "./vendor.server";
 import { readXlsx, writeXlsx } from "./xlsx.server";
 
 /**
@@ -50,7 +50,7 @@ const SKIPPED = ["Published on online store", "Cost per item", "Fulfillment serv
 /** Shopify's earlier column names (its older template), and a few spellings people type. Lower case. */
 const OLDER: Record<string, Col | (typeof SKIPPED)[number]> = {
   handle: "URL handle", "body (html)": "Description", "body html": "Description", "product type": "Type", published: "Published on online store",
-  "variant sku": "SKU", "variant barcode": "Barcodes", barcode: "Barcodes", "variant price": "Price", "variant compare at price": "Compare-at price", "compare at price": "Compare-at price",
+  "variant sku": "SKU", "variant barcode": "Barcodes", "variant barcodes": "Barcodes", barcode: "Barcodes", "variant price": "Price", "variant compare at price": "Compare-at price", "compare at price": "Compare-at price",
   "variant taxable": "Charge tax", "variant inventory tracker": "Inventory tracker", "variant inventory qty": "Inventory quantity", "variant inventory policy": "Continue selling when out of stock",
   "variant grams": "Weight value (grams)", "variant weight unit": "Weight unit for display", "variant requires shipping": "Requires shipping", "variant fulfillment service": "Fulfillment service",
   "image src": "Product image URL", "variant image": "Variant image URL", "variant hs code": "HS code", "variant country of origin": "Country of origin", "msrp": "Compare-at price",
@@ -378,7 +378,10 @@ function outcomeText(kind: "new" | "update", from: MarketStatus | null, to: Mark
 type Level = { id: string; name: string; fullName: string }[];
 type Tools = { cols: Cols; categories: Map<string, Promise<string | null>>; levels: Map<string, Promise<Level>> };
 
-async function handleGroup(db: PrismaClient, graphql: AdminGraphql, me: Me, g: Group, stored: Stored, t: Tools, dryRun: boolean): Promise<Outcome> {
+/** Shopify did not answer (or could not be reached) for this product. It says nothing about the product itself. */
+const LOST = "lost" as const;
+
+async function handleGroup(db: PrismaClient, graphql: AdminGraphql, me: Me, g: Group, stored: Stored, t: Tools, dryRun: boolean): Promise<Outcome | typeof LOST> {
   const firstRow = g.lines[0].row;
   const stop = (state: "invalid" | "failed", messages: RowMessage[]): Outcome => ({ state, messages, productId: null, stored: {} });
   if (g.problem) return stop("invalid", [{ row: firstRow, column: "URL handle", message: g.problem }]);
@@ -401,13 +404,18 @@ async function handleGroup(db: PrismaClient, graphql: AdminGraphql, me: Me, g: G
   // category tree one level at a time; each level and each answer is asked for once per file.
   const level = (parent: string | null) => {
     const key = parent ?? "";
-    if (!t.levels.has(key)) t.levels.set(key, categoryChildren(graphql, parent));
+    if (!t.levels.has(key)) {
+      const asked = categoryChildren(graphql, parent);
+      t.levels.set(key, asked);
+      // An answer that never came is not remembered, or every later product in this category would fail with it.
+      asked.catch(() => { if (t.levels.get(key) === asked) t.levels.delete(key); });
+    }
     return t.levels.get(key) as Promise<Level>;
   };
   const findCategory = (name: string) => {
     const key = name.toLowerCase().replace(/\s*>\s*/g, " > ").trim();
     if (!t.categories.has(key)) {
-      t.categories.set(key, (async () => {
+      const asked = (async () => {
         let parent: string | null = null;
         for (const part of key.split(" > ")) {
           const hit: Level[number] | undefined = (await level(parent)).find((c) => c.name.toLowerCase() === part);
@@ -418,7 +426,9 @@ async function handleGroup(db: PrismaClient, graphql: AdminGraphql, me: Me, g: G
         // Not found on the tree (an older name, perhaps): ask Shopify's search for an exact match.
         const last = key.split(" > ").pop() ?? key;
         return (await searchCategories(graphql, last)).find((c) => c.name.toLowerCase() === key)?.id ?? null;
-      })());
+      })();
+      t.categories.set(key, asked);
+      asked.catch(() => { if (t.categories.get(key) === asked) t.categories.delete(key); });
     }
     return t.categories.get(key) as Promise<string | null>;
   };
@@ -440,9 +450,12 @@ async function handleGroup(db: PrismaClient, graphql: AdminGraphql, me: Me, g: G
     });
   } catch (e) {
     if (e instanceof RowProblems) return stop(dryRun ? "invalid" : "failed", e.list);
+    // A look-up made while reading the row (is the address free, which category is this) got no answer.
+    if (e instanceof ProductError) return LOST;
     throw e;
   }
   const b = built as Built | null;
+  if (!r.ok && r.error === UNREACHABLE) return LOST;
   if (!r.ok) return stop(dryRun ? "invalid" : "failed", r.errors ? placed(r.errors, b, firstRow) : [{ row: firstRow, column: "", message: r.error }]);
 
   const kind = r.created ? "new" : "update";
@@ -511,6 +524,10 @@ export async function startImport(db: PrismaClient, me: Me, file: { name: string
   return { ok: true, jobId: job.id };
 }
 
+let retryMs = 5000;
+/** Tests shorten the pause before a second try. */
+export const configureImport = (o: { retryMs?: number }) => { retryMs = o.retryMs ?? 5000; };
+
 const active = new Map<string, Promise<void>>();
 /** Test hook: resolves when the job's background work has stopped. */
 export const importSettled = async (jobId: string) => { await active.get(jobId); };
@@ -548,6 +565,8 @@ async function work(db: PrismaClient, jobId: string) {
   const tools: Tools = { cols: read, categories: new Map(), levels: new Map() };
   const dryRun = job.state === "checking";
 
+  const tries = new Map<string, number>();
+  let silentRounds = 0;
   for (;;) {
     // Stopped by the vendor in the meantime: leave the rest as it is.
     const now = await db.productImportJob.findUnique({ where: { id: jobId }, select: { state: true } });
@@ -555,18 +574,8 @@ async function work(db: PrismaClient, jobId: string) {
     const batch = await db.productImportRow.findMany({ where: { jobId, state: "waiting" }, orderBy: { position: "asc" }, take: PARALLEL });
     if (batch.length === 0) break;
 
-    const results = await Promise.all(batch.map(async (row) => {
+    const record = async (row: (typeof batch)[number], out: Outcome) => {
       const stored = row.content as unknown as Stored;
-      const g: Group = { handle: row.handle, derived: stored.derived, title: row.title ?? "", lines: stored.raw.map((cells, i) => ({ row: stored.rows[i], cells })), problem: stored.problem };
-      let out: Outcome;
-      try {
-        out = await handleGroup(db, graphql, me, g, stored, tools, dryRun);
-      } catch (e) {
-        console.error(`[vendor-portal] import ${jobId}, product on row ${row.firstLine}`, e);
-        out = { state: dryRun ? "invalid" : "failed", messages: [{ row: row.firstLine, column: "", message: "Setu Store could not be reached for this product. Upload the file again to retry it." }], productId: null, stored: {} };
-      }
-      // Shopify's daily limit on new variants: this product stays in the queue for another day.
-      if (!dryRun && out.messages.some((m) => m.message === DAILY_LIMIT)) return true;
       const counter = dryRun
         ? { checked: { increment: 1 }, ...(out.state === "valid" ? { valid: { increment: 1 } } : out.state === "unchanged" ? { unchanged: { increment: 1 } } : { invalid: { increment: 1 } }) }
         : out.state === "created" ? { created: { increment: 1 } } : out.state === "updated" ? { updated: { increment: 1 } } : out.state === "unchanged" ? { unchanged: { increment: 1 } } : { failed: { increment: 1 } };
@@ -577,10 +586,45 @@ async function work(db: PrismaClient, jobId: string) {
         }),
         db.productImportJob.update({ where: { id: jobId }, data: counter }),
       ]);
-      return false;
+    };
+
+    const results = await Promise.all(batch.map(async (row) => {
+      const stored = row.content as unknown as Stored;
+      const g: Group = { handle: row.handle, derived: stored.derived, title: row.title ?? "", lines: stored.raw.map((cells, i) => ({ row: stored.rows[i], cells })), problem: stored.problem };
+      let out: Outcome | typeof LOST;
+      try {
+        out = await handleGroup(db, graphql, me, g, stored, tools, dryRun);
+      } catch (e) {
+        console.error(`[vendor-portal] import ${jobId}, product on row ${row.firstLine}`, e);
+        out = LOST;
+      }
+      if (out === LOST) return "lost" as const;
+      // Shopify's daily limit on new variants: this product stays in the queue for another day.
+      if (!dryRun && out.messages.some((m) => m.message === DAILY_LIMIT)) return "limit" as const;
+      await record(row, out);
+      return "done" as const;
     }));
-    if (results.some(Boolean)) {
+    if (results.includes("limit")) {
       return void (await end("Shopify's daily limit for new variants on this store has been reached. The products imported so far are saved; press “Carry on importing” tomorrow for the rest."));
+    }
+
+    // A product that got no answer stays in the queue: nothing is known about it, so it is not marked as wrong.
+    const lost = batch.filter((_, i) => results[i] === "lost");
+    if (lost.length === 0) { silentRounds = 0; continue; }
+    for (const row of lost) tries.set(row.id, (tries.get(row.id) ?? 0) + 1);
+    const answering = await productAtHandle(graphql, "setu-store-connection-check").then(() => true, () => false);
+    if (!answering) {
+      // Shopify can't be reached at all. One more go after a pause, then stop and keep everything for later.
+      if (++silentRounds >= 2) {
+        return void (await end(`Setu Store lost its connection to Shopify while ${dryRun ? "checking" : "importing"} this file. Nothing is lost: the products done so far are kept, and “${dryRun ? "Check the file again" : "Carry on importing"}” takes up the rest.`));
+      }
+      await new Promise((r) => setTimeout(r, retryMs));
+      continue;
+    }
+    // Shopify answers, so it is these products it has trouble with. Each gets three goes; then it is reported and the job moves on.
+    silentRounds = 0;
+    for (const row of lost.filter((x) => (tries.get(x.id) ?? 0) >= 3)) {
+      await record(row, { state: dryRun ? "invalid" : "failed", productId: null, stored: {}, messages: [{ row: row.firstLine, column: "", message: `Shopify did not answer for this product after three tries. It was not ${dryRun ? "checked" : "imported"}. Use the error report to upload it again.` }] });
     }
   }
 

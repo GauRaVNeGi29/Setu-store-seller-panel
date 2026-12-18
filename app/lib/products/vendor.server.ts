@@ -33,7 +33,7 @@ export type FieldErrors = Record<string, string>;
 const DENIED = "You have view access, so you can look at products but not change them. Ask your account owner for edit access.";
 const GONE = "This product is no longer in the store.";
 const CHANGED = "This product changed since you opened it. Reload the page to see the latest version; your entries here are not saved.";
-const UNREACHABLE = "Setu Store could not be reached just now. Nothing was changed. Try again in a few minutes.";
+export const UNREACHABLE = "Setu Store could not be reached just now. Nothing was changed. Try again in a few minutes.";
 
 const actorOf = (me: Me) => `portal:${me.user.email}`;
 const scopeOf = (me: Me) => ({ shop: me.shop, vendorId: me.vendor.id });
