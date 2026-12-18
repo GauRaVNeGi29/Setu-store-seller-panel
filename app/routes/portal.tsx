@@ -1,15 +1,17 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { LinksFunction, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { Form, NavLink, Outlet, useLoaderData } from "react-router";
 import db from "../db.server";
 import { requireVendor } from "../lib/portal/context.server";
 import { listToShip } from "../lib/portal/data.server";
-import { IconBack, IconBox, IconHome, IconOrders, IconOut, IconRupee, IconStar, IconStore, IconTag, IconTeam } from "../lib/portal/icons";
+import { IconBack, IconBox, IconClose, IconHome, IconMenu, IconOrders, IconOut, IconRupee, IconStar, IconStore, IconTag, IconTeam } from "../lib/portal/icons";
 import { portalLinks, Wordmark } from "../lib/portal/ui";
 import { canManagePeople } from "../lib/vendors/team.server";
 
 /**
- * Signed-in vendor shell: sidebar on desktop, top bar + bottom tabs on phones.
+ * Signed-in vendor shell: sidebar on desktop; on phones and tablets a top bar
+ * with a Menu button that slides the same sidebar in from the left (every
+ * page is listed there), plus bottom tabs for the five most used pages.
  * Every child page also calls requireVendor itself.
  */
 
@@ -53,11 +55,19 @@ export default function PortalLayout() {
   const count = (to: string) =>
     to === "/portal/ship" && toShip > 0 ? <span className="vp-count" aria-label={`${toShip} units to ship`}>{toShip > 99 ? "99+" : toShip}</span> : null;
 
+  // Phones and tablets: the menu slides in from the left over the page, and goes away again on a choice, on Close, on Escape or on a tap beside it.
+  const [open, setOpen] = useState(false);
+  const closeButton = useRef<HTMLButtonElement>(null), menuButton = useRef<HTMLButtonElement>(null);
+  const openMenu = () => { setOpen(true); requestAnimationFrame(() => closeButton.current?.focus()); };
+  const closeMenu = (backToButton = true) => { setOpen(false); if (backToButton) menuButton.current?.focus(); };
+
   return (
-    <div className={folded ? "vp-app vp-app--folded" : "vp-app"}>
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- Escape closes the menu from wherever the focus is inside it
+    <div className={`vp-app${folded ? " vp-app--folded" : ""}${open ? " vp-app--menu-open" : ""}`} onKeyDown={(e) => { if (e.key === "Escape" && open) closeMenu(); }}>
       <aside className="vp-side" id="vp-side" aria-label="Portal">
         <div className="vp-side-top">
           <Wordmark />
+          <button className="vp-side-close" type="button" ref={closeButton} onClick={() => closeMenu()} aria-label="Close the menu"><IconClose /></button>
           <button className="vp-side-fold" type="button" onClick={fold} aria-expanded={!folded} aria-controls="vp-side" aria-label={folded ? "Show the menu" : "Fold the menu away"} title={folded ? "Show the menu" : "Fold the menu away"}>
             <IconBack />
           </button>
@@ -68,7 +78,7 @@ export default function PortalLayout() {
         </div>
         <nav className="vp-nav" aria-label="Main">
           {nav.map(({ to, long, Icon, end }) => (
-            <NavLink key={to} to={to} end={end} title={folded ? long : undefined}>
+            <NavLink key={to} to={to} end={end} title={folded ? long : undefined} onClick={() => closeMenu(false)}>
               <Icon />
               <span className="vp-nav-label">{long}</span>
               {count(to)}
@@ -86,7 +96,10 @@ export default function PortalLayout() {
         </div>
       </aside>
 
+      <button className="vp-scrim" type="button" tabIndex={-1} aria-label="Close the menu" onClick={() => closeMenu()} />
+
       <header className="vp-topbar">
+        <button className="vp-menu-btn" type="button" ref={menuButton} onClick={openMenu} aria-expanded={open} aria-controls="vp-side" aria-label="Menu"><IconMenu /></button>
         <Wordmark sub={vendor} />
         <Form method="post" action="/portal/logout">
           <button className="vp-btn vp-btn--quiet" type="submit" style={{ minHeight: 38 }}>Sign out</button>
