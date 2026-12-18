@@ -29,7 +29,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   } catch {
     return { error: "The file did not arrive whole. Try again." };
   }
-  if (!isFilePicked(file)) return { error: "Choose a CSV file first." };
+  if (!isFilePicked(file)) return { error: "Choose a CSV or Excel file first." };
   const r = await startImport(db, me, { name: file.name, bytes: Buffer.from(await file.arrayBuffer()) });
   if (!r.ok) return { error: r.error };
   throw redirect(`/portal/products/import/${r.jobId}`);
@@ -45,23 +45,24 @@ export default function ImportProducts() {
     <>
       <Link className="vp-back" to="/portal/products"><IconBack />Products</Link>
       <section className="vp-panel" aria-labelledby="import-title">
-        <div className="vp-panel-head"><h1 className="vp-h2" id="import-title">Import products from a CSV file</h1></div>
+        <div className="vp-panel-head"><h1 className="vp-h2" id="import-title">Import products from a CSV or Excel file</h1></div>
         <div className="vp-panel-body vp-import-intro">
           <ol className="vp-import-steps">
-            <li><b>Start from a file.</b> Use your own products as exported from here, or the template. The columns are the ones Shopify&apos;s product CSV uses.</li>
+            <li><b>Start from a file.</b> Use your own products as exported from here, or a template. Work on it in Excel or any spreadsheet; the columns are the ones Shopify&apos;s product CSV uses.</li>
             <li><b>Upload it.</b> The file is checked and you see what would be added, changed or left out, row by row. Nothing changes yet.</li>
             <li><b>Confirm.</b> The products are imported. New ones and changes that need it go to Setu Store for approval, as they do from the form.</li>
           </ol>
           <p className="vp-import-files">
             <a className="vp-btn vp-btn--quiet" href="/portal/products/export" download><IconDownload />Your products as CSV</a>
-            <a className="vp-btn vp-btn--quiet" href="/portal/products/import/template" download><IconDownload />Template with an example</a>
+            <a className="vp-btn vp-btn--quiet" href="/portal/products/import/template?format=xlsx" download><IconDownload />Template for Excel</a>
+            <a className="vp-btn vp-btn--quiet" href="/portal/products/import/template" download><IconDownload />Template as CSV</a>
           </p>
           {d.canImport ? (
             <Form method="post" encType="multipart/form-data" className="vp-import-form">
               <div className="vp-field">
-                <label htmlFor="import-file">CSV file</label>
-                <input className="vp-input vp-file" id="import-file" name="file" type="file" accept=".csv,text/csv" required aria-describedby="import-hint" aria-invalid={a?.error ? true : undefined} />
-                <p className="vp-hint" id="import-hint">Up to {d.maxProducts.toLocaleString("en-IN")} products and {d.maxMb} MB in one file. From Excel, save as “CSV UTF-8”.</p>
+                <label htmlFor="import-file">CSV or Excel file</label>
+                <input className="vp-input vp-file" id="import-file" name="file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required aria-describedby="import-hint" aria-invalid={a?.error ? true : undefined} />
+                <p className="vp-hint" id="import-hint">Up to {d.maxProducts.toLocaleString("en-IN")} products and {d.maxMb} MB in one file. A CSV file, or an Excel workbook (.xlsx), whose first sheet is read.</p>
                 {a?.error && <p className="vp-field-error" role="alert">{a.error}</p>}
               </div>
               <button className="vp-btn" type="submit" disabled={busy}>{busy ? "Uploading…" : "Upload and check"}</button>
@@ -76,6 +77,7 @@ export default function ImportProducts() {
               <li>A column that is not in the file leaves that data as it is. An empty cell in a column that is there clears the value.</li>
               <li>Pictures are given as web addresses starting with https://. Setu Store fetches them. A picture whose file name is already on the product counts as the same picture, so give a replacement a new file name.</li>
               <li>The Vendor, Published and Cost per item columns are not read.</li>
+              <li>In an Excel workbook the first sheet is read. Format SKU and barcode columns as Text if they start with a zero.</li>
             </ul>
           </details>
         </div>

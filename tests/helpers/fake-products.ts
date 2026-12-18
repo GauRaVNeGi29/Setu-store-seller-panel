@@ -28,7 +28,7 @@ export const ONLINE = "gid://shopify/Publication/1";
 export const POS = "gid://shopify/Publication/2";
 export const LOCATION = "gid://shopify/Location/1";
 export const RINGS = "gid://shopify/TaxonomyCategory/aa-6-9";
-const CATEGORY_NAMES: Record<string, string> = { [RINGS]: "Apparel & Accessories > Jewelry > Rings" };
+const CATEGORY_NAMES: Record<string, string> = { [RINGS]: "Apparel & Accessories > Jewelry > Rings", "gid://shopify/TaxonomyCategory/aa-6-6": "Apparel & Accessories > Jewelry > Earrings", "gid://shopify/TaxonomyCategory/hg-3-12": "Home & Garden > Decor > Candles" };
 
 type Failure = "throttled" | "network" | "userError" | "topLevel" | "variantLimit";
 
@@ -240,6 +240,16 @@ export function fakeProductStore(opts: { pos?: boolean } = {}) {
         const f = (v.input as { filename: string }[])[0];
         const n = next("Upload").split("/").pop();
         return data({ stagedUploadsCreate: { stagedTargets: [{ url: "https://uploads.shopify.example/staged", resourceUrl: `https://uploads.shopify.example/staged/${n}/${f.filename}`, parameters: [{ name: "key", value: `tmp/${n}/${f.filename}` }, { name: "policy", value: "signed" }] }], userErrors: [] } });
+      }
+      case "SetuCategoryChildren": {
+        const tree: Record<string, [string, string][]> = {
+          "": [["gid://shopify/TaxonomyCategory/aa", "Apparel & Accessories"], ["gid://shopify/TaxonomyCategory/hg", "Home & Garden"]],
+          "gid://shopify/TaxonomyCategory/aa": [["gid://shopify/TaxonomyCategory/aa-6", "Apparel & Accessories > Jewelry"]],
+          "gid://shopify/TaxonomyCategory/aa-6": [[RINGS, "Apparel & Accessories > Jewelry > Rings"], ["gid://shopify/TaxonomyCategory/aa-6-6", "Apparel & Accessories > Jewelry > Earrings"]],
+          "gid://shopify/TaxonomyCategory/hg": [["gid://shopify/TaxonomyCategory/hg-3", "Home & Garden > Decor"]],
+          "gid://shopify/TaxonomyCategory/hg-3": [["gid://shopify/TaxonomyCategory/hg-3-12", "Home & Garden > Decor > Candles"]],
+        };
+        return data({ taxonomy: { categories: { nodes: (tree[String(v.parent ?? "")] ?? []).map(([id, fullName]) => ({ id, fullName, name: fullName.split(" > ").pop() })) } } });
       }
       case "SetuCategories": {
         const all = [{ id: RINGS, fullName: CATEGORY_NAMES[RINGS] }, { id: "gid://shopify/TaxonomyCategory/hg-3-12", fullName: "Home & Garden > Decor > Candles" }];
