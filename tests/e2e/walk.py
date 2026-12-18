@@ -715,12 +715,14 @@ async def main():
         await rv.locator(".vp-table--products tbody input[type=checkbox]").nth(0).check()
         await rv.locator(".vp-table--products tbody input[type=checkbox]").nth(2).check()
         check("Products", "Ticking rows counts them and switches on Export selected",
-              "2 selected" in await rv.locator(".vp-pickbar").inner_text() and await rv.locator(".vp-pickbar button").is_enabled())
+              "2 selected" in await rv.locator(".vp-pickbar").inner_text() and await rv.locator(".vp-pickbar button").is_enabled()
+              and "URB-" in " ".join(await rv.locator(".vp-table--products td.vp-skucol").all_inner_texts())
+              and (await rv.locator(".vp-table--products tbody tr").first.bounding_box())["height"] <= 48)
         await rv.locator(".vp-table--products thead input[type=checkbox]").check()
         check("Products", "The box in the heading ticks the whole page", "25 selected" in await rv.locator(".vp-pickbar").inner_text())
         await rv.locator(".vp-seg a", has_text="Disapproved").click(); await settle(rv)
         check("Products", "The Disapproved tab lists the disapproved product, and starts with nothing ticked",
-              await rv.locator(".vp-table--products tbody tr").count() == 1 and "Brass Diya" in await text(rv) and not await rv.locator(".vp-pickbar button").is_enabled(), rv.url)
+              await rv.locator(".vp-table--products tbody tr").count() == 1 and "Brass Diya" in await text(rv) and await rv.locator(".vp-pickbar button").count() == 0, rv.url)
         hidden = not await rv.locator(".vp-table--products .vp-reason > div").is_visible()
         await rv.locator(".vp-table--products .vp-reason summary").click()
         check("Products", "The icon beside Disapproved opens the team's reason", hidden and await rv.locator(".vp-table--products .vp-reason > div").is_visible() and "antique finish" in await rv.locator(".vp-table--products .vp-reason > div").inner_text())

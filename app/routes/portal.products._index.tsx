@@ -76,9 +76,18 @@ export default function MyProducts() {
   const toggleAll = () => setPicked(pickedHere.length === onPage.length ? new Set() : new Set(onPage));
 
   return (
-    <section className="vp-panel" aria-labelledby="products-title">
+    <section className="vp-panel vp-panel--products" aria-labelledby="products-title">
       <div className="vp-panel-head">
-        <h1 className="vp-h2" id="products-title">Products</h1>
+        <div className="vp-prodhead">
+          <h1 className="vp-h2" id="products-title">Products</h1>
+          {/* How many are listed, or how many are ticked. The button belongs to the form around the table below. */}
+          {d.products.length > 0 && (
+            <div className="vp-pickbar" aria-live="polite">
+              <span>{pickedHere.length ? `${pickedHere.length} selected` : `${plural(d.total, "product", "products")}${filtered ? " in this list" : ""}`}</span>
+              {pickedHere.length > 0 && <button className="vp-btn vp-btn--text" type="submit" form="products-export"><IconDownload />Export selected</button>}
+            </div>
+          )}
+        </div>
         <div className="vp-panel-acts">
           {d.counts.all > 0 && (
             <a className="vp-btn vp-btn--quiet" href={`/portal/products/export${exportView.size ? `?${exportView}` : ""}`} download>
@@ -135,11 +144,7 @@ export default function MyProducts() {
         </div>
       ) : (
         // A plain GET form: ticking rows and pressing the button downloads just those, with or without scripts.
-        <form method="get" action="/portal/products/export">
-          <div className="vp-pickbar" aria-live="polite">
-            <span>{pickedHere.length ? `${pickedHere.length} selected` : `${plural(d.total, "product", "products")}${filtered ? " in this list" : ""}`}</span>
-            <button className="vp-btn vp-btn--text" type="submit" disabled={pickedHere.length === 0}><IconDownload />Export selected</button>
-          </div>
+        <form method="get" action="/portal/products/export" id="products-export">
           <table className="vp-table vp-table--products">
             <caption className="vp-sr">Your products on Setu Store</caption>
             <thead>
@@ -148,10 +153,11 @@ export default function MyProducts() {
                   <input type="checkbox" aria-label="Select every product on this page" checked={pickedHere.length === onPage.length} onChange={toggleAll} />
                 </th>
                 <th scope="col">Product</th>
-                <th scope="col">Status</th>
-                <th scope="col" className="r">Price</th>
-                <th scope="col" className="r">Stock</th>
-                <th scope="col">Updated</th>
+                <th scope="col" className="vp-skucol">SKU</th>
+                <th scope="col" className="vp-statuscol">Status</th>
+                <th scope="col" className="r vp-pricecol">Price</th>
+                <th scope="col" className="r vp-stockcol">Stock</th>
+                <th scope="col" className="vp-datecol">Updated</th>
               </tr>
             </thead>
             <tbody>
@@ -162,18 +168,18 @@ export default function MyProducts() {
                   </td>
                   <td>
                     <div className="vp-prod">
-                      {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" width={44} height={44} /> : <span className="vp-prod-noimg" aria-hidden="true" />}
+                      {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" width={32} height={32} /> : <span className="vp-prod-noimg" aria-hidden="true" />}
                       <div>
-                        <Link className="vp-prod-title" to={`/portal/products/${p.id}`}>{p.title}</Link>
-                        <span>{[p.sku, p.variants > 1 ? `${p.variants} variants` : null].filter(Boolean).join(", ") || "No SKU"}</span>
+                        <Link className="vp-prod-title" to={`/portal/products/${p.id}`} title={p.title}>{p.title}</Link>
                         {p.notSaved && <span className="vp-prod-warn">{p.notSaved}</span>}
                       </div>
                     </div>
                   </td>
+                  <td className="vp-skucol">{p.sku || <span className="vp-small">No SKU</span>}{p.variants > 1 && <span className="vp-small"> · {p.variants} variants</span>}</td>
                   <td><ProductStatus status={p.status} reason={p.reason} /></td>
                   <td className="r">{price(p.priceMin, p.priceMax)}</td>
                   <td className="r">{p.stock ?? "–"}</td>
-                  <td>{day(p.updatedAt)}</td>
+                  <td className="vp-datecol">{day(p.updatedAt)}</td>
                 </tr>
               ))}
             </tbody>
