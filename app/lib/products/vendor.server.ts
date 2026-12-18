@@ -50,6 +50,17 @@ function ticketOk(vendorId: string, url: string, ticket: string | null) {
   return timingSafeEqual(Buffer.from(ticket, "hex"), Buffer.from(uploadTicket(vendorId, url), "hex"));
 }
 
+/** A picture given by address in a CSV file: https only, and a host that is a name, not a bare number or this machine. */
+export function isImageUrl(url: string) {
+  if (url.length > 2000 || /\s/.test(url)) return false;
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && !u.username && !u.password && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(u.hostname) && /[a-z]/i.test(u.hostname.split(".").pop() ?? "");
+  } catch {
+    return false;
+  }
+}
+
 /** A YouTube or Vimeo address, the only videos Shopify takes by link. */
 export const isVideoLink = (url: string) => /^https:\/\/((www\.)?youtube\.com\/watch\?v=[\w-]{6,}|youtu\.be\/[\w-]{6,}|(www\.)?vimeo\.com\/\d+)([&?#][^\s]*)?$/.test(url);
 
@@ -108,7 +119,7 @@ export type Applied =
  * now; null for a new product). Ids must be ids of this product. What the
  * form has no field for is carried over from `before` untouched.
  */
-export function applyForm(before: ProductContent | null, f: ProductForm, ctx: { vendorId: string; productTypes: string[]; managed: Set<string> }): Applied {
+export function applyForm(before: ProductContent | null, f: ProductForm, ctx: { vendorId: string; productTypes: string[]; managed: Set<string>; /** CSV import: a new picture may be a web address, which Shopify fetches. */ imageUrls?: boolean }): Applied {
   const e: FieldErrors = {};
   const title = f.title.trim();
   if (!title) e.title = "Enter a title.";
@@ -161,7 +172,9 @@ export function applyForm(before: ProductContent | null, f: ProductForm, ctx: { 
       if (!isVideoLink(m.url.trim())) e[`media.${i}`] = "Paste the address of a YouTube or Vimeo video.";
       return { url: m.url.trim(), alt, kind: "EXTERNAL_VIDEO" as const };
     }
-    if (m.kind !== "IMAGE" || !ticketOk(ctx.vendorId, m.url, m.ticket)) e[`media.${i}`] = "This picture did not finish uploading. Remove it and add it again.";
+    if (ctx.imageUrls && m.kind === "IMAGE" && !m.ticket) {
+      if (!isImageUrl(m.url)) e[`media.${i}`] = "A picture's address must start with https:// and be a full web address.";
+    } else if (m.kind !== "IMAGE" || !ticketOk(ctx.vendorId, m.url, m.ticket)) e[`media.${i}`] = "This picture did not finish uploading. Remove it and add it again.";
     return { url: m.url, alt, kind: "IMAGE" as const };
   });
 
@@ -209,7 +222,7 @@ export function applyForm(before: ProductContent | null, f: ProductForm, ctx: { 
     let weight: number | null = old?.weight ?? null;
     const w = v.weight.trim();
     if (w === "") weight = null;
-    else if (!/^\d{1,7}(\.\d{1,3})?$/.test(w)) e[`${at}.weight`] = "Enter a weight like 250 or 0.25.";
+    else if (!/^\d{1,7}(\.\d{1,4})?$/.test(w)) e[`${at}.weight`] = "Enter a weight like 250 or 0.25.";
     else weight = Number(w);
 
     if (v.mediaId && !knownMedia.has(v.mediaId)) e[at] ??= "Choose a picture that is saved on this product.";
@@ -314,7 +327,7 @@ export type LoadedProduct = Awaited<ReturnType<typeof loadMyProduct>>;
 
 export type SaveIntent = "draft" | "submit";
 export type SaveResult =
-  | { ok: true; id: string; status: MarketStatus; message: string }
+  | { ok: true; id: string; status: MarketStatus; message: string; /** nothing differed, so nothing was written */ unchanged?: boolean; created?: boolean; /** the fields that differ from the store */ fields?: string[] }
   | { ok: false; error: string; errors?: FieldErrors; notFound?: boolean };
 
 const shopifySays = (e: ProductError) => (e.userErrors.length ? `Shopify did not accept the product: ${[...new Set(e.userErrors.map((u) => u.message))].join(" ")}` : UNREACHABLE);
@@ -348,11 +361,19 @@ const withdraw = (tx: Prisma.TransactionClient, productId: string, by: string) =
  */
 export async function saveMyProduct(
   db: PrismaClient, graphql: AdminGraphql, me: Me,
-  input: { id: string | null; token?: string; version?: number; form: unknown; intent: SaveIntent },
+  input: {
+    id: string | null; token?: string; version?: number; intent: SaveIntent;
+    /** The posted form, or (for an import) a function that makes it from the product as the store has it now. */
+    form: unknown | ((before: ProductContent | null) => unknown | Promise<unknown>);
+    /** "csv": the save comes from an import (pictures may be web addresses; the product is marked as imported). */
+    source?: "panel" | "csv";
+    /** Check only: says what the save would do, and writes nothing. */
+    dryRun?: boolean;
+  },
 ): Promise<SaveResult> {
   if (!canEdit(me)) return { ok: false, error: DENIED };
-  const form = parseForm(input.form);
-  if (!form) return { ok: false, error: "The form did not arrive whole. Reload the page and try again." };
+  let form = typeof input.form === "function" ? null : parseForm(input.form);
+  if (!form && typeof input.form !== "function") return { ok: false, error: "The form did not arrive whole. Reload the page and try again." };
   const actor = actorOf(me);
 
   // The product: an existing one of this vendor's, or a new row made from the form's token.
@@ -387,8 +408,10 @@ export async function saveMyProduct(
     throw e;
   }
 
+  if (typeof input.form === "function") form = parseForm(await input.form(before));
+  if (!form) return { ok: false, error: "The form did not arrive whole. Reload the page and try again." };
   const [productTypes, managed] = await Promise.all([productTypesOf(db, me.shop), managedVariants(db, me, before)]);
-  const applied = applyForm(before, form, { vendorId: me.vendor.id, productTypes, managed });
+  const applied = applyForm(before, form, { vendorId: me.vendor.id, productTypes, managed, imageUrls: input.source === "csv" });
   if (!applied.ok) return { ok: false, error: "Some entries need a second look. They are marked below.", errors: applied.errors };
   const after = applied.after;
 
@@ -407,11 +430,18 @@ export async function saveMyProduct(
   const changes = baseline ? changedFields(baseline, after) : [];
   const edits = before ? changedFields(before, after) : [];
 
+  // Nothing differs from the store and the status stays: there is nothing to write.
+  const unchanged = !!before && !!row && edits.length === 0 && to === from;
+  const fields = edits.map((c) => c.field);
+  if (input.dryRun || unchanged) {
+    return { ok: true, id: row?.id ?? input.token ?? "", status: to, unchanged, created: !row || row.shopifyProductId === null, fields, message: unchanged ? "Nothing was changed." : "" };
+  }
+
   // Stock goes to Shopify only for the variants whose figure the vendor changed.
   const toWrite: ProductContent = { ...after, variants: after.variants.map((v, i) => (applied.stockTouched.has(i) ? v : { ...v, quantity: null })) };
 
   if (!row) {
-    row = await db.marketplaceProduct.create({ data: { id: input.token, shop: me.shop, vendorId: me.vendor.id, status: "draft", title: after.title, syncState: "writing", source: "panel" } });
+    row = await db.marketplaceProduct.create({ data: { id: input.token, shop: me.shop, vendorId: me.vendor.id, status: "draft", title: after.title, syncState: "writing", source: input.source ?? "panel" } });
   } else {
     await db.marketplaceProduct.update({ where: { id: row.id }, data: { syncState: "writing" } });
   }
@@ -487,7 +517,7 @@ export async function saveMyProduct(
     : live ? "Saved as a draft. The product is off sale."
     : from === "requires_approval" ? "Saved as a draft. It is no longer waiting for approval."
     : "Saved as a draft.";
-  return { ok: true, id: rowId, status: to, message };
+  return { ok: true, id: rowId, status: to, message, created: wasNew, fields };
 }
 
 // --------------------------------------------------------------------------

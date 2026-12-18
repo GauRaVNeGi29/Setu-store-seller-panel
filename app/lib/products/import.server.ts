@@ -1,0 +1,671 @@
+import { randomBytes } from "node:crypto";
+import type { Prisma, PrismaClient } from "@prisma/client";
+import type { AdminGraphql } from "../orders/sync.server";
+import { canEdit } from "../vendors/team.server";
+import { BOM, cell as csvCell, parseCsv } from "./csv";
+import { blankForm, formFromContent, variantKey, type FormMedia, type FormVariant, type ProductForm, type WeightUnit } from "./form";
+import { productAdmin } from "./portal.server";
+import { isPublished, type ContentOption, type MarketStatus, type ProductContent } from "./rules";
+import { productAtHandle, searchCategories } from "./shopify.server";
+import { saveMyProduct, type Me } from "./vendor.server";
+
+/**
+ * CSV import for a vendor, in Shopify's own product layout (the file the
+ * panel's export writes, or one from Shopify admin).
+ *
+ *   upload → check (background) → preview → confirm → import (background) → summary
+ *
+ * Every product in the file goes through the same save as the product form,
+ * so the form's checks, the approval rules and the vendor's own-products-only
+ * rule all apply: the Vendor and Published columns are ignored, nothing is
+ * imported as Active, and a product is matched by its URL handle among the
+ * vendor's own products only.
+ */
+
+export const IMPORT_MAX_BYTES = 5 * 1024 * 1024;
+export const IMPORT_MAX_PRODUCTS = 1000;
+export const IMPORT_MAX_ROWS = 60_000;
+
+// --------------------------------------------------------------------------
+// Columns
+// --------------------------------------------------------------------------
+
+const READ = [
+  "Title", "URL handle", "Description", "Vendor", "Product category", "Type", "Tags", "Status", "SKU", "Barcodes",
+  "Option1 name", "Option1 value", "Option2 name", "Option2 value", "Option3 name", "Option3 value",
+  "Price", "Compare-at price", "Charge tax", "Inventory tracker", "Inventory quantity", "Continue selling when out of stock",
+  "Weight value (grams)", "Weight unit for display", "Requires shipping", "Product image URL", "Image position", "Image alt text", "Variant image URL",
+  "SEO title", "SEO description", "HS code", "Country of origin",
+] as const;
+type Col = (typeof READ)[number];
+/** Known columns that are deliberately not read. */
+const SKIPPED = ["Published on online store", "Cost per item", "Fulfillment service", "Gift card", "Marketplace status", "Disapproval reason", "Error"] as const;
+
+/** Shopify's earlier column names (its older template), and a few spellings people type. Lower case. */
+const OLDER: Record<string, Col | (typeof SKIPPED)[number]> = {
+  handle: "URL handle", "body (html)": "Description", "body html": "Description", "product type": "Type", published: "Published on online store",
+  "variant sku": "SKU", "variant barcode": "Barcodes", barcode: "Barcodes", "variant price": "Price", "variant compare at price": "Compare-at price", "compare at price": "Compare-at price",
+  "variant taxable": "Charge tax", "variant inventory tracker": "Inventory tracker", "variant inventory qty": "Inventory quantity", "variant inventory policy": "Continue selling when out of stock",
+  "variant grams": "Weight value (grams)", "variant weight unit": "Weight unit for display", "variant requires shipping": "Requires shipping", "variant fulfillment service": "Fulfillment service",
+  "image src": "Product image URL", "variant image": "Variant image URL", "variant hs code": "HS code", "variant country of origin": "Country of origin", "msrp": "Compare-at price",
+};
+const BY_NAME = new Map<string, string>([...READ, ...SKIPPED].map((c) => [c.toLowerCase(), c]));
+
+type Cols = Map<Col, number>;
+export type FileRead =
+  | { ok: false; error: string }
+  | { ok: true; headers: string[]; cols: Cols; notes: string[]; groups: Group[] };
+type Line = { row: number; cells: string[] };
+type Group = { handle: string | null; derived: boolean; title: string; lines: Line[]; problem?: string };
+
+const slug = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+/** The export writes a leading apostrophe before text a spreadsheet would run as a formula. It comes off again here. */
+const unguard = (s: string) => (/^'[=+\-@\t\r]/.test(s) ? s.slice(1) : s);
+
+/** Reads the file into products: the header row, then rows grouped by URL handle. */
+export function readImportFile(text: string): FileRead {
+  const records = parseCsv(text.startsWith(BOM) ? text.slice(1) : text);
+  if (records.length === 0) return { ok: false, error: "The file is empty." };
+  if (records.length - 1 > IMPORT_MAX_ROWS) return { ok: false, error: `The file has more than ${IMPORT_MAX_ROWS.toLocaleString("en-IN")} rows. Split it into smaller files.` };
+  const headers = records[0].map((h) => h.trim());
+  const cols: Cols = new Map();
+  const unread: string[] = [], skipped = new Set<string>();
+  const seen = new Map<string, string>();
+  for (const [i, h] of headers.entries()) {
+    if (!h) continue;
+    const name = BY_NAME.get(h.toLowerCase()) ?? OLDER[h.toLowerCase()];
+    if (!name) { unread.push(h); continue; }
+    if (seen.has(name)) return { ok: false, error: `Two columns mean the same thing: “${seen.get(name)}” and “${h}”. Keep one of them.` };
+    seen.set(name, h);
+    if ((SKIPPED as readonly string[]).includes(name)) skipped.add(name);
+    else cols.set(name as Col, i);
+  }
+  if (!cols.has("Title") && !cols.has("URL handle")) {
+    return { ok: false, error: "This does not look like a product file: the first row has no “Title” or “URL handle” column. Start from your exported products or from the template." };
+  }
+  const notes: string[] = [];
+  if (cols.has("Vendor")) notes.push("The Vendor column is not read. Every product in the file is yours.");
+  if (skipped.has("Published on online store")) notes.push("The Published column is not read. A product goes on sale when Setu Store approves it.");
+  if (skipped.has("Cost per item")) notes.push("The Cost per item column is not read.");
+  if (unread.length) notes.push(`${unread.length === 1 ? "This column is" : "These columns are"} not read: ${unread.slice(0, 12).join(", ")}${unread.length > 12 ? `, and ${unread.length - 12} more` : ""}.`);
+
+  const at = (line: string[], c: Col) => (cols.has(c) ? (line[cols.get(c) as number] ?? "").trim() : "");
+  const groups: Group[] = [];
+  const first = new Map<string, Group>();
+  let current: Group | null = null;
+  for (const [i, cells] of records.slice(1).entries()) {
+    if (cells.every((c) => c.trim() === "")) continue;
+    const row = i + 2; // the row number a spreadsheet shows
+    const given = unguard(at(cells, "URL handle")).toLowerCase();
+    const title = unguard(at(cells, "Title"));
+    if (!given && !title && current) { current.lines.push({ row, cells }); continue; }
+    if (given && current && current.handle === given) { current.lines.push({ row, cells }); continue; }
+    const handle: string | null = given || slug(title) || null;
+    current = { handle, derived: !given, title, lines: [{ row, cells }] };
+    if (!given && !title) current.problem = "This row has no URL handle and no Title, so it is not clear which product it belongs to.";
+    else if (handle && first.has(handle)) current.problem = `The product “${handle}” already appears on row ${first.get(handle)?.lines[0].row}. Keep all rows of a product together, and each product once.`;
+    else if (handle) first.set(handle, current);
+    groups.push(current);
+  }
+  if (groups.length === 0) return { ok: false, error: "The file has a header row but no products." };
+  if (groups.length > IMPORT_MAX_PRODUCTS) return { ok: false, error: `The file has ${groups.length.toLocaleString("en-IN")} products. One file can hold up to ${IMPORT_MAX_PRODUCTS.toLocaleString("en-IN")}; split it into smaller files.` };
+  return { ok: true, headers, cols, notes, groups };
+}
+
+// --------------------------------------------------------------------------
+// One product of the file, laid over the product as the store has it
+// --------------------------------------------------------------------------
+
+export type RowMessage = { row: number; column: string; message: string };
+class RowProblems extends Error {
+  constructor(public list: RowMessage[]) { super("row problems"); }
+}
+
+const GRAMS: Record<WeightUnit, number> = { GRAMS: 1, KILOGRAMS: 1000, OUNCES: 28.349523125, POUNDS: 453.59237 };
+const UNIT_OF: Record<string, WeightUnit> = { g: "GRAMS", kg: "KILOGRAMS", oz: "OUNCES", lb: "POUNDS" };
+const trim4 = (n: number) => String(Math.round(n * 10000) / 10000);
+const gramsWritten = (weight: string, unit: WeightUnit) => (weight === "" ? "" : String(Math.round(Number(weight) * GRAMS[unit] * 1000) / 1000));
+const money = (s: string) => s.replace(/[₹,\s]/g, "");
+/** A picture's file name, without Shopify's own additions. Shopify keeps the name when it fetches a picture, so the name tells a picture already on the product from a new one. */
+const pictureName = (url: string) => {
+  const last = url.split(/[?#]/)[0].split("/").pop() ?? "";
+  let name = last;
+  try { name = decodeURIComponent(last); } catch { /* keep as written */ }
+  return name.toLowerCase().replace(/_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?=\.[a-z0-9]+$)/, "");
+};
+const samePicture = (a: string, b: string) => a === b || (pictureName(a) !== "" && pictureName(a) === pictureName(b));
+const TRUE = new Set(["true", "yes", "1"]), FALSE = new Set(["false", "no", "0"]);
+const VARIANT_COLS: Col[] = ["Option1 value", "Option2 value", "Option3 value", "Price", "Compare-at price", "SKU", "Barcodes", "Inventory quantity", "Weight value (grams)"];
+
+type Built = { form: ProductForm; intent: "draft" | "submit"; notices: string[]; variantRows: number[]; mediaRows: number[] };
+
+/**
+ * Makes the product form for one product of the file. `before` is the
+ * product as Shopify has it (null for a new one). A column the file doesn't
+ * have leaves that data as it is; an empty cell in a column it does have
+ * clears the value.
+ */
+async function buildForm(
+  g: Group, cols: Cols, before: ProductContent | null, status: MarketStatus | null,
+  ctx: { vendorName: string; findCategory: (name: string) => Promise<string | null>; handleFree: (handle: string) => Promise<"free" | "taken" | "mine"> },
+): Promise<Built> {
+  const first = g.lines[0];
+  const problems: RowMessage[] = [], notices: string[] = [];
+  const has = (c: Col) => cols.has(c);
+  const get = (l: Line, c: Col) => (l.cells[cols.get(c) as number] ?? "").trim();
+  const bad = (l: Line, column: Col, message: string) => { problems.push({ row: l.row, column, message }); };
+  const yes = (l: Line, c: Col, fallback: boolean) => {
+    const v = get(l, c).toLowerCase();
+    if (v === "") return fallback;
+    if (TRUE.has(v)) return true;
+    if (FALSE.has(v)) return false;
+    bad(l, c, "Enter true or false.");
+    return fallback;
+  };
+
+  const f: ProductForm = before ? formFromContent(before, before.descriptionHtml) : { ...blankForm(), countryOfOrigin: "" };
+  const was = before ? formFromContent(before, before.descriptionHtml) : null;
+
+  // ---- the product's own fields, from its first row
+  if (has("Title") && unguard(get(first, "Title"))) f.title = unguard(get(first, "Title"));
+  if (has("Description")) {
+    const html = unguard(first.cells[cols.get("Description") as number] ?? "");
+    if (!before || html !== before.descriptionHtml) { f.descriptionHtml = html; f.descriptionTouched = true; }
+  }
+  if (has("Type")) f.productType = unguard(get(first, "Type"));
+  if (has("Tags")) f.tags = unguard(get(first, "Tags")).split(",").map((t) => t.trim()).filter(Boolean);
+  if (has("SEO title")) f.seoTitle = unguard(get(first, "SEO title"));
+  if (has("SEO description")) f.seoDescription = unguard(get(first, "SEO description"));
+  if (has("Vendor") && get(first, "Vendor") && unguard(get(first, "Vendor")) !== ctx.vendorName) notices.push(`The file says the Vendor is “${unguard(get(first, "Vendor"))}”. The product is saved as yours.`);
+  if (has("Product category")) {
+    const name = unguard(get(first, "Product category"));
+    if (!name) { f.categoryId = null; f.categoryName = null; }
+    else if (name !== (before?.categoryName ?? "")) {
+      const id = await ctx.findCategory(name);
+      if (id) { f.categoryId = id; f.categoryName = name; }
+      else bad(first, "Product category", "This is not one of Shopify's product categories. Copy the full name from an exported file, for example “Home & Garden > Decor > Candles”, or leave the cell empty.");
+    }
+  }
+  if (!before) {
+    // A new product: the address in the file is used when it is free; otherwise Shopify makes one from the title.
+    f.handle = "";
+    if (g.handle && !g.derived) {
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(g.handle)) bad(first, "URL handle", "Use small letters, numbers and hyphens only, for example brass-diya-set.");
+      else {
+        const state = await ctx.handleFree(g.handle);
+        if (state === "free") f.handle = g.handle;
+        else if (state === "mine") bad(first, "URL handle", "A product of yours already has this address in the store, but it is not in your list yet. Open Products once so it is read, then upload the file again.");
+        else notices.push(`The address “${g.handle}” is already in use on Setu Store, so this product gets a similar one.`);
+      }
+    }
+  }
+
+  // ---- status: draft stays a draft; anything else asks for approval. Nothing is imported as Active.
+  let intent: "draft" | "submit" = "submit";
+  if (has("Status")) {
+    const s = get(first, "Status").toLowerCase();
+    if (s && !["active", "draft", "archived", "unlisted"].includes(s)) bad(first, "Status", "Enter active or draft.");
+    if (s === "archived") notices.push("Archived is a status only Setu Store can set, so this product is saved as a draft.");
+    if (s === "draft" || s === "archived") intent = status === "requires_approval" ? "submit" : "draft";
+    if (intent === "draft" && status && isPublished(status)) notices.push("The file says draft, so this product is taken off sale.");
+  }
+
+  // ---- options and variants
+  const variantLines = g.lines.filter((l) => VARIANT_COLS.some((c) => has(c) && get(l, c) !== ""));
+  let variantRows: number[] = [];
+  if (variantLines.length > 0) {
+    const used = [0, 1, 2].filter((k) => has(`Option${k + 1} value` as Col) && variantLines.some((l) => get(l, `Option${k + 1} value` as Col) !== ""));
+    if (used.some((k, i) => k !== i)) bad(first, "Option1 value", "Fill the options in order: Option1 before Option2, Option2 before Option3.");
+    let options: ContentOption[] = used.map((k) => {
+      const col = `Option${k + 1} name` as Col;
+      const name = (has(col) ? unguard(get(first, col)) : "") || (before?.options[k]?.name ?? "");
+      const values: string[] = [];
+      for (const l of variantLines) { const v = unguard(get(l, `Option${k + 1} value` as Col)); if (v && !values.includes(v)) values.push(v); }
+      const old = before?.options[k]?.values;
+      return { name, values: old && old.length === values.length && old.every((v) => values.includes(v)) ? [...old] : values };
+    });
+    // Shopify's way of writing "no options".
+    const plain = options.length === 1 && /^(default )?title$/i.test(options[0].name) && options[0].values.every((v) => /^default title$/i.test(v));
+    if (plain) options = [];
+    if (options.length === 0 && variantLines.length > 1) bad(variantLines[1], "Option1 value", "This product has several variant rows but no option values to tell them apart.");
+
+    const old = new Map((was?.variants ?? []).map((v) => [variantKey(v.options), v]));
+    const lead = variantLines[0];
+    if (has("Weight unit for display")) {
+      const u = get(lead, "Weight unit for display").toLowerCase();
+      if (u && !UNIT_OF[u]) bad(lead, "Weight unit for display", "Enter g, kg, lb or oz.");
+      else if (u) f.weightUnit = UNIT_OF[u];
+      else if (!before) f.weightUnit = "GRAMS";
+    } else if (!before) f.weightUnit = "GRAMS";
+    if (has("Inventory tracker")) {
+      const t = get(lead, "Inventory tracker").toLowerCase();
+      if (t && t !== "shopify") bad(lead, "Inventory tracker", "Enter shopify to track stock, or leave the cell empty.");
+      f.tracked = t === "shopify";
+    }
+    if (has("Continue selling when out of stock")) {
+      const p = get(lead, "Continue selling when out of stock").toLowerCase();
+      if (p && p !== "continue" && p !== "deny") bad(lead, "Continue selling when out of stock", "Enter continue or deny.");
+      f.continueSelling = p === "continue";
+    }
+    if (has("Charge tax")) f.taxable = yes(lead, "Charge tax", true);
+    if (has("Requires shipping")) f.requiresShipping = yes(lead, "Requires shipping", true);
+    if (has("HS code")) f.hsCode = unguard(get(lead, "HS code"));
+    if (has("Country of origin")) f.countryOfOrigin = get(lead, "Country of origin").toUpperCase();
+
+    // A variant's weight is held in its own unit; the file gives grams.
+    const ownUnit = new Map((before?.variants ?? []).filter((v) => v.id).map((v) => [v.id as string, (v.weightUnit ?? "GRAMS") as WeightUnit]));
+    const unitKept = !!was && f.weightUnit === was.weightUnit;
+    const urlToId = new Map((before?.media ?? []).filter((m) => m.id && m.url).map((m) => [m.url as string, m.id as string]));
+    const variants = variantLines.map((l): FormVariant => {
+      const opts = plain ? [] : used.map((k) => unguard(get(l, `Option${k + 1} value` as Col)));
+      const base = old.get(variantKey(opts));
+      const v: FormVariant = base ? { ...base } : { id: null, options: opts, price: "", compareAtPrice: "", sku: "", barcode: "", quantity: "0", quantityWas: "", weight: "", mediaId: null };
+      if (has("Price")) v.price = money(get(l, "Price"));
+      if (has("Compare-at price")) v.compareAtPrice = money(get(l, "Compare-at price"));
+      for (const [col, key] of [["SKU", "sku"], ["Barcodes", "barcode"]] as const) {
+        if (!has(col)) continue;
+        const text = unguard(get(l, col));
+        if (/^\d(\.\d+)?E\+\d+$/i.test(text)) bad(l, col, "The spreadsheet turned this number into a shortened form. Format the column as Text and enter the number again.");
+        v[key] = text;
+      }
+      if (has("Inventory quantity") && get(l, "Inventory quantity") !== "") v.quantity = get(l, "Inventory quantity");
+      if (has("Weight value (grams)")) {
+        const grams = get(l, "Weight value (grams)");
+        if (grams === "") v.weight = "";
+        else if (!/^\d{1,9}(\.\d+)?$/.test(grams)) v.weight = grams; // the form's own check names the problem
+        else {
+          // While the product's unit stays as it is, each variant keeps its own unit, and the weight is worked out in that.
+          const unit = unitKept && base?.id ? ownUnit.get(base.id) ?? f.weightUnit : f.weightUnit;
+          // The same figure the export wrote: the weight is as it was, to the last digit.
+          if (!(base && unitKept && gramsWritten(base.weight, unit) === String(Number(grams)))) v.weight = trim4(Number(grams) / GRAMS[unit]);
+        }
+      }
+      if (has("Variant image URL")) {
+        const url = get(l, "Variant image URL");
+        if (!url) v.mediaId = null;
+        else if (urlToId.has(url)) v.mediaId = urlToId.get(url) as string;
+        else if ([...urlToId.keys()].some((u) => samePicture(u, url))) v.mediaId = urlToId.get([...urlToId.keys()].find((u) => samePicture(u, url)) as string) as string;
+        else if (!notices.some((n) => n.startsWith("A variant's picture"))) notices.push("A variant's picture can be set once the picture is saved on the product: import the file, export again, and set it then.");
+      }
+      return v;
+    });
+    if (was) {
+      const kept = new Set(variants.map((v) => v.id).filter(Boolean));
+      const gone = was.variants.filter((v) => v.id && !kept.has(v.id));
+      const fresh = variants.filter((v) => !v.id).length;
+      if (gone.length) notices.push(`${gone.length === 1 ? "1 variant is" : `${gone.length} variants are`} not in the file and will be removed: ${gone.slice(0, 5).map((v) => v.options.join(" / ") || "the only variant").join(", ")}${gone.length > 5 ? ", …" : ""}. Stock links to your own store follow the variant, so they go with it.`);
+      if (fresh) notices.push(`${fresh === 1 ? "1 new variant is" : `${fresh} new variants are`} added.`);
+    }
+    f.options = options;
+    f.variants = variants;
+    variantRows = variantLines.map((l) => l.row);
+  } else if (!before) {
+    variantRows = [first.row];
+  }
+
+  // ---- pictures
+  let mediaRows: number[] = [];
+  if (has("Product image URL")) {
+    let lines = g.lines.filter((l) => get(l, "Product image URL") !== "");
+    if (has("Image position") && lines.every((l) => /^\d+$/.test(get(l, "Image position")))) lines = [...lines].sort((a, b) => Number(get(a, "Image position")) - Number(get(b, "Image position")));
+    const images = f.media.filter((m) => m.kind === "IMAGE"), others = f.media.filter((m) => m.kind !== "IMAGE");
+    const left = [...images];
+    const mapped = lines.map((l): FormMedia => {
+      const url = get(l, "Product image URL");
+      const alt = has("Image alt text") ? unguard(get(l, "Image alt text")) : undefined;
+      const exact = left.findIndex((m) => m.url === url);
+      const i = exact >= 0 ? exact : left.findIndex((m) => samePicture(m.url, url));
+      const match = i >= 0 ? left.splice(i, 1)[0] : null;
+      return match ? { ...match, alt: alt ?? match.alt } : { id: null, url, ticket: null, preview: null, alt: alt ?? "", kind: "IMAGE" };
+    });
+    const sameOrder = mapped.length === images.length && mapped.every((m, i) => m.id && m.id === images[i].id);
+    if (sameOrder) {
+      // The same pictures in the same order: only their descriptions can differ, and videos keep their places.
+      let k = 0;
+      f.media = f.media.map((m) => (m.kind === "IMAGE" ? mapped[k++] : m));
+      mediaRows = f.media.map((m) => (m.kind === "IMAGE" ? lines[mapped.indexOf(m)]?.row ?? first.row : first.row));
+    } else {
+      f.media = [...mapped, ...others];
+      mediaRows = [...lines.map((l) => l.row), ...others.map(() => first.row)];
+      if (before && images.length > 0 && mapped.length === 0) notices.push("The picture column is empty, so this product's pictures are removed.");
+    }
+    // A variant can't keep a picture that is no longer on the product.
+    const ids = new Set(f.media.map((m) => m.id).filter(Boolean));
+    f.variants = f.variants.map((v) => (v.mediaId && !ids.has(v.mediaId) ? { ...v, mediaId: null } : v));
+  }
+
+  if (problems.length) throw new RowProblems(problems);
+  return { form: f, intent, notices, variantRows, mediaRows };
+}
+
+const COLUMN_OF: Record<string, string> = {
+  title: "Title", description: "Description", productType: "Type", category: "Product category", tags: "Tags", handle: "URL handle", seoTitle: "SEO title", seoDescription: "SEO description",
+  hsCode: "HS code", countryOfOrigin: "Country of origin", price: "Price", compareAtPrice: "Compare-at price", sku: "SKU", barcode: "Barcodes", quantity: "Inventory quantity", weight: "Weight value (grams)",
+};
+/** The form's own messages ("variant.2.price"), pointed at a row and a column of the file. */
+function placed(errors: Record<string, string>, b: Built | null, firstRow: number): RowMessage[] {
+  return Object.entries(errors).map(([key, message]) => {
+    const [kind, index, field] = key.split(".");
+    if (kind === "variant") return { row: b?.variantRows[Number(index)] ?? firstRow, column: field ? COLUMN_OF[field] ?? "" : "Option1 value", message };
+    if (kind === "media" && index !== undefined) return { row: b?.mediaRows[Number(index)] ?? firstRow, column: "Product image URL", message };
+    if (kind === "option" && index !== undefined) return { row: firstRow, column: `Option${Number(index) + 1} name`, message };
+    return { row: firstRow, column: COLUMN_OF[kind] ?? "", message };
+  });
+}
+
+// --------------------------------------------------------------------------
+// Checking or importing one product
+// --------------------------------------------------------------------------
+
+type Stored = { raw: string[][]; rows: number[]; derived: boolean; token: string; /** why the rows could not be read as one product */ problem?: string; kind?: "new" | "update" | "unchanged"; outcome?: string; fields?: string[]; notices?: string[] };
+type Outcome = { state: "valid" | "invalid" | "unchanged" | "created" | "updated" | "failed"; messages: RowMessage[]; productId: string | null; stored: Partial<Stored>; title?: string };
+
+function outcomeText(kind: "new" | "update", from: MarketStatus | null, to: MarketStatus) {
+  if (kind === "new") return to === "requires_approval" ? "New product, sent for approval" : "New product, saved as a draft";
+  if (to === "requires_approval") return from && isPublished(from) ? "Update, off sale until Setu Store approves it" : from === "requires_approval" ? "Update, still waiting for approval" : "Update, sent for approval";
+  if (isPublished(to)) return "Update, live at once";
+  return from && isPublished(from) ? "Update, taken off sale as a draft" : "Update, saved as a draft";
+}
+
+type Tools = { cols: Cols; categories: Map<string, string | null> };
+
+async function handleGroup(db: PrismaClient, graphql: AdminGraphql, me: Me, g: Group, stored: Stored, t: Tools, dryRun: boolean): Promise<Outcome> {
+  const firstRow = g.lines[0].row;
+  const stop = (state: "invalid" | "failed", messages: RowMessage[]): Outcome => ({ state, messages, productId: null, stored: {} });
+  if (g.problem) return stop("invalid", [{ row: firstRow, column: "URL handle", message: g.problem }]);
+
+  // The vendor's own product with this address, or one this vendor imported under this address before.
+  let match = g.handle ? await db.marketplaceProduct.findFirst({ where: { shop: me.shop, vendorId: me.vendor.id, handle: g.handle, deletedAt: null } }) : null;
+  if (!match && g.handle) {
+    const earlier = await db.productImportRow.findFirst({
+      where: { handle: g.handle, productId: { not: null }, job: { shop: me.shop, vendorId: me.vendor.id }, product: { deletedAt: null } },
+      orderBy: { job: { createdAt: "desc" } }, select: { product: true },
+    });
+    match = earlier?.product ?? null;
+  }
+  // A product whose first save never reached Shopify is made again under its own id.
+  const token = match && match.shopifyProductId === null ? match.id : stored.token;
+  const existing = match && match.shopifyProductId !== null ? match : null;
+
+  let built: Built | null = null;
+  const findCategory = async (name: string) => {
+    const key = name.toLowerCase();
+    if (!t.categories.has(key)) {
+      const exact = (list: { id: string; name: string }[]) => list.find((c) => c.name.toLowerCase() === key)?.id ?? null;
+      const last = name.split(">").pop()?.trim() ?? name;
+      t.categories.set(key, exact(await searchCategories(graphql, last)) ?? (last !== name ? exact(await searchCategories(graphql, name)) : null));
+    }
+    return t.categories.get(key) ?? null;
+  };
+  const handleFree = async (handle: string) => {
+    const at = await productAtHandle(graphql, handle);
+    return !at ? ("free" as const) : at.vendor === me.vendor.vendorName ? ("mine" as const) : ("taken" as const);
+  };
+
+  let r;
+  try {
+    r = await saveMyProduct(db, graphql, me, {
+      id: existing?.id ?? null, token, version: existing?.version, source: "csv", dryRun,
+      // The intent is known only once the file's product is laid over the store's; the save reads it from here.
+      get intent() { return built?.intent ?? "submit"; },
+      form: async (before: ProductContent | null) => {
+        built = await buildForm(g, t.cols, before, existing ? (existing.status as MarketStatus) : null, { vendorName: me.vendor.vendorName, findCategory, handleFree });
+        return built.form;
+      },
+    });
+  } catch (e) {
+    if (e instanceof RowProblems) return stop(dryRun ? "invalid" : "failed", e.list);
+    throw e;
+  }
+  const b = built as Built | null;
+  if (!r.ok) return stop(dryRun ? "invalid" : "failed", r.errors ? placed(r.errors, b, firstRow) : [{ row: firstRow, column: "", message: r.error }]);
+
+  const kind = r.created ? "new" : "update";
+  // The product this file row stands for: known for an update, and for a new one once it is made.
+  const common = { productId: existing?.id ?? (dryRun ? null : r.id), title: b?.form.title };
+  if (r.unchanged) return { state: "unchanged", messages: [], ...common, stored: { kind: "unchanged", outcome: "No change", fields: [], notices: [] } };
+  const info = { kind, outcome: outcomeText(kind, existing ? (existing.status as MarketStatus) : null, r.status), fields: (r.fields ?? []).slice(0, 40), notices: b?.notices ?? [] } as const;
+  return { state: dryRun ? "valid" : r.created ? "created" : "updated", messages: [], ...common, stored: info };
+}
+
+// --------------------------------------------------------------------------
+// Jobs
+// --------------------------------------------------------------------------
+
+export type ImportStart = { ok: true; jobId: string } | { ok: false; error: string };
+const DENIED = "You have view access, so you can't import products. Ask your account owner for edit access.";
+
+/** Takes an uploaded file, refuses what can't be a product file, and starts checking it in the background. */
+export async function startImport(db: PrismaClient, me: Me, file: { name: string; bytes: Buffer }): Promise<ImportStart> {
+  if (!canEdit(me)) return { ok: false, error: DENIED };
+  if (file.bytes.length === 0) return { ok: false, error: "The file is empty." };
+  if (file.bytes.length > IMPORT_MAX_BYTES) return { ok: false, error: "The file is larger than 5 MB. Split it into smaller files." };
+  if (file.bytes.subarray(0, 4).toString("latin1") === "PK\u0003\u0004") return { ok: false, error: "This is an Excel workbook. In Excel choose Save As and pick “CSV UTF-8”, then upload that file." };
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(file.bytes);
+  } catch {
+    return { ok: false, error: "The file is not saved as UTF-8, so some letters would be lost. In Excel choose Save As and pick “CSV UTF-8”." };
+  }
+  if (text.includes("\u0000")) return { ok: false, error: "This is not a CSV file." };
+  const read = readImportFile(text);
+  if (!read.ok) return read;
+  if (await db.productImportJob.count({ where: { shop: me.shop, vendorId: me.vendor.id, state: { in: ["checking", "running"] } } })) {
+    return { ok: false, error: "Another import of yours is still running. Wait for it to finish, or stop it, before you start a new one." };
+  }
+  const job = await db.productImportJob.create({
+    data: {
+      shop: me.shop, vendorId: me.vendor.id, uploadedById: me.user.id, uploadedBy: me.user.email, fileName: file.name.replace(/[^\w .()-]+/g, "_").slice(0, 120) || "products.csv",
+      state: "checking", total: read.groups.length, headers: read.headers, notes: read.notes,
+      rows: { create: read.groups.map((g, i) => ({
+        position: i + 1, firstLine: g.lines[0].row, handle: g.handle, title: g.title.slice(0, 255) || null, state: "waiting",
+        content: { raw: g.lines.map((l) => l.cells), rows: g.lines.map((l) => l.row), derived: g.derived, token: randomBytes(16).toString("hex"), ...(g.problem ? { problem: g.problem } : {}) } satisfies Stored,
+      })) },
+    },
+  });
+  await db.auditLog.create({ data: { shop: me.shop, actor: `portal:${me.user.email}`, action: "product.import", target: `vendor:${me.vendor.id}`, detail: { job: job.id, file: job.fileName, products: job.total, step: "uploaded" } } });
+  kick(db, job.id);
+  return { ok: true, jobId: job.id };
+}
+
+const active = new Map<string, Promise<void>>();
+/** Test hook: resolves when the job's background work has stopped. */
+export const importSettled = async (jobId: string) => { await active.get(jobId); };
+
+/** Starts (or leaves running) the background work of a job that is being checked or imported. */
+export function kick(db: PrismaClient, jobId: string) {
+  if (active.has(jobId)) return;
+  const run = work(db, jobId)
+    .catch(async (e) => {
+      console.error(`[vendor-portal] product import ${jobId} stopped`, e);
+      await db.productImportJob.updateMany({ where: { id: jobId, state: { in: ["checking", "running"] } }, data: { state: "stopped", error: "Setu Store could not be reached, so the import stopped. Nothing is lost: start it again from this page.", finishedAt: new Date() } }).catch(() => {});
+    })
+    .finally(() => active.delete(jobId));
+  active.set(jobId, run);
+}
+
+/** Jobs that were being checked or imported when the app stopped carry on from where they were. */
+export async function resumeImports(db: PrismaClient, scope: { shop: string; vendorId: string }) {
+  const open = await db.productImportJob.findMany({ where: { ...scope, state: { in: ["checking", "running"] } }, select: { id: true } });
+  for (const j of open) kick(db, j.id);
+}
+
+async function work(db: PrismaClient, jobId: string) {
+  const job = await db.productImportJob.findUnique({ where: { id: jobId }, include: { vendor: true } });
+  if (!job || (job.state !== "checking" && job.state !== "running")) return;
+  const end = (error: string) => db.productImportJob.update({ where: { id: jobId }, data: { state: "stopped", error, finishedAt: new Date() } });
+
+  // The person who uploaded the file must still be allowed to change products.
+  const user = job.uploadedById ? await db.vendorUser.findFirst({ where: { id: job.uploadedById, shop: job.shop, vendorId: job.vendorId, status: "active" } }) : null;
+  const me = user && ({ shop: job.shop, user, vendor: job.vendor } as unknown as Me);
+  if (!me || !canEdit(me) || job.vendor.status !== "active") return void (await end("The person who uploaded this file can no longer change products, so the import stopped."));
+  const graphql = await productAdmin(job.shop);
+
+  const read = readHeaders(job.headers);
+  const tools: Tools = { cols: read, categories: new Map() };
+  const dryRun = job.state === "checking";
+
+  for (;;) {
+    const row = await db.productImportRow.findFirst({ where: { jobId, state: "waiting" }, orderBy: { position: "asc" } });
+    if (!row) break;
+    // Stopped by the vendor in the meantime: leave the rest as it is.
+    const now = await db.productImportJob.findUnique({ where: { id: jobId }, select: { state: true } });
+    if (now?.state !== job.state) return;
+
+    const stored = row.content as unknown as Stored;
+    const g: Group = { handle: row.handle, derived: stored.derived, title: row.title ?? "", lines: stored.raw.map((cells, i) => ({ row: stored.rows[i], cells })), problem: stored.problem };
+    let out: Outcome;
+    try {
+      out = await handleGroup(db, graphql, me, g, stored, tools, dryRun);
+    } catch (e) {
+      console.error(`[vendor-portal] import ${jobId}, product on row ${row.firstLine}`, e);
+      out = { state: dryRun ? "invalid" : "failed", messages: [{ row: row.firstLine, column: "", message: "Setu Store could not be reached for this product. Upload the file again to retry it." }], productId: null, stored: {} };
+    }
+    const counter = dryRun
+      ? { checked: { increment: 1 }, ...(out.state === "valid" ? { valid: { increment: 1 } } : out.state === "unchanged" ? { unchanged: { increment: 1 } } : { invalid: { increment: 1 } }) }
+      : out.state === "created" ? { created: { increment: 1 } } : out.state === "updated" ? { updated: { increment: 1 } } : out.state === "unchanged" ? { unchanged: { increment: 1 } } : { failed: { increment: 1 } };
+    await db.$transaction([
+      db.productImportRow.update({
+        where: { id: row.id },
+        data: { state: out.state, messages: out.messages as unknown as Prisma.InputJsonValue, productId: out.productId ?? row.productId, ...(out.title ? { title: out.title.slice(0, 255) } : {}), content: { ...stored, ...out.stored } as unknown as Prisma.InputJsonValue },
+      }),
+      db.productImportJob.update({ where: { id: jobId }, data: counter }),
+    ]);
+  }
+
+  const done = await db.productImportJob.findUniqueOrThrow({ where: { id: jobId } });
+  if (done.state !== job.state) return;
+  if (dryRun) {
+    // Nothing to import: the check is the whole job.
+    await db.productImportJob.update({ where: { id: jobId }, data: done.valid > 0 ? { state: "ready" } : { state: "done", finishedAt: new Date() } });
+  } else {
+    await db.productImportJob.update({ where: { id: jobId }, data: { state: "done", finishedAt: new Date() } });
+    await db.auditLog.create({ data: { shop: job.shop, actor: `portal:${job.uploadedBy}`, action: "product.import", target: `vendor:${job.vendorId}`, detail: { job: jobId, file: job.fileName, step: "finished", created: done.created, updated: done.updated, unchanged: done.unchanged, failed: done.failed, leftOut: done.invalid } } });
+  }
+}
+
+/** The stored header row, as the column map. */
+function readHeaders(headers: string[]): Cols {
+  const cols: Cols = new Map();
+  for (const [i, h] of headers.entries()) {
+    const name = BY_NAME.get(h.toLowerCase()) ?? OLDER[h.toLowerCase()];
+    if (name && (READ as readonly string[]).includes(name)) cols.set(name as Col, i);
+  }
+  return cols;
+}
+
+type Scope = { shop: string; vendorId: string };
+const mineJob = (db: PrismaClient, scope: Scope, id: string) => db.productImportJob.findFirst({ where: { id, ...scope } });
+
+/** After the preview: import the products that passed the check. */
+export async function confirmImport(db: PrismaClient, me: Me, jobId: string): Promise<{ ok: boolean; error?: string }> {
+  if (!canEdit(me)) return { ok: false, error: DENIED };
+  const job = await mineJob(db, { shop: me.shop, vendorId: me.vendor.id }, jobId);
+  if (!job) return { ok: false, error: "This import was not found." };
+  if (job.state !== "ready") return { ok: false, error: job.state === "checking" ? "The file is still being checked." : "This import has already been started or stopped." };
+  const claimed = await db.productImportJob.updateMany({ where: { id: job.id, state: "ready" }, data: { state: "running", startedAt: new Date() } });
+  if (claimed.count === 0) return { ok: false, error: "This import has already been started." };
+  await db.productImportRow.updateMany({ where: { jobId: job.id, state: "valid" }, data: { state: "waiting" } });
+  await db.auditLog.create({ data: { shop: me.shop, actor: `portal:${me.user.email}`, action: "product.import", target: `vendor:${me.vendor.id}`, detail: { job: job.id, file: job.fileName, step: "started", products: job.valid } } });
+  kick(db, job.id);
+  return { ok: true };
+}
+
+/** Stop a job. Products already imported stay imported; the rest are left as they are. */
+export async function stopImport(db: PrismaClient, me: Me, jobId: string): Promise<{ ok: boolean; error?: string }> {
+  if (!canEdit(me)) return { ok: false, error: DENIED };
+  const stopped = await db.productImportJob.updateMany({
+    where: { id: jobId, shop: me.shop, vendorId: me.vendor.id, state: { in: ["checking", "ready", "running"] } },
+    data: { state: "stopped", error: "You stopped this import.", finishedAt: new Date() },
+  });
+  return stopped.count ? { ok: true } : { ok: false, error: "This import is not running." };
+}
+
+/** Start a stopped job again from where it was. */
+export async function restartImport(db: PrismaClient, me: Me, jobId: string): Promise<{ ok: boolean; error?: string }> {
+  if (!canEdit(me)) return { ok: false, error: DENIED };
+  const job = await mineJob(db, { shop: me.shop, vendorId: me.vendor.id }, jobId);
+  if (!job || job.state !== "stopped") return { ok: false, error: "This import is not stopped." };
+  // It was importing if it had been started; otherwise it was still being checked.
+  await db.productImportJob.update({ where: { id: job.id }, data: { state: job.startedAt ? "running" : "checking", error: null, finishedAt: null } });
+  kick(db, job.id);
+  return { ok: true };
+}
+
+export const IMPORT_PAGE_SIZE = 50;
+export const ROW_FILTERS = ["all", "problems", "new", "updates", "unchanged"] as const;
+export type RowFilter = (typeof ROW_FILTERS)[number];
+
+/** The vendor's uploads, newest first. */
+export async function listImports(db: PrismaClient, scope: Scope) {
+  const jobs = await db.productImportJob.findMany({ where: scope, orderBy: { createdAt: "desc" }, take: 20 });
+  return jobs.map((j) => ({ id: j.id, fileName: j.fileName, state: j.state, uploadedBy: j.uploadedBy, createdAt: j.createdAt.toISOString(), total: j.total, created: j.created, updated: j.updated, unchanged: j.unchanged, failed: j.failed, invalid: j.invalid }));
+}
+
+/** One upload with a page of its products. Another vendor's upload is not found. */
+export async function loadImport(db: PrismaClient, scope: Scope, jobId: string, o: { filter?: RowFilter; page?: number } = {}) {
+  const job = await mineJob(db, scope, jobId);
+  if (!job) return null;
+  const filter = o.filter ?? "all";
+  const kinds = await db.productImportRow.findMany({ where: { jobId }, select: { state: true, content: true } });
+  const kindOf = (r: { content: unknown }) => (r.content as Stored).kind;
+  const count = { new: kinds.filter((r) => kindOf(r) === "new").length, updates: kinds.filter((r) => kindOf(r) === "update").length };
+  const where: Prisma.ProductImportRowWhereInput = {
+    jobId,
+    ...(filter === "problems" ? { state: { in: ["invalid", "failed"] } } : filter === "unchanged" ? { state: "unchanged" }
+      : filter === "new" ? { content: { path: ["kind"], equals: "new" } } : filter === "updates" ? { content: { path: ["kind"], equals: "update" } } : {}),
+  };
+  const total = await db.productImportRow.count({ where });
+  const pages = Math.max(1, Math.ceil(total / IMPORT_PAGE_SIZE));
+  const page = Math.min(pages, Math.max(1, Math.floor(o.page ?? 1) || 1));
+  const rows = await db.productImportRow.findMany({ where, orderBy: { position: "asc" }, skip: (page - 1) * IMPORT_PAGE_SIZE, take: IMPORT_PAGE_SIZE });
+  const waiting = kinds.filter((r) => r.state === "waiting").length;
+  return {
+    id: job.id, fileName: job.fileName, state: job.state, error: job.error, notes: job.notes, uploadedBy: job.uploadedBy, createdAt: job.createdAt.toISOString(),
+    total: job.total, checked: job.checked, valid: job.valid, invalid: job.invalid, created: job.created, updated: job.updated, unchanged: job.unchanged, failed: job.failed,
+    started: !!job.startedAt, toImport: job.valid, imported: job.startedAt ? Math.max(0, job.valid - waiting) : 0,
+    count, filter, page, pages, shown: total,
+    rows: rows.map((r) => {
+      const c = r.content as unknown as Stored;
+      return {
+        position: r.position, row: r.firstLine, title: r.title ?? r.handle ?? `Row ${r.firstLine}`, handle: r.handle, state: r.state, productId: r.productId,
+        outcome: c.outcome ?? null, fields: c.fields ?? [], notices: c.notices ?? [], messages: (Array.isArray(r.messages) ? r.messages : []) as RowMessage[],
+      };
+    }),
+  };
+}
+export type LoadedImport = NonNullable<Awaited<ReturnType<typeof loadImport>>>;
+
+/** The products that were left out or failed, as the rows they came from with an Error column, ready to fix and upload again. */
+export async function errorReport(db: PrismaClient, scope: Scope, jobId: string): Promise<{ fileName: string; csv: string } | null> {
+  const job = await mineJob(db, scope, jobId);
+  if (!job) return null;
+  const rows = await db.productImportRow.findMany({ where: { jobId, state: { in: ["invalid", "failed"] } }, orderBy: { position: "asc" } });
+  const headers = job.headers.filter((h) => h.toLowerCase() !== "error");
+  const keep = job.headers.map((h, i) => (h.toLowerCase() === "error" ? -1 : i)).filter((i) => i >= 0);
+  const line = (cells: string[]) => cells.map((c) => csvCell(c, false)).join(",") + "\r\n";
+  let csv = BOM + line([...headers, "Error"]);
+  for (const r of rows) {
+    const c = r.content as unknown as Stored;
+    const messages = (Array.isArray(r.messages) ? r.messages : []) as RowMessage[];
+    c.raw.forEach((cells, i) => {
+      const mine = messages.filter((m) => m.row === c.rows[i] || (i === 0 && !c.rows.includes(m.row)));
+      csv += line([...keep.map((k) => cells[k] ?? ""), mine.map((m) => (m.column ? `${m.column}: ${m.message}` : m.message)).join(" ")]);
+    });
+  }
+  return { fileName: `${job.fileName.replace(/\.csv$/i, "")}-errors.csv`, csv };
+}
+
+/** A small file to start from: the columns that are read, and one example product with two quantity tiers. */
+export function importTemplate(): string {
+  const cols = READ.filter((c) => c !== "Vendor");
+  const line = (v: Partial<Record<Col, string>>) => cols.map((c) => csvCell(v[c] ?? "", false)).join(",") + "\r\n";
+  return BOM + cols.join(",") + "\r\n"
+    + line({
+      Title: "Example Brass Diya, set of 4", "URL handle": "example-brass-diya-set-of-4", Description: "<p>Solid brass diyas with an antique finish. Set of 4.</p>", Type: "Diya", Tags: "Brass, Diwali", Status: "draft",
+      SKU: "EX-DIYA-4", "Option1 name": "Order Quantity", "Option1 value": "5-49 units", Price: "240", "Compare-at price": "400", "Charge tax": "true", "Inventory tracker": "shopify", "Inventory quantity": "120",
+      "Continue selling when out of stock": "deny", "Weight value (grams)": "300", "Weight unit for display": "g", "Requires shipping": "true",
+      "Product image URL": "https://example.com/replace-with-your-picture-1.jpg", "Image position": "1", "Image alt text": "Four brass diyas", "HS code": "741999", "Country of origin": "IN",
+    })
+    + line({ "URL handle": "example-brass-diya-set-of-4", SKU: "EX-DIYA-4", "Option1 value": "50-99 units", Price: "220", "Compare-at price": "400", "Inventory quantity": "120", "Weight value (grams)": "300", "Product image URL": "https://example.com/replace-with-your-picture-2.jpg", "Image position": "2" });
+}

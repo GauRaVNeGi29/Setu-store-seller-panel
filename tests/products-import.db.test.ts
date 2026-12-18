@@ -1,0 +1,493 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { PrismaClient } from "@prisma/client";
+import { createElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { COOKIE_NAME, createInviteLink, getIdentity, resetPassword, signIn, signUp } from "../app/lib/portal/auth.server";
+import { addVendorUser, enableVendor } from "../app/lib/vendors/vendors.server";
+import { addStaff } from "../app/lib/vendors/team.server";
+import { EXPORT_COLUMNS, parseCsv } from "../app/lib/products/csv";
+import { fillIndex } from "../app/lib/products/index.server";
+import { IMPORT_MAX_PRODUCTS, confirmImport, errorReport, importSettled, importTemplate, listImports, loadImport, readImportFile, restartImport, resumeImports, startImport, stopImport } from "../app/lib/products/import.server";
+import { configureProductAdmin, exportCsv, exportTargets, resetVendorReads } from "../app/lib/products/portal.server";
+import { configureProductCalls, resetChannelCache } from "../app/lib/products/shopify.server";
+import { approveProduct } from "../app/lib/products/team.server";
+import type { Me } from "../app/lib/products/vendor.server";
+import { ONLINE, RINGS, fakeProductStore } from "./helpers/fake-products";
+
+/**
+ * Vendor products, step 5: CSV import. A file goes through the same save as
+ * the product form, so nothing is imported as Active, the Vendor column is
+ * ignored, and a product is matched among the vendor's own only. Shopify is
+ * a stand-in. Shop = PORTAL_SHOP from vitest.config.ts.
+ */
+
+const who = vi.hoisted(() => ({ data: null as unknown, action: undefined as unknown }));
+vi.mock("react-router", async (original) => {
+  const { createElement: h } = await import("react");
+  const link = ({ to, children, ...rest }: { to: string; children?: ReactNode; preventScrollReset?: boolean }) => { delete rest.preventScrollReset; return h("a", { href: to, ...rest }, children); };
+  const form = ({ children, ...rest }: { children?: ReactNode }) => h("form", rest, children);
+  return { ...(await original<typeof import("react-router")>()), useLoaderData: () => who.data, useActionData: () => who.action, useNavigation: () => ({ state: "idle" }), useRevalidator: () => ({ state: "idle", revalidate() {} }), Link: link, Form: form };
+});
+const uploadPage = await import("../app/routes/portal.products.import._index");
+const jobPage = await import("../app/routes/portal.products.import.$jobId");
+const errorsPage = await import("../app/routes/portal.products.import.$jobId_.errors");
+const templatePage = await import("../app/routes/portal.products.import.template");
+
+const db = new PrismaClient();
+const shop = "seller-panel-dev.myshopify.com";
+const PW = "Strong-test-password-1";
+let store = fakeProductStore();
+configureProductCalls({ pauseMs: 1 });
+
+async function cleanup() {
+  await db.mailMessage.deleteMany({ where: { shop } });
+  await db.portalSession.deleteMany({ where: { vendorUser: { shop } } });
+  await db.vendorUser.deleteMany({ where: { shop } });
+  await db.vendor.deleteMany({ where: { shop } });
+  await db.loginAttempt.deleteMany({ where: { shop } });
+  await db.auditLog.deleteMany({ where: { shop } });
+  await db.portalSetting.deleteMany({ where: { shop } });
+}
+beforeEach(async () => {
+  await cleanup();
+  store = fakeProductStore();
+  configureProductAdmin(async () => store.graphql);
+  resetChannelCache();
+  resetVendorReads();
+});
+afterAll(async () => {
+  configureProductAdmin(null);
+  await cleanup();
+  await db.$disconnect();
+});
+
+const cookieOf = (token: string) => `${COOKIE_NAME}=${encodeURIComponent(token)}`;
+async function owner(vendorName: string, email: string) {
+  const vendor = await enableVendor(db, shop, vendorName, "test");
+  await addVendorUser(db, shop, vendor.id, email, "Owner", "test");
+  const r = await signUp(db, { name: "Owner", email, password: PW, phone: "+91 98765 43210" }, { shop });
+  if (!r.ok) throw new Error(JSON.stringify(r.errors));
+  const id = await getIdentity(db, shop, r.token);
+  return { vendor, cookie: cookieOf(r.token), me: { shop, user: id!.user, vendor: id!.vendor! } as Me, scope: { shop, vendorId: vendor.id } };
+}
+type Owner = Awaited<ReturnType<typeof owner>>;
+
+/** A CSV file from a list of rows; the header is every column used, in first-use order. */
+function file(rows: Record<string, string>[], headers?: string[]) {
+  const cols = headers ?? [...new Set(rows.flatMap((r) => Object.keys(r)))];
+  const q = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  return Buffer.from([cols.map(q).join(","), ...rows.map((r) => cols.map((c) => q(r[c] ?? "")).join(","))].join("\r\n") + "\r\n", "utf8");
+}
+/** Uploads a file and waits for the check. */
+async function upload(a: Owner, bytes: Buffer, name = "products.csv") {
+  const r = await startImport(db, a.me, { name, bytes });
+  if (!r.ok) throw new Error(r.error);
+  await importSettled(r.jobId);
+  return (await loadImport(db, a.scope, r.jobId))!;
+}
+/** Confirms a checked upload and waits for the import. */
+async function run(a: Owner, jobId: string) {
+  expect(await confirmImport(db, a.me, jobId)).toEqual({ ok: true });
+  await importSettled(jobId);
+  return (await loadImport(db, a.scope, jobId))!;
+}
+const sets = () => store.callsOf("SetuProductSet").length;
+const byTitle = (title: string) => [...store.products.values()].find((p) => p.title === title)!;
+const rowOf = (title: string) => db.marketplaceProduct.findFirstOrThrow({ where: { shop, title } });
+/** The vendor's whole catalogue as the export writes it. */
+async function exported(a: Owner) {
+  let csv = "";
+  for await (const chunk of exportCsv(db, store.graphql, { ...a.scope, vendorName: a.vendor.vendorName }, await exportTargets(db, a.scope, {}))) csv += chunk;
+  return csv;
+}
+const edit = (csv: string, change: (rows: Record<string, string>[], header: string[]) => void, dropColumns: string[] = []) => {
+  const [header, ...lines] = parseCsv(csv);
+  const rows = lines.map((l) => Object.fromEntries(header.map((h, i) => [h, l[i] ?? ""])));
+  change(rows, header);
+  return file(rows, header.filter((h) => !dropColumns.includes(h)));
+};
+
+const diya = (over: Record<string, string> = {}) => ({
+  Title: "Brass Diya, set of 4", "URL handle": "brass-diya-set-of-4", Description: "<p>Solid brass.</p><script>alert(1)</script>", Vendor: "Urban Store", Type: "Diya", Tags: "Brass, Diwali", "Published on online store": "true", Status: "active",
+  SKU: "ASH-DIYA-4", Barcodes: "8901234500011", "Option1 name": "Order Quantity", "Option1 value": "5-49 units", Price: "240", "Compare-at price": "400", "Cost per item": "110", "Charge tax": "TRUE", "Inventory tracker": "shopify", "Inventory quantity": "120",
+  "Continue selling when out of stock": "deny", "Weight value (grams)": "300", "Weight unit for display": "g", "Requires shipping": "true", "Product image URL": "https://pics.ashnur.example/diya-front.jpg", "Image position": "1", "Image alt text": "Four diyas",
+  "HS code": "741999", "Country of origin": "IN", ...over,
+});
+const diyaTier2 = { "URL handle": "brass-diya-set-of-4", SKU: "ASH-DIYA-4", "Option1 value": "50-99 units", Price: "220", "Inventory quantity": "80", "Weight value (grams)": "300", "Product image URL": "https://pics.ashnur.example/diya-side.jpg", "Image position": "2" };
+const lamp = (over: Record<string, string> = {}) => ({ Title: "Clay Lamp", "URL handle": "clay-lamp", Description: "<p>Hand thrown.</p>", Status: "draft", Price: "60", "Inventory tracker": "shopify", "Inventory quantity": "15", ...over });
+
+describe("reading the file", () => {
+  it("takes Shopify's current column names and its older ones, groups rows by URL handle, and says which columns are not read", () => {
+    const now = readImportFile(file([diya(), diyaTier2, lamp(), { Title: "No Handle Here", Price: "10" }, { "Product image URL": "https://x.example/a.jpg" }]).toString());
+    if (!now.ok) throw new Error(now.error);
+    expect(now.groups.map((g) => [g.handle, g.derived, g.lines.map((l) => l.row)])).toEqual([["brass-diya-set-of-4", false, [2, 3]], ["clay-lamp", false, [4]], ["no-handle-here", true, [5, 6]]]);
+    expect(now.notes).toEqual(["The Vendor column is not read. Every product in the file is yours.", "The Published column is not read. A product goes on sale when Setu Store approves it.", "The Cost per item column is not read."]);
+
+    const older = readImportFile("Handle,Title,Body (HTML),Vendor,Type,Published,Option1 Name,Option1 Value,Variant SKU,Variant Grams,Variant Inventory Qty,Variant Price,Variant Compare At Price,Variant Barcode,Image Src,Google Shopping / Age Group,My Notes\r\nclay-lamp,Clay Lamp,<p>x</p>,Ashnur,Lamp,TRUE,Title,Default Title,L-1,200,5,60,,,https://x.example/l.jpg,adult,hello\r\n");
+    if (!older.ok) throw new Error(older.error);
+    expect([...older.cols.keys()].sort()).toEqual(["Barcodes", "Compare-at price", "Description", "Inventory quantity", "Option1 name", "Option1 value", "Price", "Product image URL", "SKU", "Title", "Type", "URL handle", "Vendor", "Weight value (grams)"].sort());
+    expect(older.notes.at(-1)).toBe("These columns are not read: Google Shopping / Age Group, My Notes.");
+  });
+
+  it("refuses what can't be a product file, with a reason a person can act on", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    const tryFile = async (bytes: Buffer) => { const r = await startImport(db, a.me, { name: "x.csv", bytes }); return r.ok ? "accepted" : r.error; };
+    expect(await tryFile(Buffer.alloc(0))).toBe("The file is empty.");
+    expect(await tryFile(Buffer.from("Name,Amount\r\nA,1\r\n"))).toContain("does not look like a product file");
+    expect(await tryFile(Buffer.from("Title,Price\r\n"))).toBe("The file has a header row but no products.");
+    expect(await tryFile(Buffer.from("Title,Price,Variant Price\r\nA,1,2\r\n"))).toBe("Two columns mean the same thing: “Price” and “Variant Price”. Keep one of them.");
+    expect(await tryFile(Buffer.from("Barcode,Barcodes,Title\r\n1,2,A\r\n"))).toContain("Two columns mean the same thing");
+    expect(await tryFile(Buffer.concat([Buffer.from("PK\u0003\u0004", "latin1"), Buffer.alloc(100)]))).toContain("Excel workbook");
+    expect(await tryFile(Buffer.from([0x54, 0x69, 0x74, 0x6c, 0x65, 0x0a, 0xe9, 0xe8, 0x0a]))).toContain("not saved as UTF-8");
+    expect(await tryFile(Buffer.concat([Buffer.from("Title\r\n"), Buffer.alloc(5 * 1024 * 1024, "a")]))).toBe("The file is larger than 5 MB. Split it into smaller files.");
+    expect(await tryFile(Buffer.from("Title,Price\r\n" + Array.from({ length: IMPORT_MAX_PRODUCTS + 1 }, (_, i) => `P${i},1`).join("\r\n")))).toContain("up to 1,000");
+    expect(await db.productImportJob.count({ where: { shop } })).toBe(0);
+    expect(sets()).toBe(0);
+  });
+});
+
+describe("new products", () => {
+  it("test 8: the preview changes nothing; after confirming, valid rows are created, invalid ones left out with the reason, and nothing is imported as Active", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    const preview = await upload(a, file([
+      diya(), diyaTier2,
+      lamp(),
+      { Title: "Bad Price Bowl", "URL handle": "bad-price-bowl", Price: "twelve", "Charge tax": "maybe", Status: "live" },
+      { Title: "", "URL handle": "no-title", Price: "10" },
+      lamp({ Title: "Clay Lamp again", "Inventory quantity": "3" }),
+    ]));
+    expect(preview).toMatchObject({ state: "ready", total: 5, valid: 2, invalid: 3, unchanged: 0, count: { new: 2, updates: 0 } });
+    expect(store.products.size).toBe(0);
+    expect(sets()).toBe(0);
+    expect(await db.marketplaceProduct.count({ where: { shop } })).toBe(0);
+    expect(preview.rows.map((r) => [r.row, r.state, r.outcome])).toEqual([[2, "valid", "New product, sent for approval"], [4, "valid", "New product, saved as a draft"], [5, "invalid", null], [6, "invalid", null], [7, "invalid", null]]);
+    expect(preview.rows[0].notices).toEqual(["The file says the Vendor is “Urban Store”. The product is saved as yours."]);
+    expect(preview.rows[2].messages).toEqual([{ row: 5, column: "Status", message: "Enter active or draft." }, { row: 5, column: "Charge tax", message: "Enter true or false." }]);
+    expect(preview.rows[3].messages).toEqual([{ row: 6, column: "Title", message: "Enter a title." }]);
+    expect(preview.rows[4].messages[0]).toMatchObject({ row: 7, message: expect.stringContaining("already appears on row 4") });
+
+    const done = await run(a, preview.id);
+    expect(done).toMatchObject({ state: "done", created: 2, updated: 0, failed: 0, invalid: 3, imported: 2 });
+    expect(store.products.size).toBe(2);
+    const d = byTitle("Brass Diya, set of 4");
+    expect(d).toMatchObject({ vendor: "Ashnur", status: "DRAFT", productType: "Diya", tags: ["Brass", "Diwali"], handle: "brass-diya-set-of-4", descriptionHtml: "<p>Solid brass.</p>" });
+    expect([...d.published]).toEqual([]);
+    expect(d.variants.map((v) => [v.price, v.compareAtPrice, v.sku, v.barcode, v.quantity, v.item.harmonizedSystemCode, v.item.countryCodeOfOrigin, v.item.cost, v.item.weight])).toEqual([
+      ["240.00", "400.00", "ASH-DIYA-4", "8901234500011", 120, "741999", "IN", null, { value: 300, unit: "GRAMS" }],
+      ["220.00", null, "ASH-DIYA-4", null, 80, "741999", "IN", null, { value: 300, unit: "GRAMS" }],
+    ]);
+    expect(d.media.map((m) => [m.alt, m.url.includes("diya-")])).toEqual([["Four diyas", true], ["", true]]);
+    expect(await rowOf("Brass Diya, set of 4")).toMatchObject({ status: "requires_approval", source: "csv", vendorId: a.vendor.id, everApproved: false });
+    expect(await rowOf("Clay Lamp")).toMatchObject({ status: "draft", source: "csv" });
+    expect(byTitle("Clay Lamp").status).toBe("DRAFT");
+    expect([...store.products.values()].some((p) => p.status === "ACTIVE")).toBe(false);
+    expect(await db.productSubmission.count({ where: { shop, decision: "waiting" } })).toBe(1);
+    expect((await db.auditLog.findMany({ where: { shop, action: "product.import" }, orderBy: { at: "asc" } })).map((l) => (l.detail as { step: string }).step)).toEqual(["uploaded", "started", "finished"]);
+
+    // The error report: the rows that were left out, as uploaded, with the reason. Fixed, it uploads again.
+    const report = (await errorReport(db, a.scope, preview.id))!;
+    const [header, ...lines] = parseCsv(report.csv);
+    expect(header.at(-1)).toBe("Error");
+    expect(lines.map((l) => [l[header.indexOf("Title")], l.at(-1)])).toEqual([
+      ["Bad Price Bowl", "Status: Enter active or draft. Charge tax: Enter true or false."], ["", "Title: Enter a title."], ["Clay Lamp again", expect.stringContaining("already appears on row 4")],
+    ]);
+    const fixed = await upload(a, edit(report.csv, (rows) => { rows[0].Price = "12"; rows[0]["Charge tax"] = "false"; rows[0].Status = "draft"; rows[1].Title = "Now Titled"; rows.pop(); }));
+    expect(fixed).toMatchObject({ valid: 2, invalid: 0 });
+    expect((await run(a, fixed.id)).created).toBe(2);
+    expect(byTitle("Bad Price Bowl").variants[0]).toMatchObject({ price: "12.00", taxable: false });
+  });
+
+  it("the same file uploaded twice creates nothing the second time", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    const bytes = file([diya(), diyaTier2, lamp(), { Title: "Handle From Title", Price: "25", Status: "draft" }]);
+    await run(a, (await upload(a, bytes)).id);
+    expect(store.products.size).toBe(3);
+    const calls = sets();
+
+    const again = await upload(a, bytes);
+    expect(again).toMatchObject({ state: "done", valid: 0, invalid: 0, unchanged: 3 }); // nothing to confirm
+    expect(again.rows.map((r) => r.state)).toEqual(["unchanged", "unchanged", "unchanged"]);
+    expect(await confirmImport(db, a.me, again.id)).toMatchObject({ ok: false });
+    expect(store.products.size).toBe(3);
+    expect(sets()).toBe(calls);
+    expect(await db.marketplaceProduct.count({ where: { shop } })).toBe(3);
+  });
+
+  it("an address another vendor uses makes a new product with its own address; the other vendor's product is never read or changed", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    await owner("Urban Store", "owner@urban.example");
+    const theirs = store.seed({ title: "Clay Lamp", vendor: "Urban Store", descriptionHtml: "<p>Urban's lamp.</p>" }, [{ sku: "URB-LAMP", price: "999.00" }]);
+    await fillIndex(db, store.graphql, shop, "test");
+    const reads = () => store.callsOf("SetuProduct").filter((c) => JSON.stringify(c.variables).includes(theirs.id)).length;
+    const before = reads();
+
+    const preview = await upload(a, file([lamp()]));
+    expect(preview.rows[0]).toMatchObject({ state: "valid", outcome: "New product, saved as a draft", notices: ["The address “clay-lamp” is already in use on Setu Store, so this product gets a similar one."] });
+    await run(a, preview.id);
+    expect(reads()).toBe(before);
+    expect(theirs).toMatchObject({ vendor: "Urban Store", descriptionHtml: "<p>Urban's lamp.</p>", handle: "clay-lamp" });
+    expect(theirs.variants[0].price).toBe("999.00");
+    const mine = [...store.products.values()].find((p) => p.vendor === "Ashnur")!;
+    expect(mine).toMatchObject({ title: "Clay Lamp", handle: "clay-lamp-1" });
+
+    // Uploaded again, the file's address still finds the product it made.
+    const again = await upload(a, file([lamp({ Price: "65" })]));
+    expect(again.rows[0]).toMatchObject({ state: "valid", outcome: "Update, saved as a draft", fields: ["Price of Default"] });
+    await run(a, again.id);
+    expect([...store.products.values()].filter((p) => p.vendor === "Ashnur")).toHaveLength(1);
+    expect(mine.variants[0].price).toBe("65.00");
+    expect(theirs.variants[0].price).toBe("999.00");
+  });
+
+  it("Shopify's older layout, a product without options, text guarded against formulas, and numbers a spreadsheet mangled", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    const preview = await upload(a, Buffer.from(
+      "Handle,Title,Body (HTML),Option1 Name,Option1 Value,Variant SKU,Variant Grams,Variant Inventory Tracker,Variant Inventory Qty,Variant Price,Variant Barcode,Image Src,Variant Weight Unit,Status\r\n"
+      + "plain-tray,'=Brass Tray,<p>Flat.</p>,Title,Default Title,'+TRAY-1,1500,shopify,7,\"₹1,200.50\",8901234500028,https://pics.ashnur.example/tray.png,kg,draft\r\n"
+      + "sci-bowl,Sci Bowl,,Title,Default Title,B-1,100,,,50,8.90123E+12,,,draft\r\n"));
+    expect(preview.rows.map((r) => r.state)).toEqual(["valid", "invalid"]);
+    expect(preview.rows[1].messages).toEqual([{ row: 3, column: "Barcodes", message: expect.stringContaining("Format the column as Text") }]);
+    await run(a, preview.id);
+    const tray = byTitle("=Brass Tray");
+    expect(tray.options.map((o) => o.name)).not.toContain("Order Quantity");
+    expect(tray.variants).toHaveLength(1);
+    expect(tray.variants[0]).toMatchObject({ sku: "+TRAY-1", price: "1200.50", quantity: 7, barcode: "8901234500028" });
+    expect(tray.variants[0].item.weight).toEqual({ value: 1.5, unit: "KILOGRAMS" });
+  });
+});
+
+describe("existing products", () => {
+  /** Two products of Ashnur's on sale, one of Urban's, as made in Shopify admin. */
+  async function catalogue() {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    const u = await owner("Urban Store", "owner@urban.example");
+    const candle = store.seed(
+      { title: "Ribbed Pillar Candle", vendor: "Ashnur", productType: "Pillar Candle", tags: ["Candles", "B2B"], descriptionHtml: '<p>Hand poured, "slow" burn.</p><iframe src="https://www.youtube.com/embed/x"></iframe>', category: RINGS,
+        options: [{ name: "Order Quantity", values: ["5-49 units", "50-99 units"] }], seo: { title: "Ribbed candle", description: null },
+        media: [{ id: "gid://shopify/MediaImage/1", alt: "Green candle", url: "https://cdn.shopify.example/candle-1.jpg", type: "IMAGE" }, { id: "gid://shopify/Video/9", alt: null, url: "https://youtu.be/dQw4w9WgXcQ", type: "EXTERNAL_VIDEO" }, { id: "gid://shopify/MediaImage/2", alt: null, url: "https://cdn.shopify.example/candle-2.jpg", type: "IMAGE" }] },
+      [
+        { sku: "ASH-PIL-01", barcode: "8901234567890", price: "330.00", compareAtPrice: "400.00", quantity: 40, mediaId: "gid://shopify/MediaImage/2", item: { tracked: true, requiresShipping: true, countryCodeOfOrigin: "IN", harmonizedSystemCode: "340600", cost: "150.00", weight: { value: 0.2835, unit: "KILOGRAMS" } } },
+        { sku: "ASH-PIL-01", price: "300.00", quantity: 60, inventoryPolicy: "CONTINUE", item: { tracked: true, requiresShipping: true, countryCodeOfOrigin: "IN", harmonizedSystemCode: "340690", cost: null, weight: { value: 8, unit: "OUNCES" } } },
+      ],
+    );
+    const tray = store.seed({ title: "=Brass Tray", vendor: "Ashnur", status: "DRAFT" }, [{ sku: "ASH-TRAY", price: "1200.00", quantity: null, item: { tracked: false, requiresShipping: true, countryCodeOfOrigin: null, harmonizedSystemCode: null, cost: null, weight: null } }]);
+    const ring = store.seed({ title: "Statement Ring", vendor: "Urban Store" }, [{ sku: "URB-RING", price: "999.00" }]);
+    await fillIndex(db, store.graphql, shop, "test");
+    return { a, u, candle, tray, ring };
+  }
+
+  it("test 13 (round trip): the export, uploaded back without edits, reports every product unchanged and writes nothing", async () => {
+    const { a } = await catalogue();
+    const csv = await exported(a);
+    expect(parseCsv(csv)[0]).toEqual([...EXPORT_COLUMNS]);
+    const calls = store.calls.filter((c) => /ProductSet|ProductStatus|ProductDelete|Publish|ProductFields/.test(c.op)).length;
+    const job = await upload(a, Buffer.from(csv, "utf8"));
+    expect(job.rows.map((r) => [r.title, r.state, r.messages])).toEqual([["=Brass Tray", "unchanged", []], ["Ribbed Pillar Candle", "unchanged", []]]);
+    expect(job).toMatchObject({ state: "done", unchanged: 2, valid: 0, invalid: 0 });
+    expect(store.calls.filter((c) => /ProductSet|ProductStatus|ProductDelete|Publish|ProductFields/.test(c.op)).length).toBe(calls);
+    expect(await db.productSubmission.count({ where: { shop } })).toBe(0);
+  });
+
+  it("an update follows the form's rules: price and stock go live at once, any other change takes the product off sale and waits for the team", async () => {
+    const { a, candle } = await catalogue();
+    const csv = await exported(a);
+
+    const prices = await upload(a, edit(csv, (rows) => { const r = rows.find((x) => x.Title === "Ribbed Pillar Candle")!; r.Price = "345"; r["Inventory quantity"] = "44"; r.Title = "Ribbed Pillar Candle, tall"; }));
+    expect(prices.rows.find((r) => r.state === "valid")).toMatchObject({ outcome: "Update, live at once", fields: expect.arrayContaining(["Title", "Price of 5-49 units"]) });
+    expect(prices).toMatchObject({ valid: 1, unchanged: 1, count: { new: 0, updates: 1 } });
+    expect(candle.variants[0].price).toBe("330.00"); // not before confirming
+    const ran = await run(a, prices.id);
+    expect(ran).toMatchObject({ updated: 1, created: 0 });
+    expect(candle).toMatchObject({ status: "ACTIVE", title: "Ribbed Pillar Candle, tall" });
+    expect(candle.variants.map((v) => [v.price, v.quantity])).toEqual([["345.00", 44], ["300.00", 60]]);
+    expect(candle.variants.map((v) => [v.item.cost, v.item.harmonizedSystemCode, v.item.weight?.value])).toEqual([["150.00", "340600", 0.2835], [null, "340690", 8]]); // cost, each variant's own HS code and weight: untouched
+    expect(candle.descriptionHtml).toContain("<iframe"); // an untouched description stays exactly as it was
+    expect(candle.media.map((m) => m.type)).toEqual(["IMAGE", "EXTERNAL_VIDEO", "IMAGE"]);
+    expect([...candle.published]).toEqual([ONLINE]);
+    expect(await db.productSubmission.count({ where: { shop } })).toBe(0);
+
+    const text = await upload(a, edit(await exported(a), (rows) => { const r = rows.find((x) => x.Title === "Ribbed Pillar Candle, tall")!; r.Description = "<p>Soy wax now.</p>"; r.Tags = ""; }));
+    expect(text.rows.find((r) => r.state === "valid")).toMatchObject({ outcome: "Update, off sale until Setu Store approves it", fields: expect.arrayContaining(["Description", "Tags"]) });
+    await run(a, text.id);
+    expect(candle).toMatchObject({ status: "DRAFT", descriptionHtml: "<p>Soy wax now.</p>", tags: [] }); // an empty cell clears the value
+    expect(await rowOf("Ribbed Pillar Candle, tall")).toMatchObject({ status: "requires_approval" });
+    const sub = await db.productSubmission.findFirstOrThrow({ where: { shop } });
+    expect(sub).toMatchObject({ kind: "edit", decision: "waiting", submittedBy: "nusrat@ashnur.example" });
+
+    // While it waits, the export says draft (that is its Shopify status); uploading that back does not withdraw it.
+    const waiting = await upload(a, Buffer.from(await exported(a), "utf8"));
+    expect(waiting).toMatchObject({ unchanged: 2, valid: 0 });
+    expect((await rowOf("Ribbed Pillar Candle, tall")).status).toBe("requires_approval");
+  });
+
+  it("a column that is not in the file leaves that data alone; variants keep their ids when their option values match", async () => {
+    const { a, candle } = await catalogue();
+    const csv = await exported(a);
+    const ids = candle.variants.map((v) => v.id);
+
+    // Only the handle and the type: everything else stays, pictures and variants included.
+    const slim = await upload(a, file([{ "URL handle": "ribbed-pillar-candle", Type: "Candle" }]));
+    expect(slim.rows[0]).toMatchObject({ state: "valid", fields: ["Product type"] });
+    await run(a, slim.id);
+    expect(candle).toMatchObject({ productType: "Candle", tags: ["Candles", "B2B"], title: "Ribbed Pillar Candle" });
+    expect(candle.variants.map((v) => v.id)).toEqual(ids);
+    expect(candle.media).toHaveLength(3);
+    await approveProduct(db, store.graphql, shop, (await rowOf("Ribbed Pillar Candle")).id, "admin:team@setustore.test");
+
+    // One tier renamed: that variant is made new, the other keeps its id, and the preview says so.
+    const renamed = await upload(a, edit(await exported(a), (rows) => { rows.find((x) => x["Option1 value"] === "50-99 units")!["Option1 value"] = "50+ units"; }, ["Tags"]));
+    const row = renamed.rows.find((r) => r.state === "valid")!;
+    expect(row.notices).toEqual([expect.stringContaining("1 variant is not in the file and will be removed: 50-99 units"), "1 new variant is added."]);
+    await run(a, renamed.id);
+    expect(candle.variants[0].id).toBe(ids[0]);
+    expect(candle.variants[1].id).not.toBe(ids[1]);
+    expect(candle.tags).toEqual(["Candles", "B2B"]); // the Tags column was not in the file
+    void csv;
+  });
+
+  it("pictures: a new address is added, one already on the product is recognised by its file name, one left out is removed", async () => {
+    const { a, candle } = await catalogue();
+    const job = await upload(a, edit(await exported(a), (rows) => {
+      const lines = rows.filter((x) => x["URL handle"] === "ribbed-pillar-candle");
+      lines[0]["Product image URL"] = "https://pics.ashnur.example/uploads/candle-1.jpg"; // the same file name as the first picture
+      lines[1]["Product image URL"] = "https://pics.ashnur.example/candle-new.jpg"; lines[1]["Image alt text"] = "New angle";
+    }));
+    expect(job.rows.find((r) => r.state === "valid")?.fields).toEqual(expect.arrayContaining([expect.stringMatching(/Media|Picture/i)]));
+    await run(a, job.id);
+    expect(candle.media.map((m) => [m.id === "gid://shopify/MediaImage/1", m.type, m.alt || null])).toEqual([[true, "IMAGE", "Green candle"], [false, "IMAGE", "New angle"], [false, "EXTERNAL_VIDEO", null]]);
+    expect(candle.media[1].url).toContain("candle-new.jpg");
+    expect(candle.variants[0].mediaId).toBeNull(); // its picture is no longer on the product
+
+    const bad = await upload(a, file([{ "URL handle": "ribbed-pillar-candle", "Product image URL": "http://pics.ashnur.example/plain-http.jpg" }, { "URL handle": "ribbed-pillar-candle", "Product image URL": "https://127.0.0.1/x.jpg" }]));
+    expect(bad.rows[0]).toMatchObject({ state: "invalid", messages: [{ row: 2, column: "Product image URL", message: expect.stringContaining("https://") }, { row: 3, column: "Product image URL", message: expect.stringContaining("https://") }] });
+  });
+});
+
+describe("the job", () => {
+  it("carries on after a restart from where it was, without making anything twice; it can be stopped and started again", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    const rows = Array.from({ length: 6 }, (_, i) => ({ Title: `Bowl ${i + 1}`, "URL handle": `bowl-${i + 1}`, Price: "10", Status: "draft" }));
+    const preview = await upload(a, file(rows));
+    expect(preview.valid).toBe(6);
+
+    // The app stops after two products: the job says "running", four rows still wait, and nothing is working on it.
+    await db.productImportJob.update({ where: { id: preview.id }, data: { state: "running", startedAt: new Date() } });
+    await db.productImportRow.updateMany({ where: { jobId: preview.id, position: { gt: 2 } }, data: { state: "waiting" } });
+    await db.productImportRow.updateMany({ where: { jobId: preview.id, position: { lte: 2 } }, data: { state: "created" } });
+    await resumeImports(db, a.scope);
+    await importSettled(preview.id);
+    const done = (await loadImport(db, a.scope, preview.id))!;
+    expect(done.state).toBe("done");
+    expect(done.rows.map((r) => r.state)).toEqual(Array(6).fill("created"));
+    expect([...store.products.values()].map((p) => p.title).sort()).toEqual(["Bowl 3", "Bowl 4", "Bowl 5", "Bowl 6"]);
+
+    // Stopped before confirming, then checked again.
+    const next = await upload(a, file([{ Title: "Bowl 7", "URL handle": "bowl-7", Price: "10", Status: "draft" }]));
+    expect(await stopImport(db, a.me, next.id)).toEqual({ ok: true });
+    expect((await loadImport(db, a.scope, next.id))!).toMatchObject({ state: "stopped", error: "You stopped this import." });
+    expect(await confirmImport(db, a.me, next.id)).toMatchObject({ ok: false });
+    expect(await restartImport(db, a.me, next.id)).toEqual({ ok: true });
+    await importSettled(next.id);
+    expect((await loadImport(db, a.scope, next.id))!.state).toBe("ready");
+
+    // One import at a time for a vendor.
+    await db.productImportJob.update({ where: { id: next.id }, data: { state: "running" } });
+    expect(await startImport(db, a.me, { name: "x.csv", bytes: file([lamp()]) })).toMatchObject({ ok: false, error: expect.stringContaining("still running") });
+    await db.productImportJob.update({ where: { id: next.id }, data: { state: "stopped" } });
+  });
+
+  it("when Setu Store can't reach Shopify the job stops with a plain message and can be started again", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    configureProductAdmin(async () => { throw new Error("no offline session"); });
+    const r = await startImport(db, a.me, { name: "p.csv", bytes: file([lamp()]) });
+    if (!r.ok) throw new Error(r.error);
+    await importSettled(r.jobId);
+    expect((await loadImport(db, a.scope, r.jobId))!).toMatchObject({ state: "stopped", error: expect.stringContaining("could not be reached") });
+    configureProductAdmin(async () => store.graphql);
+    expect(await restartImport(db, a.me, r.jobId)).toEqual({ ok: true });
+    await importSettled(r.jobId);
+    expect((await loadImport(db, a.scope, r.jobId))!).toMatchObject({ state: "ready", valid: 1 });
+
+    // A product Shopify refuses during the import is reported on its own; the others go through.
+    const two = await upload(a, file([lamp(), lamp({ Title: "Second Lamp", "URL handle": "second-lamp" })]));
+    store.fail("SetuProductSet", "userError");
+    const done = await run(a, two.id);
+    expect(done).toMatchObject({ state: "done", created: 1, failed: 1 });
+    expect(done.rows.map((x) => [x.state, x.messages[0]?.message ?? null])).toEqual([["failed", "Shopify did not accept the product: Shopify refused this"], ["created", null]]);
+    expect(parseCsv((await errorReport(db, a.scope, two.id))!.csv).slice(1).map((l) => l.at(-1))).toEqual(["Shopify did not accept the product: Shopify refused this"]);
+  });
+
+  it("test 7: only the vendor's own people with edit access can import, and an upload is the vendor's alone", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    const u = await owner("Urban Store", "owner@urban.example");
+    const job = await upload(a, file([lamp()]));
+
+    // Another vendor: the upload does not exist for them.
+    expect(await loadImport(db, u.scope, job.id)).toBeNull();
+    expect(await errorReport(db, u.scope, job.id)).toBeNull();
+    expect(await confirmImport(db, u.me, job.id)).toEqual({ ok: false, error: "This import was not found." });
+    expect(await stopImport(db, u.me, job.id)).toMatchObject({ ok: false });
+    expect(await listImports(db, u.scope)).toEqual([]);
+    type Fn = (x: { request: Request; params: Record<string, string>; context: unknown }) => Promise<unknown>;
+    const status = async (fn: unknown, path: string, cookie: string, params = {}, init: RequestInit = {}) => {
+      try { await (fn as Fn)({ request: new Request("https://portal.test" + path, { ...init, headers: { Cookie: cookie } }), params, context: {} }); return 200; } catch (e) { if (e instanceof Response) return e.status; throw e; }
+    };
+    expect(await status(jobPage.loader, `/portal/products/import/${job.id}`, u.cookie, { jobId: job.id })).toBe(404);
+    expect(await status(errorsPage.loader, `/portal/products/import/${job.id}/errors`, u.cookie, { jobId: job.id })).toBe(404);
+    expect(await status(jobPage.loader, `/portal/products/import/${job.id}`, "", { jobId: job.id })).toBe(302);
+    expect(await status(templatePage.loader, "/portal/products/import/template", "")).toBe(302);
+    expect((await loadImport(db, a.scope, job.id))!.state).toBe("ready");
+
+    // View access: can look, can't upload, confirm or stop.
+    const added = await addStaff(db, a.me, { email: "viewer@ashnur.example", name: "Viewer", access: "view" });
+    if (!added.ok) throw new Error(added.error);
+    await resetPassword(db, await createInviteLink(db, added.userId, { shop }), PW, { shop });
+    const s = await signIn(db, "viewer@ashnur.example", PW, { shop });
+    if (!s.ok) throw new Error("viewer can't sign in");
+    const id = await getIdentity(db, shop, s.token);
+    const viewer = { shop, user: id!.user, vendor: id!.vendor! } as Me;
+    expect(await startImport(db, viewer, { name: "x.csv", bytes: file([lamp()]) })).toMatchObject({ ok: false, error: expect.stringContaining("view access") });
+    expect(await confirmImport(db, viewer, job.id)).toMatchObject({ ok: false, error: expect.stringContaining("view access") });
+    expect(await status(jobPage.loader, `/portal/products/import/${job.id}`, cookieOf(s.token), { jobId: job.id })).toBe(200);
+
+    // The uploader loses edit access while the import waits: it stops instead of running under their name.
+    await db.vendorUser.update({ where: { id: a.me.user.id }, data: { status: "disabled" } }).catch(() => db.vendor.update({ where: { id: a.vendor.id }, data: { status: "paused" } }));
+    await db.productImportJob.update({ where: { id: job.id }, data: { state: "running", startedAt: new Date() } });
+    await db.productImportRow.updateMany({ where: { jobId: job.id }, data: { state: "waiting" } });
+    await resumeImports(db, a.scope);
+    await importSettled(job.id);
+    expect((await loadImport(db, a.scope, job.id))!).toMatchObject({ state: "stopped", error: expect.stringContaining("can no longer change products") });
+    expect(store.products.size).toBe(0);
+  });
+
+  it("the pages: upload through the real action, the preview page, and the template", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    const body = new FormData();
+    body.set("file", new File([file([diya(), diyaTier2, { Title: "", "URL handle": "x", Price: "1" }])], "my products.csv", { type: "text/csv" }));
+    let location = "";
+    try { await uploadPage.action({ request: new Request("https://portal.test/portal/products/import", { method: "POST", headers: { Cookie: a.cookie }, body }), params: {}, context: {} } as never); } catch (e) { location = (e as Response).headers.get("Location") ?? ""; }
+    const jobId = location.split("/").pop()!;
+    expect(location).toBe(`/portal/products/import/${jobId}`);
+    await importSettled(jobId);
+
+    who.data = await jobPage.loader({ request: new Request(`https://portal.test${location}`, { headers: { Cookie: a.cookie } }), params: { jobId }, context: {} } as never);
+    const html = renderToStaticMarkup(createElement(jobPage.default));
+    for (const part of ["my products.csv", "The file is checked. Nothing has been changed yet.", "Import 1 product", "New product, sent for approval", "Row 4, Title: Enter a title.", "Left out", "The Vendor column is not read.", "Error report"]) expect(html).toContain(part);
+
+    // The page as plain HTML, to look at: .cache/portal-preview/product-import-preview.html
+    mkdirSync(".cache/portal-preview", { recursive: true });
+    writeFileSync(".cache/portal-preview/product-import-preview.html", `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>${readFileSync("app/styles/portal.css", "utf8")}</style><body><main class="vp-main"><div class="vp-page">${html}</div></main>`);
+
+    who.data = await uploadPage.loader({ request: new Request("https://portal.test/portal/products/import", { headers: { Cookie: a.cookie } }), params: {}, context: {} } as never);
+    who.action = { error: "Choose a CSV file first." };
+    const page = renderToStaticMarkup(createElement(uploadPage.default));
+    for (const part of ["Import products from a CSV file", "Upload and check", "Template with an example", "my products.csv", "Checked, waiting for you", "Choose a CSV file first.", "Nothing is imported straight to Active"]) expect(page).toContain(part);
+
+    // The template is itself a file that passes the check (its example pictures are placeholders).
+    const template = await upload(a, Buffer.from(importTemplate(), "utf8"));
+    expect(template.rows[0]).toMatchObject({ state: "valid", outcome: "New product, saved as a draft", title: "Example Brass Diya, set of 4" });
+    const noFile = await uploadPage.action({ request: new Request("https://portal.test/portal/products/import", { method: "POST", headers: { Cookie: a.cookie }, body: new FormData() }), params: {}, context: {} } as never);
+    expect(noFile).toEqual({ error: "Choose a CSV file first." });
+  });
+});

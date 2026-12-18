@@ -992,8 +992,11 @@ model ProductImportJob {
   uploadedBy   String
   fileName     String
   state        ImportJobState     @default(checking)
-  error        String? // why the whole file was refused
+  error        String? // why the whole file was refused, or why the job stopped
+  headers      String[]           @default([]) // the file's header row, for the error report
+  notes        String[]           @default([]) // things the vendor should know about the whole file (columns that are not read, ...)
   total        Int                @default(0)
+  checked      Int                @default(0) // products checked so far, while the state is "checking"
   valid        Int                @default(0)
   invalid      Int                @default(0)
   created      Int                @default(0)
