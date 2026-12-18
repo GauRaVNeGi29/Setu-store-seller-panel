@@ -481,3 +481,14 @@ export async function searchCategories(graphql: AdminGraphql, search: string): P
   const data = await call<{ taxonomy: { categories: { nodes: { id: string; fullName: string }[] } } | null }>(graphql, CATEGORY_SEARCH, { search });
   return (data.taxonomy?.categories.nodes ?? []).map((c) => ({ id: c.id, name: c.fullName }));
 }
+
+const HANDLE_LOOKUP = `#graphql
+  query SetuProductHandle($handle: String!) {
+    productByIdentifier(identifier: { handle: $handle }) { id vendor }
+  }`;
+
+/** Whose product, if anyone's, has this page address. Only the id and the Vendor are read. */
+export async function productAtHandle(graphql: AdminGraphql, handle: string): Promise<{ id: bigint; vendor: string } | null> {
+  const data = await call<{ productByIdentifier: { id: string; vendor: string } | null }>(graphql, HANDLE_LOOKUP, { handle });
+  return data.productByIdentifier ? { id: idOf(data.productByIdentifier.id), vendor: data.productByIdentifier.vendor } : null;
+}

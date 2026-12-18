@@ -85,6 +85,7 @@ export default function MyProducts() {
               <IconDownload />{filtered ? `Export this list (${d.total})` : "Export all as CSV"}
             </a>
           )}
+          <Link className="vp-btn vp-btn--quiet" to="/portal/products/import">Import</Link>
           {d.canAdd && <Link className="vp-btn" to="/portal/products/new">Add product</Link>}
         </div>
       </div>

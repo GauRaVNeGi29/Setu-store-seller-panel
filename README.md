@@ -35,7 +35,7 @@ Custom Shopify app that will give Setu Store's vendors a secure place to see the
 | Reviews (rules, seller page, team controls) | `app/lib/reviews/`, `app/routes/portal.reviews.tsx`, `app/routes/app.vendor.tsx` |
 | Store settings (delivery time) | `app/routes/app.orders.tsx`, `app/lib/settings/`, `app/lib/vendors/shipping.ts` |
 | Vendor products, step 1 of 7 (no pages yet): status rules, Shopify product layer, product index, product webhooks | `app/lib/products/`, `app/routes/webhooks.products.tsx` |
-| Tests (476): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list, CSV export and product form, the team's product review | `tests/` |
+| Tests (492): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list, CSV export, product form and CSV import, the team's product review | `tests/` |
 
 ## The app in Shopify admin
 
@@ -230,7 +230,7 @@ order value. The cart already reads the minimum from there. Business documents n
 Vendors will add and edit their own products in the seller panel, and the team approves them in the admin app. The full
 plan and the owner's ten decisions are in the project doc *Vendor product management and approval: audit and architecture
 plan*. Built in seven steps; **steps 1 (foundation), 2 (the vendor's product list and CSV export), 3 (the product
-form) and 4 (the team's review pages) are in**. CSV import is next.
+form), 4 (the team's review pages) and 5 (CSV import) are in**. Adding and editing several products at once is next.
 
 - **Where things live.** Product data stays in Shopify only. The app keeps the *marketplace status* and the review
   history in its own tables (`MarketplaceProduct`, `ProductSubmission`), plus import jobs (`ProductImportJob`,
@@ -276,6 +276,23 @@ form) and 4 (the team's review pages) are in**. CSV import is next.
     upload storage, and tied to the vendor by a signed ticket; the app keeps no copy.
   - Not in yet: quick actions on list rows and on many rows at once (step 6); the extra fields (Plating, Birthstone)
     come with the category attributes, after the core system.
+- **CSV import** (`/portal/products/import`; `import.server.ts`): upload → check in the background → preview → confirm
+  → import in the background → summary and error report.
+  - The file is Shopify's product CSV (the panel's own export, or one from Shopify admin; Shopify's current column
+    names and its older ones). Up to 5,000 products (products, not variants) and 25 MB in one file; three products
+    are checked or imported side by side.
+  - Every product goes through the form's save (`saveMyProduct`), first as a check that writes nothing, then for real.
+    So the form's checks and the approval rules apply as they are: nothing is imported as Active, the Vendor,
+    Published and Cost per item columns are not read, and a product is matched by URL handle among the vendor's own
+    products only (or to the product an earlier upload of that handle made).
+  - A column not in the file leaves that data alone; an empty cell clears it. Status `draft` saves a draft, anything
+    else sends the product for approval. Pictures are https addresses that Shopify fetches; one whose file name is
+    already on the product counts as the same picture.
+  - The preview names each problem by row and column. Invalid products are left out; the error report is those rows
+    with an Error column, ready to fix and upload again.
+  - The job's rows are in the database, so it carries on after a restart when the vendor opens the page; it stops if
+    the uploader loses edit access. One import at a time per vendor.
+  - Migration `20261218100000_product_import_progress` (additive: three columns on `ProductImportJob`).
 - **The team's pages** (admin app → **Products**; `team.server.ts`, `app.products.tsx`, `app.products_.$id.tsx`):
   - Tabs: Requires approval (longest wait first), Disapproved, Problems, Deleted by vendor, and **Find any product**
     (every vendor, any status). Tick products to approve, disapprove with one reason, or set a status together.

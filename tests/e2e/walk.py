@@ -788,6 +788,33 @@ async def main():
         r = await rv.request.get(B + "/portal/products/doesnotexist")
         check("Product form", "A product id that is not the vendor's own is not found", r.status in (404, 503), str(r.status))
 
+        # ------------------------------------------------------------ product import
+        await go(rv, "/portal/products")
+        await rv.locator("a.vp-btn", has_text="Import").click(); await settle(rv)
+        body = await text(rv)
+        check("Product import", "Import opens the upload page with the steps and the starting files",
+              rv.url.endswith("/portal/products/import") and all(x in body for x in ["Import products from a CSV file", "Upload and check", "Your products as CSV", "Template with an example", "No file has been uploaded yet."]), rv.url)
+        r = await rv.request.get(B + "/portal/products/import/template")
+        tpl = await r.text()
+        check("Product import", "The template downloads as a CSV with the columns and an example product",
+              r.status == 200 and "attachment" in r.headers.get("content-disposition", "") and "URL handle" in tpl and "Order Quantity" in tpl and "Vendor" not in tpl.splitlines()[0], str(r.status))
+        await rv.set_input_files("#import-file", {"name": "notes.csv", "mimeType": "text/csv", "buffer": b"Name,Amount\r\nA,1\r\n"})
+        await rv.locator("button", has_text="Upload and check").click(); await settle(rv)
+        check("Product import", "A file that is not a product file is refused with the reason, and nothing is listed",
+              "does not look like a product file" in await text(rv) and "No file has been uploaded yet." in await text(rv))
+        await rv.set_input_files("#import-file", {"name": "two bowls.csv", "mimeType": "text/csv", "buffer": b"Title,URL handle,Price,Status\r\nBlue Bowl,blue-bowl,120,draft\r\nRed Bowl,red-bowl,abc,draft\r\n"})
+        await rv.locator("button", has_text="Upload and check").click(); await settle(rv)
+        await rv.wait_for_timeout(2600); await settle(rv)
+        body = await text(rv)
+        check("Product import", "An upload gets its own page; without a connection to the store it stops, says so, and can be started again",
+              "/portal/products/import/" in rv.url and "two bowls.csv" in body and "could not be reached" in body and await rv.locator("button", has_text="Check the file again").count() == 1 and "Blue Bowl" in body and "Red Bowl" in body, body[:300])
+        await rv.screenshot(path=f"{SHOTS}/product-import-job.png", full_page=True)
+        await go(rv, "/portal/products/import")
+        check("Product import", "The upload is listed under Your uploads", "two bowls.csv" in await text(rv) and "Stopped" in await text(rv))
+        await rv.screenshot(path=f"{SHOTS}/product-import.png", full_page=True)
+        r = await rv.request.get(B + "/portal/products/import/doesnotexist")
+        check("Product import", "An upload that is not the vendor's own is not found", r.status == 404, str(r.status))
+
         ph = await browser.new_context(**mob); pp = await ph.new_page(); watch(pp, "products-phone")
         await login(pp, "owner@urban.example", PW2)
         await go(pp, "/portal/products")
@@ -801,6 +828,8 @@ async def main():
         check("Product form", "On a phone the form fits the screen and the save bar sits above the tab bar",
               await pp.evaluate("document.documentElement.scrollWidth <= window.innerWidth") and bar and tabs and bar["y"] + bar["height"] <= tabs["y"] + 1, f"{bar} {tabs}")
         await pp.screenshot(path=f"{SHOTS}/product-form-phone.png")
+        await go(pp, "/portal/products/import")
+        check("Product import", "On a phone the import page fits the screen", await pp.evaluate("document.documentElement.scrollWidth <= window.innerWidth") and await pp.locator("#import-file").is_visible())
         await ph.close()
         await rc.close()
 

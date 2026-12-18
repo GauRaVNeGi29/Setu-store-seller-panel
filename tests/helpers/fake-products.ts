@@ -30,7 +30,7 @@ export const LOCATION = "gid://shopify/Location/1";
 export const RINGS = "gid://shopify/TaxonomyCategory/aa-6-9";
 const CATEGORY_NAMES: Record<string, string> = { [RINGS]: "Apparel & Accessories > Jewelry > Rings" };
 
-type Failure = "throttled" | "network" | "userError" | "topLevel";
+type Failure = "throttled" | "network" | "userError" | "topLevel" | "variantLimit";
 
 export function fakeProductStore(opts: { pos?: boolean } = {}) {
   const products = new Map<string, FakeProduct>();
@@ -40,6 +40,9 @@ export function fakeProductStore(opts: { pos?: boolean } = {}) {
   let seq = 1000, clock = Date.parse("2026-12-17T06:00:00Z");
   const next = (kind: string) => `gid://shopify/${kind}/${++seq}`;
   const tick = () => new Date((clock += 1000)).toISOString();
+  // Like Shopify, a picture fetched from somewhere else is kept under Shopify's own address, with its file name.
+  const rehost = (source: string, type: string) =>
+    type !== "IMAGE" || !/^https:\/\//.test(source) || source.includes("shopify.example") ? source : `https://cdn.shopify.example/s/files/1/0001/files/${source.split(/[?#]/)[0].split("/").pop()}?v=1`;
   const handleize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
   /** Puts a product straight into the store, as if it had been made in Shopify admin. */
@@ -101,6 +104,8 @@ export function fakeProductStore(opts: { pos?: boolean } = {}) {
       if (Number.isNaN(Number(x.price)) || Number(x.price) < 0) errors.push({ field: ["input", "variants", String(i), "price"], message: "Price must be a number of 0 or more", code: "INVALID" });
       if (x.id && !p?.variants.some((old) => old.id === x.id)) errors.push({ field: ["input", "variants", String(i), "id"], message: "Variant does not exist", code: "INVALID" });
     }
+    // An address belongs to one product: a given one that is taken is refused.
+    if ("handle" in input && [...products.values()].some((x) => x !== p && x.handle === String(input.handle))) errors.push({ field: ["input", "handle"], message: "Handle has already been taken", code: "TAKEN" });
     if (errors.length) return { product: null, userErrors: errors }; // nothing is saved
 
     const fresh = !p;
@@ -110,14 +115,20 @@ export function fakeProductStore(opts: { pos?: boolean } = {}) {
     if ("tags" in input) p.tags = [...(input.tags as string[])];
     if ("category" in input) p.category = (input.category as string) ?? null;
     if ("seo" in input) p.seo = { title: null, description: null, ...(input.seo as object) };
+    // An address Shopify makes up itself gets a number added when it is taken.
+    const taken = (h: string) => [...products.values()].some((x) => x !== p && x.handle === h);
     if ("handle" in input) p.handle = String(input.handle);
-    else if (fresh) p.handle = handleize(p.title);
+    else if (fresh) {
+      let h = handleize(p.title), k = 0;
+      while (taken(h)) h = `${handleize(p.title)}-${++k}`;
+      p.handle = h;
+    }
     if ("collections" in input) p.collections = [...(input.collections as string[])];
     if ("productOptions" in input) p.options = (input.productOptions as { name: string; values: { name: string }[] }[]).map((o) => ({ name: o.name, values: o.values.map((x) => x.name) }));
     if ("files" in input) {
       const old = new Map(p.media.map((m) => [m.id, m]));
       p.media = (input.files as { id?: string; originalSource?: string; alt?: string; contentType?: string }[]).map((f) =>
-        f.id && old.has(f.id) ? { ...old.get(f.id)!, alt: f.alt ?? null } : { id: next("MediaImage"), alt: f.alt ?? null, url: f.originalSource ?? "", type: f.contentType ?? "IMAGE" });
+        f.id && old.has(f.id) ? { ...old.get(f.id)!, alt: f.alt ?? null } : { id: next("MediaImage"), alt: f.alt ?? null, url: rehost(f.originalSource ?? "", f.contentType ?? "IMAGE"), type: f.contentType ?? "IMAGE" });
     }
     if (vs) {
       const old = new Map(p.variants.map((x) => [x.id, x]));
@@ -156,6 +167,7 @@ export function fakeProductStore(opts: { pos?: boolean } = {}) {
     const how = failures.get(op)?.shift();
     if (how === "network") throw new Error("fetch failed");
     if (how === "throttled") return json({ errors: [{ message: "Throttled", extensions: { code: "THROTTLED" } }] });
+    if (how === "variantLimit") return json({ errors: [{ message: "Daily variant creation limit reached. Please try again later.", extensions: { code: "VARIANT_THROTTLE_EXCEEDED" } }] });
     if (how === "topLevel") return json({ errors: [{ message: "Internal error", extensions: { code: "INTERNAL_SERVER_ERROR" } }] });
     const refused = how === "userError" ? [{ field: ["base"], message: "Shopify refused this", code: "INVALID" }] : null;
 
@@ -216,6 +228,10 @@ export function fakeProductStore(opts: { pos?: boolean } = {}) {
         if (refused) return data({ productDelete: { deletedProductId: null, userErrors: refused } });
         if (!products.delete(id)) return data({ productDelete: { deletedProductId: null, userErrors: [{ field: ["id"], message: "Product does not exist" }] } });
         return data({ productDelete: { deletedProductId: id, userErrors: [] } });
+      }
+      case "SetuProductHandle": {
+        const hit = [...products.values()].find((x) => x.handle === v.handle);
+        return data({ productByIdentifier: hit ? { id: hit.id, vendor: hit.vendor } : null });
       }
       case "SetuSyncPrimaryLocation":
         return data({ locations: { nodes: [{ id: LOCATION }] } });

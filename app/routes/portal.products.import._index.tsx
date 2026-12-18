@@ -1,0 +1,105 @@
+import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
+import { Form, Link, redirect, useActionData, useLoaderData, useNavigation } from "react-router";
+import db from "../db.server";
+import { isFilePicked } from "../lib/files/files.server";
+import { requireVendor } from "../lib/portal/context.server";
+import { day } from "../lib/portal/format";
+import { IconBack, IconDownload } from "../lib/portal/icons";
+import { IMPORT_MAX_BYTES, IMPORT_MAX_MB, IMPORT_MAX_PRODUCTS, listImports, resumeImports, startImport } from "../lib/products/import.server";
+import { canEdit } from "../lib/vendors/team.server";
+
+/**
+ * /portal/products/import – upload a product CSV, and the vendor's earlier
+ * uploads. The file is checked first and nothing is changed until the vendor
+ * has seen the preview and confirmed.
+ */
+export const loader = async ({ request }: LoaderFunctionArgs) => {
+  const me = await requireVendor(request);
+  const scope = { shop: me.shop, vendorId: me.vendor.id };
+  await resumeImports(db, scope);
+  return { imports: await listImports(db, scope), canImport: canEdit(me), maxProducts: IMPORT_MAX_PRODUCTS, maxMb: IMPORT_MAX_MB };
+};
+
+export const action = async ({ request }: ActionFunctionArgs) => {
+  const me = await requireVendor(request);
+  if (Number(request.headers.get("Content-Length") ?? 0) > IMPORT_MAX_BYTES + 64 * 1024) return { error: `The file is larger than ${IMPORT_MAX_MB} MB. Split it into smaller files.` };
+  let file: FormDataEntryValue | null;
+  try {
+    file = (await request.formData()).get("file");
+  } catch {
+    return { error: "The file did not arrive whole. Try again." };
+  }
+  if (!isFilePicked(file)) return { error: "Choose a CSV file first." };
+  const r = await startImport(db, me, { name: file.name, bytes: Buffer.from(await file.arrayBuffer()) });
+  if (!r.ok) return { error: r.error };
+  throw redirect(`/portal/products/import/${r.jobId}`);
+};
+
+const STATE_TEXT: Record<string, string> = { checking: "Being checked", ready: "Checked, waiting for you", running: "Importing", done: "Finished", stopped: "Stopped" };
+
+export default function ImportProducts() {
+  const d = useLoaderData<typeof loader>();
+  const a = useActionData<typeof action>();
+  const busy = useNavigation().state === "submitting";
+  return (
+    <>
+      <Link className="vp-back" to="/portal/products"><IconBack />Products</Link>
+      <section className="vp-panel" aria-labelledby="import-title">
+        <div className="vp-panel-head"><h1 className="vp-h2" id="import-title">Import products from a CSV file</h1></div>
+        <div className="vp-panel-body vp-import-intro">
+          <ol className="vp-import-steps">
+            <li><b>Start from a file.</b> Use your own products as exported from here, or the template. The columns are the ones Shopify&apos;s product CSV uses.</li>
+            <li><b>Upload it.</b> The file is checked and you see what would be added, changed or left out, row by row. Nothing changes yet.</li>
+            <li><b>Confirm.</b> The products are imported. New ones and changes that need it go to Setu Store for approval, as they do from the form.</li>
+          </ol>
+          <p className="vp-import-files">
+            <a className="vp-btn vp-btn--quiet" href="/portal/products/export" download><IconDownload />Your products as CSV</a>
+            <a className="vp-btn vp-btn--quiet" href="/portal/products/import/template" download><IconDownload />Template with an example</a>
+          </p>
+          {d.canImport ? (
+            <Form method="post" encType="multipart/form-data" className="vp-import-form">
+              <div className="vp-field">
+                <label htmlFor="import-file">CSV file</label>
+                <input className="vp-input vp-file" id="import-file" name="file" type="file" accept=".csv,text/csv" required aria-describedby="import-hint" aria-invalid={a?.error ? true : undefined} />
+                <p className="vp-hint" id="import-hint">Up to {d.maxProducts.toLocaleString("en-IN")} products and {d.maxMb} MB in one file. From Excel, save as “CSV UTF-8”.</p>
+                {a?.error && <p className="vp-field-error" role="alert">{a.error}</p>}
+              </div>
+              <button className="vp-btn" type="submit" disabled={busy}>{busy ? "Uploading…" : "Upload and check"}</button>
+            </Form>
+          ) : <p className="vp-msg vp-msg--todo">You have view access, so you can see imports but not start one.</p>}
+          <details className="vp-import-rules">
+            <summary>How the file is read</summary>
+            <ul>
+              <li>A product is matched to one of yours by its <b>URL handle</b>. A match is updated; anything else is added as new.</li>
+              <li><b>Status</b>: draft saves a draft. Any other value sends the product for approval. Nothing is imported straight to Active.</li>
+              <li>A new title, price, MSRP or stock on a product that is on sale goes live at once. Any other change takes it off sale until it is approved.</li>
+              <li>A column that is not in the file leaves that data as it is. An empty cell in a column that is there clears the value.</li>
+              <li>Pictures are given as web addresses starting with https://. Setu Store fetches them. A picture whose file name is already on the product counts as the same picture, so give a replacement a new file name.</li>
+              <li>The Vendor, Published and Cost per item columns are not read.</li>
+            </ul>
+          </details>
+        </div>
+      </section>
+
+      <section className="vp-panel" aria-labelledby="imports-title">
+        <div className="vp-panel-head"><h2 className="vp-h2" id="imports-title">Your uploads</h2></div>
+        {d.imports.length === 0 ? <div className="vp-empty"><p>No file has been uploaded yet.</p></div> : (
+          <table className="vp-table">
+            <thead><tr><th scope="col">File</th><th scope="col">Uploaded</th><th scope="col">State</th><th scope="col" className="r">Products</th><th scope="col">Result</th></tr></thead>
+            <tbody>
+              {d.imports.map((j) => (
+                <tr key={j.id}>
+                  <td><Link to={`/portal/products/import/${j.id}`}><b>{j.fileName}</b></Link></td>
+                  <td>{day(j.createdAt)}<div className="vp-small">{j.uploadedBy}</div></td>
+                  <td>{STATE_TEXT[j.state] ?? j.state}</td>
+                  <td className="r">{j.total}</td>
+                  <td>{j.state === "done" || j.created + j.updated + j.failed > 0 ? `${j.created} added, ${j.updated} updated, ${j.unchanged} unchanged${j.failed + j.invalid ? `, ${j.failed + j.invalid} not imported` : ""}` : "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </>
+  );
+}
