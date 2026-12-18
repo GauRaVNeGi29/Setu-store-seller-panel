@@ -9,7 +9,7 @@ import { addVendorUser, enableVendor } from "../app/lib/vendors/vendors.server";
 import { addStaff } from "../app/lib/vendors/team.server";
 import { EXPORT_COLUMNS, parseCsv } from "../app/lib/products/csv";
 import { fillIndex } from "../app/lib/products/index.server";
-import { IMPORT_MAX_BYTES, IMPORT_MAX_PRODUCTS, configureImport, confirmImport, errorReport, importSettled, importTemplate, importTemplateXlsx, listImports, loadImport, readImportFile, restartImport, resumeImports, startImport, stopImport } from "../app/lib/products/import.server";
+import { type ImportMode, IMPORT_MAX_BYTES, IMPORT_MAX_PRODUCTS, configureImport, confirmImport, errorReport, importSettled, importTemplate, importTemplateXlsx, listImports, loadImport, readImportFile, restartImport, resumeImports, startImport, stopImport } from "../app/lib/products/import.server";
 import { configureProductAdmin, exportCsv, exportTargets, productAdmin, resetVendorReads } from "../app/lib/products/portal.server";
 import { configureProductCalls, resetChannelCache } from "../app/lib/products/shopify.server";
 import { approveProduct } from "../app/lib/products/team.server";
@@ -82,8 +82,8 @@ function file(rows: Record<string, string>[], headers?: string[]) {
   return Buffer.from([cols.map(q).join(","), ...rows.map((r) => cols.map((c) => q(r[c] ?? "")).join(","))].join("\r\n") + "\r\n", "utf8");
 }
 /** Uploads a file and waits for the check. */
-async function upload(a: Owner, bytes: Buffer, name = "products.csv") {
-  const r = await startImport(db, a.me, { name, bytes });
+async function upload(a: Owner, bytes: Buffer, name = "products.csv", mode?: ImportMode) {
+  const r = await startImport(db, a.me, { name, bytes }, mode);
   if (!r.ok) throw new Error(r.error);
   await importSettled(r.jobId);
   return (await loadImport(db, a.scope, r.jobId))!;
@@ -134,9 +134,14 @@ describe("reading the file", () => {
 
   it("refuses what can't be a product file, with a reason a person can act on", async () => {
     const a = await owner("Ashnur", "nusrat@ashnur.example");
-    const tryFile = async (bytes: Buffer) => { const r = await startImport(db, a.me, { name: "x.csv", bytes }); return r.ok ? "accepted" : r.error; };
+    const tryFile = async (bytes: Buffer) => { const r = await startImport(db, a.me, { name: "x.csv", bytes }); return r.ok ? (r.mapping ? "columns to match" : "accepted") : r.error; };
     expect(await tryFile(Buffer.alloc(0))).toBe("The file is empty.");
-    expect(await tryFile(Buffer.from("Name,Amount\r\nA,1\r\n"))).toContain("does not look like a product file");
+    // Read on its own, a file without the import's column names is not a product file…
+    expect(readImportFile("Name,Amount\r\nA,1\r\n")).toMatchObject({ ok: false, needsMapping: true, error: expect.stringContaining("does not look like a product file") });
+    // …so an upload of one waits for the seller to match its columns (tests/products-mapping.db.test.ts); nothing is checked or changed.
+    expect(await tryFile(Buffer.from("Name,Amount\r\nA,1\r\n"))).toBe("columns to match");
+    expect(await db.productImportRow.count({ where: { job: { shop } } })).toBe(0);
+    expect(await tryFile(Buffer.from("Name,Amount\r\n"))).toContain("does not look like a product file");
     expect(await tryFile(Buffer.from("Title,Price\r\n"))).toBe("The file has a header row but no products.");
     expect(await tryFile(Buffer.from("Title,Price,Variant Price\r\nA,1,2\r\n"))).toBe("Two columns mean the same thing: “Price” and “Variant Price”. Keep one of them.");
     expect(await tryFile(Buffer.from("Barcode,Barcodes,Title\r\n1,2,A\r\n"))).toContain("Two columns mean the same thing");
@@ -145,7 +150,8 @@ describe("reading the file", () => {
     expect(await tryFile(Buffer.from([0x54, 0x69, 0x74, 0x6c, 0x65, 0x0a, 0xe9, 0xe8, 0x0a]))).toContain("not saved as UTF-8");
     expect(await tryFile(Buffer.concat([Buffer.from("Title\r\n"), Buffer.alloc(IMPORT_MAX_BYTES, "a")]))).toBe("The file is larger than 25 MB. Split it into smaller files.");
     expect(await tryFile(Buffer.from("Title,Price\r\n" + Array.from({ length: IMPORT_MAX_PRODUCTS + 1 }, (_, i) => `P${i},1`).join("\r\n")))).toContain("up to 5,000");
-    expect(await db.productImportJob.count({ where: { shop } })).toBe(0);
+    // Only the upload that waits for its columns exists; none of the refused files left anything behind.
+    expect((await db.productImportJob.findMany({ where: { shop } })).map((j) => j.state)).toEqual(["mapping"]);
     expect(sets()).toBe(0);
   });
 });
@@ -350,7 +356,7 @@ describe("Excel files", () => {
     expect(await tryFile(sparse)).toContain("more than 1,50,000 rows");
     // An empty workbook.
     expect(await tryFile(writeXlsx([]))).toBe("The file is empty.");
-    expect(await tryFile(writeXlsx([["Name", "Amount"], ["A", "1"]]))).toContain("the products must be on the first sheet");
+    expect(await tryFile(writeXlsx([["Name", "Amount"], ["A", "1"]]))).toBe("accepted"); // its own column names: it goes to the matching step
   });
 });
 
@@ -458,6 +464,127 @@ describe("existing products", () => {
 
     const bad = await upload(a, file([{ "URL handle": "ribbed-pillar-candle", "Product image URL": "http://pics.ashnur.example/plain-http.jpg" }, { "URL handle": "ribbed-pillar-candle", "Product image URL": "https://127.0.0.1/x.jpg" }]));
     expect(bad.rows[0]).toMatchObject({ state: "invalid", messages: [{ row: 2, column: "Product image URL", message: expect.stringContaining("https://") }, { row: 3, column: "Product image URL", message: expect.stringContaining("https://") }] });
+  });
+});
+
+describe("products the vendor already has: overwrite or add as new", () => {
+  const cup = (letter: string, over: Record<string, string> = {}) => ({ Title: `Cup ${letter}`, "URL handle": `cup-${letter.toLowerCase()}`, SKU: `CUP-${letter}`, Price: "10", Status: "draft", ...over });
+  const mine = (a: Owner) => [...store.products.values()].filter((p) => p.vendor === a.vendor.vendorName);
+
+  it("overwrite (the default): a product is matched by its URL handle, then by its SKU; it keeps its address and no duplicate is made", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    await run(a, (await upload(a, file([cup("A"), cup("B")]))).id);
+    expect(mine(a)).toHaveLength(2);
+
+    const preview = await upload(a, file([
+      cup("A", { "URL handle": "cup-a-renamed", Price: "12" }),          // another address, the same SKU
+      { Title: "Cup B, new name", SKU: "CUP-B", Price: "10", Status: "draft" }, // no address at all, the same SKU
+      cup("C"),                                                           // not one of the vendor's: new
+    ]));
+    expect(preview).toMatchObject({ mode: "overwrite", state: "ready", count: { new: 1, updates: 2 }, invalid: 0 });
+    expect(preview.rows.map((r) => [r.title, r.outcome])).toEqual([["Cup A", "Update, saved as a draft"], ["Cup B, new name", "Update, saved as a draft"], ["Cup C", "New product, saved as a draft"]]);
+    expect(preview.rows[0].notices).toEqual(["Matched to your product “Cup A” by the SKU “CUP-A”. It keeps its address “cup-a”."]);
+    expect(preview.rows[1].notices).toEqual(["Matched to your product “Cup B” by the SKU “CUP-B”."]);
+    expect(mine(a)).toHaveLength(2); // the check changed nothing
+
+    expect(await run(a, preview.id)).toMatchObject({ state: "done", created: 1, updated: 2, failed: 0 });
+    expect(mine(a).map((p) => [p.title, p.handle, p.variants[0].price]).sort()).toEqual([["Cup A", "cup-a", "12.00"], ["Cup B, new name", "cup-b", "10.00"], ["Cup C", "cup-c", "10.00"]]);
+    // The same file once more: every product is found again, nothing is added.
+    expect(await upload(a, file([cup("A", { "URL handle": "cup-a-renamed", Price: "12" }), { Title: "Cup B, new name", SKU: "CUP-B", Price: "10", Status: "draft" }, cup("C")]))).toMatchObject({ count: { new: 0, updates: 0 }, unchanged: 3 });
+  });
+
+  it("add as new: every product of the file becomes a new product, and nothing the vendor has is changed", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    await run(a, (await upload(a, file([cup("A"), cup("B")]))).id);
+    const before = JSON.stringify(mine(a));
+    const writes = sets();
+
+    const preview = await upload(a, file([cup("A", { Price: "99" }), cup("B", { Price: "99" })]), "again.csv", "add_new");
+    expect(preview).toMatchObject({ mode: "add_new", state: "ready", count: { new: 2, updates: 0 }, unchanged: 0, invalid: 0 });
+    expect(preview.rows[0].notices).toEqual(["You already have a product at the address “cup-a”. This one is added as a second product with a similar address."]);
+    expect(JSON.stringify(mine(a))).toBe(before);
+    expect(sets()).toBe(writes);
+
+    expect(await run(a, preview.id)).toMatchObject({ state: "done", created: 2, updated: 0 });
+    expect(mine(a).map((p) => [p.handle, p.variants[0].price]).sort()).toEqual([["cup-a", "10.00"], ["cup-a-1", "99.00"], ["cup-b", "10.00"], ["cup-b-1", "99.00"]]);
+    expect((await listImports(db, a.scope))[0]).toMatchObject({ fileName: "again.csv", mode: "add_new" });
+
+    // Now two of the vendor's products carry the SKU CUP-A. A row with another address can't say which one it means…
+    const unsure = await upload(a, file([cup("A", { "URL handle": "some-other-address", Price: "5" })]));
+    expect(unsure).toMatchObject({ invalid: 1, count: { new: 0, updates: 0 } });
+    expect(unsure.rows[0].messages).toEqual([{ row: 2, column: "SKU", message: expect.stringMatching(/^The SKU “CUP-A” is on more than one of your products \(“Cup A”, “Cup A”\).*URL handle.*Add everything as new products/) }]);
+    // …while the URL handle still does.
+    const sure = await upload(a, file([cup("A", { Price: "5" })]));
+    expect(sure.rows[0]).toMatchObject({ state: "valid", outcome: "Update, saved as a draft", notices: [] });
+    await run(a, sure.id);
+    expect(mine(a).map((p) => [p.handle, p.variants[0].price]).sort()).toEqual([["cup-a", "5.00"], ["cup-a-1", "99.00"], ["cup-b", "10.00"], ["cup-b-1", "99.00"]]);
+  });
+
+  it("two rows of one file never overwrite the same product, and two new products that share a SKU stay two products", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    await run(a, (await upload(a, file([cup("A")]))).id);
+
+    // Seven rows, so they are checked in more than one batch: the answer does not depend on which finishes first.
+    const preview = await upload(a, file([
+      cup("A", { "URL handle": "first-copy", Price: "11" }), cup("A", { "URL handle": "second-copy", Price: "12" }),
+      cup("D"), cup("E"), cup("F"),
+      cup("A", { Price: "13" }),                                         // the product's own address, but row 2 already has it
+      cup("G", { SKU: "SHARED" }), cup("H", { SKU: "SHARED" }),           // new to the vendor, the same SKU on both
+    ]));
+    expect(preview.rows.map((r) => r.state)).toEqual(["valid", "invalid", "valid", "valid", "valid", "invalid", "valid", "valid"]);
+    expect(preview.rows[1].messages[0]).toMatchObject({ row: 3, column: "SKU", message: expect.stringContaining("Row 2 of this file already overwrites your product “Cup A”") });
+    expect(preview.rows[5].messages[0]).toMatchObject({ row: 7, column: "URL handle", message: expect.stringContaining("Row 2 of this file already overwrites your product “Cup A”") });
+    expect(preview.count).toEqual({ new: 5, updates: 1 });
+
+    expect(await run(a, preview.id)).toMatchObject({ state: "done", created: 5, updated: 1, failed: 0 });
+    expect(mine(a).map((p) => [p.title, p.variants[0].sku, p.variants[0].price]).sort()).toEqual([
+      ["Cup A", "CUP-A", "11.00"], ["Cup D", "CUP-D", "10.00"], ["Cup E", "CUP-E", "10.00"], ["Cup F", "CUP-F", "10.00"], ["Cup G", "SHARED", "10.00"], ["Cup H", "SHARED", "10.00"],
+    ]);
+  });
+
+  it("a SKU never reaches into another vendor's products, nor into a product the vendor deleted", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    await owner("Urban Store", "owner@urban.example");
+    const theirs = store.seed({ title: "Urban Cup", vendor: "Urban Store" }, [{ sku: "CUP-A", price: "999.00" }]);
+    await fillIndex(db, store.graphql, shop, "test");
+
+    const preview = await upload(a, file([cup("A", { "URL handle": "my-cup" })]));
+    expect(preview.rows[0]).toMatchObject({ state: "valid", outcome: "New product, saved as a draft", notices: [] });
+    await run(a, preview.id);
+    expect(theirs).toMatchObject({ title: "Urban Cup", vendor: "Urban Store" });
+    expect(theirs.variants[0].price).toBe("999.00");
+    expect(mine(a)).toHaveLength(1);
+
+    // Deleted by the vendor: the same SKU makes a new product instead of bringing the deleted one back.
+    const made = await rowOf("Cup A");
+    await db.marketplaceProduct.update({ where: { id: made.id }, data: { deletedAt: new Date(), deletedBy: "test" } });
+    expect((await upload(a, file([cup("A", { "URL handle": "my-cup-two" })]))).rows[0]).toMatchObject({ state: "valid", outcome: "New product, saved as a draft" });
+  });
+
+  it("the choice is made on the upload page and checked on the server", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    const post = async (mode: string | null) => {
+      const body = new FormData();
+      body.set("file", new File([file([cup("A")])], "cups.csv", { type: "text/csv" }));
+      if (mode !== null) body.set("mode", mode);
+      try { return await uploadPage.action({ request: new Request("https://portal.test/portal/products/import", { method: "POST", headers: { Cookie: a.cookie }, body }), params: {}, context: {} } as never); } catch (e) { return (e as Response).headers.get("Location")!.split("/").pop()!; }
+    };
+    expect(await post("everything")).toEqual({ error: "Choose what to do with products you already have." });
+    expect(await db.productImportJob.count({ where: { shop } })).toBe(0);
+    const first = await post(null) as string; // an older page without the choice: the safe answer
+    await importSettled(first);
+    expect((await loadImport(db, a.scope, first))!.mode).toBe("overwrite");
+    await run(a, first);
+    const second = await post("add_new") as string;
+    await importSettled(second);
+    expect((await loadImport(db, a.scope, second))!).toMatchObject({ mode: "add_new", count: { new: 1, updates: 0 } });
+
+    who.data = await uploadPage.loader({ request: new Request("https://portal.test/portal/products/import", { headers: { Cookie: a.cookie } }), params: {}, context: {} } as never);
+    who.action = undefined;
+    const page = renderToStaticMarkup(createElement(uploadPage.default));
+    for (const part of ["Products in the file that you already have", "Overwrite my matching products", "Add everything as new products", 'name="mode" checked="" value="overwrite"', 'name="mode" value="add_new"', "Added as new products"]) expect(page).toContain(part);
+    who.data = await jobPage.loader({ request: new Request(`https://portal.test/portal/products/import/${second}`, { headers: { Cookie: a.cookie } }), params: { jobId: second }, context: {} } as never);
+    expect(renderToStaticMarkup(createElement(jobPage.default))).toContain("Uploaded with “Add everything as new products”");
   });
 });
 

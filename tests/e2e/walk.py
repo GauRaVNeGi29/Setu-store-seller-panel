@@ -792,6 +792,9 @@ async def main():
         await go(rv, "/portal/products")
         await rv.locator("a.vp-btn", has_text="Import").click(); await settle(rv)
         body = await text(rv)
+        check("Product import", "The upload page asks what to do with products the vendor already has, with overwrite chosen",
+              await rv.locator("#mode-overwrite").is_checked() and not await rv.locator("#mode-new").is_checked()
+              and all(x in body for x in ["Products in the file that you already have", "Overwrite my matching products", "Add everything as new products"]))
         check("Product import", "Import opens the upload page with the steps and the starting files",
               rv.url.endswith("/portal/products/import") and all(x in body for x in ["Import products from a CSV or Excel file", "Upload and check", "Your products as CSV", "Template for Excel", "Template as CSV", "No file has been uploaded yet."]), rv.url)
         r = await rv.request.get(B + "/portal/products/import/template")
@@ -808,19 +811,57 @@ async def main():
         check("Product import", "An Excel workbook is taken like a CSV file: its product is read and listed",
               "/portal/products/import/" in rv.url and "template.xlsx" in body and "Example Brass Diya, set of 4" in body, body[:200])
         await go(rv, "/portal/products/import")
-        await rv.set_input_files("#import-file", {"name": "notes.csv", "mimeType": "text/csv", "buffer": b"Name,Amount\r\nA,1\r\n"})
+        # A file with the seller's own column names: the columns are matched first.
+        supplier = b'Item Name,Code,Colour,MRP,Wholesale Price,Available,Photo,Remarks\r\nBrass Bell,BB-01,Gold,"1,200",800,Yes,https://pics.example/bell.jpg,fast seller\r\nBrass Bell,BB-02,Antique,"1,200",850,No,,\r\n'
+        await rv.set_input_files("#import-file", {"name": "supplier list.csv", "mimeType": "text/csv", "buffer": supplier})
         await rv.locator("button", has_text="Upload and check").click(); await settle(rv)
-        check("Product import", "A file that is not a product file is refused with the reason, and nothing is listed",
-              "does not look like a product file" in await text(rv) and "notes.csv" not in await rv.locator("section >> nth=1").inner_text())
+        body = await text(rv)
+        map_url = rv.url
+        check("Product import", "A file with its own column names opens the matching page, filled in with a first guess",
+              map_url.endswith("/map") and "Match the columns of supplier list.csv" in body and "2 rows and 8 columns" in body
+              and await rv.locator("select[name=f0]").input_value() == "Title" and await rv.locator("select[name=f4]").input_value() == "Price"
+              and await rv.locator("select[name=f3]").input_value() == "Compare-at price" and await rv.locator("select[name=f7]").input_value() == "", body[:200])
+        check("Product import", "The examples show what will be imported, and a word in the stock column is pointed out",
+              "1200" in await rv.locator("tr:has(select[name=f3]) .vp-map-result").inner_text() and "This is a word, not a quantity" in body)
+        await rv.fill("input[name=percent4]", "-")
+        await rv.fill("input[name=percent4]", "10")
+        await rv.fill("input[name=yes5]", "25")
+        await rv.fill("input[name=before1]", "SUP1-")
+        body = await text(rv)
+        check("Product import", "Changing a value shows at once: a prefix on the SKU, 10% on the price, Yes/No as stock",
+              "SUP1-BB-01" in body and "880.00" in body and "935.00" in body and "This is a word, not a quantity" not in body
+              and await rv.locator("tr:has(select[name=f5]) .vp-map-result").inner_text() == "25\n0", await rv.locator("tr:has(select[name=f5]) .vp-map-result").inner_text())
+        await rv.select_option("select[name=f3]", "Price")
+        check("Product import", "Two columns on one field are refused on the page, and the file can't be checked until that is put right",
+              "are both matched to Price" in await text(rv) and await rv.locator("button", has_text="Check the file").is_disabled())
+        await rv.select_option("select[name=f3]", "Compare-at price")
+        await rv.fill("#map-save-as", "Supplier list")
+        await rv.screenshot(path=f"{SHOTS}/product-import-map.png", full_page=True)
+        check("Product import", "With the matching in order the file can be checked", await rv.locator("button", has_text="Check the file").is_enabled())
+        await rv.locator("button", has_text="Check the file").click(); await settle(rv)
+        await rv.wait_for_timeout(2600); await settle(rv)
+        body = await text(rv)
+        check("Product import", "The matched file goes on to the usual check, on the upload's own page",
+              not rv.url.endswith("/map") and "supplier list.csv" in body and "You matched this file's columns yourself" in body and "not imported: Remarks" in body and "Brass Bell" in body, body[:300])
+        await rv.locator("button", has_text="Change the column matching").click(); await settle(rv)
+        body = await text(rv)
+        check("Product import", "The matching can be changed before anything is imported; it comes back as it was left, and the saved one is offered",
+              rv.url.endswith("/map") and await rv.locator("input[name=before1]").input_value() == "SUP1-" and await rv.locator("input[name=percent4]").input_value() == "10"
+              and "Saved matchings" in body and await rv.locator("#map-preset option").first.inner_text() == "Supplier list")
+        await go(rv, "/portal/products/import")
+        check("Product import", "An upload that waits for its columns is listed as such", "Waiting for you to match the columns" in await text(rv))
         await rv.set_input_files("#import-file", {"name": "two bowls.csv", "mimeType": "text/csv", "buffer": b"Title,URL handle,Price,Status\r\nBlue Bowl,blue-bowl,120,draft\r\nRed Bowl,red-bowl,abc,draft\r\n"})
+        await rv.locator("label[for=mode-new]").click()
+        await rv.screenshot(path=f"{SHOTS}/product-import-choice.png", full_page=True)
         await rv.locator("button", has_text="Upload and check").click(); await settle(rv)
         await rv.wait_for_timeout(2600); await settle(rv)
         body = await text(rv)
         check("Product import", "An upload gets its own page; without a connection to the store it stops, says so, and can be started again",
               "/portal/products/import/" in rv.url and "two bowls.csv" in body and "could not be reached" in body and await rv.locator("button", has_text="Check the file again").count() == 1 and "Blue Bowl" in body and "Red Bowl" in body, body[:300])
+        check("Product import", "The upload's page says which choice it was uploaded with", "Uploaded with “Add everything as new products”" in body, body[:200])
         await rv.screenshot(path=f"{SHOTS}/product-import-job.png", full_page=True)
         await go(rv, "/portal/products/import")
-        check("Product import", "The upload is listed under Your uploads", "two bowls.csv" in await text(rv) and "Stopped" in await text(rv))
+        check("Product import", "The upload is listed under Your uploads, with its choice", "two bowls.csv" in await text(rv) and "Stopped" in await text(rv) and "Added as new products" in await text(rv))
         await rv.screenshot(path=f"{SHOTS}/product-import.png", full_page=True)
         r = await rv.request.get(B + "/portal/products/import/doesnotexist")
         check("Product import", "An upload that is not the vendor's own is not found", r.status == 404, str(r.status))
@@ -840,6 +881,10 @@ async def main():
         await pp.screenshot(path=f"{SHOTS}/product-form-phone.png")
         await go(pp, "/portal/products/import")
         check("Product import", "On a phone the import page fits the screen", await pp.evaluate("document.documentElement.scrollWidth <= window.innerWidth") and await pp.locator("#import-file").is_visible())
+        await pp.goto(map_url); await settle(pp)
+        check("Product import", "On a phone the matching page fits the screen, one column to a block",
+              await pp.evaluate("document.documentElement.scrollWidth <= window.innerWidth") and await pp.locator("select[name=f0]").is_visible() and (await pp.locator(".vp-map-table thead").bounding_box())["width"] <= 1)
+        await pp.screenshot(path=f"{SHOTS}/product-import-map-phone.png", full_page=True)
         await ph.close()
         await rc.close()
 

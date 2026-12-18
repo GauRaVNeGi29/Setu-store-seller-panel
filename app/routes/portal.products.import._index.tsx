@@ -5,7 +5,7 @@ import { isFilePicked } from "../lib/files/files.server";
 import { requireVendor } from "../lib/portal/context.server";
 import { day } from "../lib/portal/format";
 import { IconBack, IconDownload } from "../lib/portal/icons";
-import { IMPORT_MAX_BYTES, IMPORT_MAX_MB, IMPORT_MAX_PRODUCTS, listImports, resumeImports, startImport } from "../lib/products/import.server";
+import { IMPORT_MAX_BYTES, IMPORT_MAX_MB, IMPORT_MAX_PRODUCTS, IMPORT_MODES, listImports, resumeImports, startImport, type ImportMode } from "../lib/products/import.server";
 import { canEdit } from "../lib/vendors/team.server";
 
 /**
@@ -23,19 +23,24 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 export const action = async ({ request }: ActionFunctionArgs) => {
   const me = await requireVendor(request);
   if (Number(request.headers.get("Content-Length") ?? 0) > IMPORT_MAX_BYTES + 64 * 1024) return { error: `The file is larger than ${IMPORT_MAX_MB} MB. Split it into smaller files.` };
-  let file: FormDataEntryValue | null;
+  let file: FormDataEntryValue | null, mode: string;
   try {
-    file = (await request.formData()).get("file");
+    const form = await request.formData();
+    file = form.get("file");
+    mode = String(form.get("mode") ?? "overwrite");
   } catch {
     return { error: "The file did not arrive whole. Try again." };
   }
   if (!isFilePicked(file)) return { error: "Choose a CSV or Excel file first." };
-  const r = await startImport(db, me, { name: file.name, bytes: Buffer.from(await file.arrayBuffer()) });
+  // The choice is checked here, on the server: anything but the two known answers is refused.
+  if (!IMPORT_MODES.includes(mode as ImportMode)) return { error: "Choose what to do with products you already have." };
+  const r = await startImport(db, me, { name: file.name, bytes: Buffer.from(await file.arrayBuffer()) }, mode as ImportMode);
   if (!r.ok) return { error: r.error };
-  throw redirect(`/portal/products/import/${r.jobId}`);
+  // A file with its own column names goes to the matching step first.
+  throw redirect(`/portal/products/import/${r.jobId}${r.mapping ? "/map" : ""}`);
 };
 
-const STATE_TEXT: Record<string, string> = { checking: "Being checked", ready: "Checked, waiting for you", running: "Importing", done: "Finished", stopped: "Stopped" };
+const STATE_TEXT: Record<string, string> = { mapping: "Waiting for you to match the columns", checking: "Being checked", ready: "Checked, waiting for you", running: "Importing", done: "Finished", stopped: "Stopped" };
 
 export default function ImportProducts() {
   const d = useLoaderData<typeof loader>();
@@ -48,8 +53,8 @@ export default function ImportProducts() {
         <div className="vp-panel-head"><h1 className="vp-h2" id="import-title">Import products from a CSV or Excel file</h1></div>
         <div className="vp-panel-body vp-import-intro">
           <ol className="vp-import-steps">
-            <li><b>Start from a file.</b> Use your own products as exported from here, or a template. Work on it in Excel or any spreadsheet; the columns are the ones Shopify&apos;s product CSV uses.</li>
-            <li><b>Upload it.</b> The file is checked and you see what would be added, changed or left out, row by row. Nothing changes yet.</li>
+            <li><b>Start from a file.</b> Use your own products as exported from here, a template, or a file you already have, whatever its columns are called.</li>
+            <li><b>Upload it.</b> If the columns are named your own way (a supplier&apos;s price list, say), you first match them to product fields; a matching can be saved and used again. Then the file is checked and you see what would be added, changed or left out, row by row. Nothing changes yet.</li>
             <li><b>Confirm.</b> The products are imported. New ones and changes that need it go to Setu Store for approval, as they do from the form.</li>
           </ol>
           <p className="vp-import-files">
@@ -65,13 +70,26 @@ export default function ImportProducts() {
                 <p className="vp-hint" id="import-hint">Up to {d.maxProducts.toLocaleString("en-IN")} products and {d.maxMb} MB in one file. A CSV file, or an Excel workbook (.xlsx), whose first sheet is read.</p>
                 {a?.error && <p className="vp-field-error" role="alert">{a.error}</p>}
               </div>
+              <fieldset className="vp-choice vp-import-mode">
+                <legend>Products in the file that you already have</legend>
+                <label htmlFor="mode-overwrite">
+                  <input id="mode-overwrite" type="radio" name="mode" value="overwrite" defaultChecked />
+                  <span>Overwrite my matching products<small>A product in the file with the same URL handle as one of yours, or the same SKU, replaces that product&apos;s details. No duplicate is made. The rest of the file is added as new products.</small></span>
+                </label>
+                <label htmlFor="mode-new">
+                  <input id="mode-new" type="radio" name="mode" value="add_new" />
+                  <span>Add everything as new products<small>Every product in the file becomes a new product, even where you already have one with the same URL handle or SKU. Choose this only for products you don&apos;t have yet.</small></span>
+                </label>
+              </fieldset>
               <button className="vp-btn" type="submit" disabled={busy}>{busy ? "Uploading…" : "Upload and check"}</button>
             </Form>
           ) : <p className="vp-msg vp-msg--todo">You have view access, so you can see imports but not start one.</p>}
           <details className="vp-import-rules">
             <summary>How the file is read</summary>
             <ul>
-              <li>A product is matched to one of yours by its <b>URL handle</b>. A match is updated; anything else is added as new.</li>
+              <li>With “Overwrite my matching products”, a product is matched to one of yours by its <b>URL handle</b>. If no product of yours has that handle, it is matched by <b>SKU</b>. A match is updated and keeps its address; anything else is added as new. Only your own products are ever matched.</li>
+              <li>A SKU that is on more than one of your products can&apos;t say which one to overwrite, so that row is left out with the reason. Two rows of one file can&apos;t overwrite the same product.</li>
+              <li>With “Add everything as new products”, nothing of yours is changed and every row becomes a new product.</li>
               <li><b>Status</b>: draft saves a draft. Any other value sends the product for approval. Nothing is imported straight to Active.</li>
               <li>A new title, price, MSRP or stock on a product that is on sale goes live at once. Any other change takes it off sale until it is approved.</li>
               <li>A column that is not in the file leaves that data as it is. An empty cell in a column that is there clears the value.</li>
@@ -91,7 +109,7 @@ export default function ImportProducts() {
             <tbody>
               {d.imports.map((j) => (
                 <tr key={j.id}>
-                  <td><Link to={`/portal/products/import/${j.id}`}><b>{j.fileName}</b></Link></td>
+                  <td><Link to={`/portal/products/import/${j.id}`}><b>{j.fileName}</b></Link>{j.mode === "add_new" && <div className="vp-small">Added as new products</div>}</td>
                   <td>{day(j.createdAt)}<div className="vp-small">{j.uploadedBy}</div></td>
                   <td>{STATE_TEXT[j.state] ?? j.state}</td>
                   <td className="r">{j.total}</td>
