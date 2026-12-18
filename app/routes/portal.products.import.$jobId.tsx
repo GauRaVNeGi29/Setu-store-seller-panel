@@ -63,6 +63,11 @@ export default function ImportJob() {
         <div className="vp-panel-head"><h1 className="vp-h2" id="job-title">{job.fileName}</h1></div>
         <div className="vp-panel-body vp-import-state">
           {a?.error && <p className="vp-msg vp-msg--error" role="alert">{a.error}</p>}
+          <p className="vp-hint vp-import-modeline">
+            {job.mode === "add_new"
+              ? "Uploaded with “Add everything as new products”: every product in this file is added as a new product, even where you already have one with the same URL handle or SKU."
+              : "Uploaded with “Overwrite my matching products”: a product with the same URL handle or SKU as one of yours updates that product; the rest are added as new."}
+          </p>
 
           {job.state === "checking" && (
             <div role="status">

@@ -792,6 +792,9 @@ async def main():
         await go(rv, "/portal/products")
         await rv.locator("a.vp-btn", has_text="Import").click(); await settle(rv)
         body = await text(rv)
+        check("Product import", "The upload page asks what to do with products the vendor already has, with overwrite chosen",
+              await rv.locator("#mode-overwrite").is_checked() and not await rv.locator("#mode-new").is_checked()
+              and all(x in body for x in ["Products in the file that you already have", "Overwrite my matching products", "Add everything as new products"]))
         check("Product import", "Import opens the upload page with the steps and the starting files",
               rv.url.endswith("/portal/products/import") and all(x in body for x in ["Import products from a CSV or Excel file", "Upload and check", "Your products as CSV", "Template for Excel", "Template as CSV", "No file has been uploaded yet."]), rv.url)
         r = await rv.request.get(B + "/portal/products/import/template")
@@ -813,14 +816,17 @@ async def main():
         check("Product import", "A file that is not a product file is refused with the reason, and nothing is listed",
               "does not look like a product file" in await text(rv) and "notes.csv" not in await rv.locator("section >> nth=1").inner_text())
         await rv.set_input_files("#import-file", {"name": "two bowls.csv", "mimeType": "text/csv", "buffer": b"Title,URL handle,Price,Status\r\nBlue Bowl,blue-bowl,120,draft\r\nRed Bowl,red-bowl,abc,draft\r\n"})
+        await rv.locator("label[for=mode-new]").click()
+        await rv.screenshot(path=f"{SHOTS}/product-import-choice.png", full_page=True)
         await rv.locator("button", has_text="Upload and check").click(); await settle(rv)
         await rv.wait_for_timeout(2600); await settle(rv)
         body = await text(rv)
         check("Product import", "An upload gets its own page; without a connection to the store it stops, says so, and can be started again",
               "/portal/products/import/" in rv.url and "two bowls.csv" in body and "could not be reached" in body and await rv.locator("button", has_text="Check the file again").count() == 1 and "Blue Bowl" in body and "Red Bowl" in body, body[:300])
+        check("Product import", "The upload's page says which choice it was uploaded with", "Uploaded with “Add everything as new products”" in body, body[:200])
         await rv.screenshot(path=f"{SHOTS}/product-import-job.png", full_page=True)
         await go(rv, "/portal/products/import")
-        check("Product import", "The upload is listed under Your uploads", "two bowls.csv" in await text(rv) and "Stopped" in await text(rv))
+        check("Product import", "The upload is listed under Your uploads, with its choice", "two bowls.csv" in await text(rv) and "Stopped" in await text(rv) and "Added as new products" in await text(rv))
         await rv.screenshot(path=f"{SHOTS}/product-import.png", full_page=True)
         r = await rv.request.get(B + "/portal/products/import/doesnotexist")
         check("Product import", "An upload that is not the vendor's own is not found", r.status == 404, str(r.status))

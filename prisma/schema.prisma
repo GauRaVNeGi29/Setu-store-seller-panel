@@ -932,6 +932,7 @@ model MarketplaceProduct {
   @@unique([shop, shopifyProductId])
   @@index([shop, vendorId, status])
   @@index([shop, status, updatedAt])
+  @@index([skus], type: Gin) // an import finds the vendor's product that carries a SKU
 }
 
 enum SubmissionKind {
@@ -991,6 +992,7 @@ model ProductImportJob {
   uploadedById String?
   uploadedBy   String
   fileName     String
+  mode         ImportMode         @default(overwrite) // what happens to a product in the file that the vendor already has
   state        ImportJobState     @default(checking)
   error        String? // why the whole file was refused, or why the job stopped
   headers      String[]           @default([]) // the file's header row, for the error report
@@ -1010,6 +1012,11 @@ model ProductImportJob {
   rows         ProductImportRow[]
 
   @@index([shop, vendorId, createdAt])
+}
+
+enum ImportMode {
+  overwrite // a product matched by URL handle or SKU is updated; the rest are added
+  add_new // every product in the file is added as a new product
 }
 
 enum ImportRowState {
