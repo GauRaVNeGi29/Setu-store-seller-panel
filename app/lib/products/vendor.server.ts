@@ -330,7 +330,10 @@ export type SaveResult =
   | { ok: true; id: string; status: MarketStatus; message: string; /** nothing differed, so nothing was written */ unchanged?: boolean; created?: boolean; /** the fields that differ from the store */ fields?: string[] }
   | { ok: false; error: string; errors?: FieldErrors; notFound?: boolean };
 
-const shopifySays = (e: ProductError) => (e.userErrors.length ? `Shopify did not accept the product: ${[...new Set(e.userErrors.map((u) => u.message))].join(" ")}` : UNREACHABLE);
+/** Shopify lets a store with very many variants add only a fixed number of new ones a day. */
+export const DAILY_LIMIT = "Shopify's daily limit for new variants on this store has been reached, so this product was not saved. Try again tomorrow.";
+const hitDailyLimit = (e: unknown) => e instanceof ProductError && /daily variant creation limit|VARIANT_THROTTLE/i.test(`${e.message} ${e.userErrors.map((u) => u.message).join(" ")}`);
+const shopifySays = (e: ProductError) => (hitDailyLimit(e) ? DAILY_LIMIT : e.userErrors.length ? `Shopify did not accept the product: ${[...new Set(e.userErrors.map((u) => u.message))].join(" ")}` : UNREACHABLE);
 
 async function nextNumber(tx: Prisma.TransactionClient, productId: string) {
   const last = await tx.productSubmission.findFirst({ where: { productId }, orderBy: { number: "desc" }, select: { number: true } });
@@ -453,7 +456,8 @@ export async function saveMyProduct(
       id: row.shopifyProductId, customId: row.shopifyProductId === null ? row.id : null, vendor: me.vendor.vendorName, status: shopifyStatus, locationId, writeQuantities: applied.stockTouched.size > 0,
     });
   } catch (e) {
-    const refused = e instanceof ProductError && e.userErrors.length > 0;
+    // Refused: Shopify said no, so it certainly has nothing of this save.
+    const refused = e instanceof ProductError && (e.userErrors.length > 0 || hitDailyLimit(e));
     const error = e instanceof ProductError ? shopifySays(e) : UNREACHABLE;
     if (!(e instanceof ProductError)) console.error(`[vendor-portal] saving product ${row.id} failed`, e);
     if (refused && row.shopifyProductId === null && creating) {

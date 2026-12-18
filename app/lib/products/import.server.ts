@@ -7,7 +7,7 @@ import { blankForm, formFromContent, variantKey, type FormMedia, type FormVarian
 import { productAdmin } from "./portal.server";
 import { isPublished, type ContentOption, type MarketStatus, type ProductContent } from "./rules";
 import { productAtHandle, searchCategories } from "./shopify.server";
-import { saveMyProduct, type Me } from "./vendor.server";
+import { DAILY_LIMIT, saveMyProduct, type Me } from "./vendor.server";
 
 /**
  * CSV import for a vendor, in Shopify's own product layout (the file the
@@ -22,9 +22,14 @@ import { saveMyProduct, type Me } from "./vendor.server";
  * vendor's own products only.
  */
 
-export const IMPORT_MAX_BYTES = 5 * 1024 * 1024;
-export const IMPORT_MAX_PRODUCTS = 1000;
-export const IMPORT_MAX_ROWS = 60_000;
+/** Products, not variants: a product with 20 variants counts once. */
+export const IMPORT_MAX_PRODUCTS = 5000;
+export const IMPORT_MAX_MB = 25;
+export const IMPORT_MAX_BYTES = IMPORT_MAX_MB * 1024 * 1024;
+export const IMPORT_MAX_ROWS = 150_000;
+/** Products checked or imported side by side. */
+const PARALLEL = 3;
+const TOO_LARGE = `The file is larger than ${IMPORT_MAX_MB} MB. Split it into smaller files.`;
 
 // --------------------------------------------------------------------------
 // Columns
@@ -439,7 +444,7 @@ const DENIED = "You have view access, so you can't import products. Ask your acc
 export async function startImport(db: PrismaClient, me: Me, file: { name: string; bytes: Buffer }): Promise<ImportStart> {
   if (!canEdit(me)) return { ok: false, error: DENIED };
   if (file.bytes.length === 0) return { ok: false, error: "The file is empty." };
-  if (file.bytes.length > IMPORT_MAX_BYTES) return { ok: false, error: "The file is larger than 5 MB. Split it into smaller files." };
+  if (file.bytes.length > IMPORT_MAX_BYTES) return { ok: false, error: TOO_LARGE };
   if (file.bytes.subarray(0, 4).toString("latin1") === "PK\u0003\u0004") return { ok: false, error: "This is an Excel workbook. In Excel choose Save As and pick “CSV UTF-8”, then upload that file." };
   let text: string;
   try {
@@ -457,12 +462,20 @@ export async function startImport(db: PrismaClient, me: Me, file: { name: string
     data: {
       shop: me.shop, vendorId: me.vendor.id, uploadedById: me.user.id, uploadedBy: me.user.email, fileName: file.name.replace(/[^\w .()-]+/g, "_").slice(0, 120) || "products.csv",
       state: "checking", total: read.groups.length, headers: read.headers, notes: read.notes,
-      rows: { create: read.groups.map((g, i) => ({
-        position: i + 1, firstLine: g.lines[0].row, handle: g.handle, title: g.title.slice(0, 255) || null, state: "waiting",
-        content: { raw: g.lines.map((l) => l.cells), rows: g.lines.map((l) => l.row), derived: g.derived, token: randomBytes(16).toString("hex"), ...(g.problem ? { problem: g.problem } : {}) } satisfies Stored,
-      })) },
     },
   });
+  // The products go in a few hundred at a time, so a file of thousands is not one enormous statement.
+  try {
+    for (let at = 0; at < read.groups.length; at += 250) {
+      await db.productImportRow.createMany({ data: read.groups.slice(at, at + 250).map((g, i) => ({
+        jobId: job.id, position: at + i + 1, firstLine: g.lines[0].row, handle: g.handle, title: g.title.slice(0, 255) || null, state: "waiting" as const,
+        content: { raw: g.lines.map((l) => l.cells), rows: g.lines.map((l) => l.row), derived: g.derived, token: randomBytes(16).toString("hex"), ...(g.problem ? { problem: g.problem } : {}) } satisfies Stored,
+      })) });
+    }
+  } catch (e) {
+    await db.productImportJob.delete({ where: { id: job.id } }).catch(() => {});
+    throw e;
+  }
   await db.auditLog.create({ data: { shop: me.shop, actor: `portal:${me.user.email}`, action: "product.import", target: `vendor:${me.vendor.id}`, detail: { job: job.id, file: job.fileName, products: job.total, step: "uploaded" } } });
   kick(db, job.id);
   return { ok: true, jobId: job.id };
@@ -506,31 +519,39 @@ async function work(db: PrismaClient, jobId: string) {
   const dryRun = job.state === "checking";
 
   for (;;) {
-    const row = await db.productImportRow.findFirst({ where: { jobId, state: "waiting" }, orderBy: { position: "asc" } });
-    if (!row) break;
     // Stopped by the vendor in the meantime: leave the rest as it is.
     const now = await db.productImportJob.findUnique({ where: { id: jobId }, select: { state: true } });
     if (now?.state !== job.state) return;
+    const batch = await db.productImportRow.findMany({ where: { jobId, state: "waiting" }, orderBy: { position: "asc" }, take: PARALLEL });
+    if (batch.length === 0) break;
 
-    const stored = row.content as unknown as Stored;
-    const g: Group = { handle: row.handle, derived: stored.derived, title: row.title ?? "", lines: stored.raw.map((cells, i) => ({ row: stored.rows[i], cells })), problem: stored.problem };
-    let out: Outcome;
-    try {
-      out = await handleGroup(db, graphql, me, g, stored, tools, dryRun);
-    } catch (e) {
-      console.error(`[vendor-portal] import ${jobId}, product on row ${row.firstLine}`, e);
-      out = { state: dryRun ? "invalid" : "failed", messages: [{ row: row.firstLine, column: "", message: "Setu Store could not be reached for this product. Upload the file again to retry it." }], productId: null, stored: {} };
+    const results = await Promise.all(batch.map(async (row) => {
+      const stored = row.content as unknown as Stored;
+      const g: Group = { handle: row.handle, derived: stored.derived, title: row.title ?? "", lines: stored.raw.map((cells, i) => ({ row: stored.rows[i], cells })), problem: stored.problem };
+      let out: Outcome;
+      try {
+        out = await handleGroup(db, graphql, me, g, stored, tools, dryRun);
+      } catch (e) {
+        console.error(`[vendor-portal] import ${jobId}, product on row ${row.firstLine}`, e);
+        out = { state: dryRun ? "invalid" : "failed", messages: [{ row: row.firstLine, column: "", message: "Setu Store could not be reached for this product. Upload the file again to retry it." }], productId: null, stored: {} };
+      }
+      // Shopify's daily limit on new variants: this product stays in the queue for another day.
+      if (!dryRun && out.messages.some((m) => m.message === DAILY_LIMIT)) return true;
+      const counter = dryRun
+        ? { checked: { increment: 1 }, ...(out.state === "valid" ? { valid: { increment: 1 } } : out.state === "unchanged" ? { unchanged: { increment: 1 } } : { invalid: { increment: 1 } }) }
+        : out.state === "created" ? { created: { increment: 1 } } : out.state === "updated" ? { updated: { increment: 1 } } : out.state === "unchanged" ? { unchanged: { increment: 1 } } : { failed: { increment: 1 } };
+      await db.$transaction([
+        db.productImportRow.update({
+          where: { id: row.id },
+          data: { state: out.state, messages: out.messages as unknown as Prisma.InputJsonValue, productId: out.productId ?? row.productId, ...(out.title ? { title: out.title.slice(0, 255) } : {}), content: { ...stored, ...out.stored } as unknown as Prisma.InputJsonValue },
+        }),
+        db.productImportJob.update({ where: { id: jobId }, data: counter }),
+      ]);
+      return false;
+    }));
+    if (results.some(Boolean)) {
+      return void (await end("Shopify's daily limit for new variants on this store has been reached. The products imported so far are saved; press “Carry on importing” tomorrow for the rest."));
     }
-    const counter = dryRun
-      ? { checked: { increment: 1 }, ...(out.state === "valid" ? { valid: { increment: 1 } } : out.state === "unchanged" ? { unchanged: { increment: 1 } } : { invalid: { increment: 1 } }) }
-      : out.state === "created" ? { created: { increment: 1 } } : out.state === "updated" ? { updated: { increment: 1 } } : out.state === "unchanged" ? { unchanged: { increment: 1 } } : { failed: { increment: 1 } };
-    await db.$transaction([
-      db.productImportRow.update({
-        where: { id: row.id },
-        data: { state: out.state, messages: out.messages as unknown as Prisma.InputJsonValue, productId: out.productId ?? row.productId, ...(out.title ? { title: out.title.slice(0, 255) } : {}), content: { ...stored, ...out.stored } as unknown as Prisma.InputJsonValue },
-      }),
-      db.productImportJob.update({ where: { id: jobId }, data: counter }),
-    ]);
   }
 
   const done = await db.productImportJob.findUniqueOrThrow({ where: { id: jobId } });
@@ -607,9 +628,12 @@ export async function loadImport(db: PrismaClient, scope: Scope, jobId: string, 
   const job = await mineJob(db, scope, jobId);
   if (!job) return null;
   const filter = o.filter ?? "all";
-  const kinds = await db.productImportRow.findMany({ where: { jobId }, select: { state: true, content: true } });
-  const kindOf = (r: { content: unknown }) => (r.content as Stored).kind;
-  const count = { new: kinds.filter((r) => kindOf(r) === "new").length, updates: kinds.filter((r) => kindOf(r) === "update").length };
+  const [fresh, updates, waiting] = await Promise.all([
+    db.productImportRow.count({ where: { jobId, content: { path: ["kind"], equals: "new" } } }),
+    db.productImportRow.count({ where: { jobId, content: { path: ["kind"], equals: "update" } } }),
+    db.productImportRow.count({ where: { jobId, state: "waiting" } }),
+  ]);
+  const count = { new: fresh, updates };
   const where: Prisma.ProductImportRowWhereInput = {
     jobId,
     ...(filter === "problems" ? { state: { in: ["invalid", "failed"] } } : filter === "unchanged" ? { state: "unchanged" }
@@ -619,11 +643,10 @@ export async function loadImport(db: PrismaClient, scope: Scope, jobId: string, 
   const pages = Math.max(1, Math.ceil(total / IMPORT_PAGE_SIZE));
   const page = Math.min(pages, Math.max(1, Math.floor(o.page ?? 1) || 1));
   const rows = await db.productImportRow.findMany({ where, orderBy: { position: "asc" }, skip: (page - 1) * IMPORT_PAGE_SIZE, take: IMPORT_PAGE_SIZE });
-  const waiting = kinds.filter((r) => r.state === "waiting").length;
   return {
     id: job.id, fileName: job.fileName, state: job.state, error: job.error, notes: job.notes, uploadedBy: job.uploadedBy, createdAt: job.createdAt.toISOString(),
     total: job.total, checked: job.checked, valid: job.valid, invalid: job.invalid, created: job.created, updated: job.updated, unchanged: job.unchanged, failed: job.failed,
-    started: !!job.startedAt, toImport: job.valid, imported: job.startedAt ? Math.max(0, job.valid - waiting) : 0,
+    started: !!job.startedAt, toImport: job.valid, imported: job.startedAt ? Math.max(0, job.valid - waiting) : 0, waiting,
     count, filter, page, pages, shown: total,
     rows: rows.map((r) => {
       const c = r.content as unknown as Stored;

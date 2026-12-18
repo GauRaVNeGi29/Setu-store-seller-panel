@@ -8,7 +8,7 @@ import { addVendorUser, enableVendor } from "../app/lib/vendors/vendors.server";
 import { addStaff } from "../app/lib/vendors/team.server";
 import { EXPORT_COLUMNS, parseCsv } from "../app/lib/products/csv";
 import { fillIndex } from "../app/lib/products/index.server";
-import { IMPORT_MAX_PRODUCTS, confirmImport, errorReport, importSettled, importTemplate, listImports, loadImport, readImportFile, restartImport, resumeImports, startImport, stopImport } from "../app/lib/products/import.server";
+import { IMPORT_MAX_BYTES, IMPORT_MAX_PRODUCTS, confirmImport, errorReport, importSettled, importTemplate, listImports, loadImport, readImportFile, restartImport, resumeImports, startImport, stopImport } from "../app/lib/products/import.server";
 import { configureProductAdmin, exportCsv, exportTargets, resetVendorReads } from "../app/lib/products/portal.server";
 import { configureProductCalls, resetChannelCache } from "../app/lib/products/shopify.server";
 import { approveProduct } from "../app/lib/products/team.server";
@@ -140,8 +140,8 @@ describe("reading the file", () => {
     expect(await tryFile(Buffer.from("Barcode,Barcodes,Title\r\n1,2,A\r\n"))).toContain("Two columns mean the same thing");
     expect(await tryFile(Buffer.concat([Buffer.from("PK\u0003\u0004", "latin1"), Buffer.alloc(100)]))).toContain("Excel workbook");
     expect(await tryFile(Buffer.from([0x54, 0x69, 0x74, 0x6c, 0x65, 0x0a, 0xe9, 0xe8, 0x0a]))).toContain("not saved as UTF-8");
-    expect(await tryFile(Buffer.concat([Buffer.from("Title\r\n"), Buffer.alloc(5 * 1024 * 1024, "a")]))).toBe("The file is larger than 5 MB. Split it into smaller files.");
-    expect(await tryFile(Buffer.from("Title,Price\r\n" + Array.from({ length: IMPORT_MAX_PRODUCTS + 1 }, (_, i) => `P${i},1`).join("\r\n")))).toContain("up to 1,000");
+    expect(await tryFile(Buffer.concat([Buffer.from("Title\r\n"), Buffer.alloc(IMPORT_MAX_BYTES, "a")]))).toBe("The file is larger than 25 MB. Split it into smaller files.");
+    expect(await tryFile(Buffer.from("Title,Price\r\n" + Array.from({ length: IMPORT_MAX_PRODUCTS + 1 }, (_, i) => `P${i},1`).join("\r\n")))).toContain("up to 5,000");
     expect(await db.productImportJob.count({ where: { shop } })).toBe(0);
     expect(sets()).toBe(0);
   });
@@ -397,6 +397,47 @@ describe("the job", () => {
     await db.productImportJob.update({ where: { id: next.id }, data: { state: "stopped" } });
   });
 
+  it("takes a file of 5,000 products (each with variants), and counts products, not variants", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    expect(IMPORT_MAX_PRODUCTS).toBe(5000);
+    const rows: Record<string, string>[] = [];
+    for (let i = 1; i <= 5000; i++) {
+      rows.push({ Title: `Bowl ${i}`, "URL handle": `bowl-${i}`, "Option1 name": "Order Quantity", "Option1 value": "5-49 units", Price: "10", Status: "draft" });
+      rows.push({ "URL handle": `bowl-${i}`, "Option1 value": "50-99 units", Price: "9" });
+      rows.push({ "URL handle": `bowl-${i}`, "Option1 value": "100+ units", Price: "8" });
+    }
+    const r = await startImport(db, a.me, { name: "five thousand.csv", bytes: file(rows) }); // 15,000 variant rows
+    if (!r.ok) throw new Error(r.error);
+    // The check of so many products takes minutes; here it is stopped once it has begun.
+    expect(await stopImport(db, a.me, r.jobId)).toEqual({ ok: true });
+    await importSettled(r.jobId);
+    const job = (await loadImport(db, a.scope, r.jobId, { page: 100 }))!;
+    expect(job).toMatchObject({ total: 5000, state: "stopped", pages: 100, page: 100 });
+    expect(job.rows.at(-1)).toMatchObject({ position: 5000, row: 14999, title: "Bowl 5000" });
+    expect(await db.productImportRow.count({ where: { jobId: r.jobId } })).toBe(5000);
+    expect(store.products.size).toBe(0);
+  }, 120_000);
+
+  it("Shopify's daily limit on new variants stops the import where it is; it carries on another day without making anything twice", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    const preview = await upload(a, file(Array.from({ length: 5 }, (_, i) => ({ Title: `Cup ${i + 1}`, "URL handle": `cup-${i + 1}`, Price: "10", Status: "draft" }))));
+    store.fail("SetuProductSet", "variantLimit");
+    expect(await confirmImport(db, a.me, preview.id)).toEqual({ ok: true });
+    await importSettled(preview.id);
+    const stopped = (await loadImport(db, a.scope, preview.id))!;
+    expect(stopped).toMatchObject({ state: "stopped", failed: 0, error: expect.stringContaining("daily limit for new variants") });
+    expect(stopped.created + stopped.waiting).toBe(5);
+    expect(stopped.waiting).toBeGreaterThan(0);
+    expect(store.products.size).toBe(stopped.created);
+    // The product Shopify turned away is not left behind as a half-made line in the vendor's list.
+    expect(await db.marketplaceProduct.count({ where: { shop, shopifyProductId: null } })).toBe(0);
+
+    expect(await restartImport(db, a.me, preview.id)).toEqual({ ok: true });
+    await importSettled(preview.id);
+    expect((await loadImport(db, a.scope, preview.id))!).toMatchObject({ state: "done", created: 5, failed: 0, waiting: 0 });
+    expect([...store.products.values()].map((p) => p.title).sort()).toEqual(["Cup 1", "Cup 2", "Cup 3", "Cup 4", "Cup 5"]);
+  });
+
   it("when Setu Store can't reach Shopify the job stops with a plain message and can be started again", async () => {
     const a = await owner("Ashnur", "nusrat@ashnur.example");
     configureProductAdmin(async () => { throw new Error("no offline session"); });
@@ -414,7 +455,8 @@ describe("the job", () => {
     store.fail("SetuProductSet", "userError");
     const done = await run(a, two.id);
     expect(done).toMatchObject({ state: "done", created: 1, failed: 1 });
-    expect(done.rows.map((x) => [x.state, x.messages[0]?.message ?? null])).toEqual([["failed", "Shopify did not accept the product: Shopify refused this"], ["created", null]]);
+    // Products are imported side by side, so either of the two may be the one Shopify refused.
+    expect(done.rows.map((x) => [x.state, x.messages[0]?.message ?? null]).sort()).toEqual([["created", null], ["failed", "Shopify did not accept the product: Shopify refused this"]]);
     expect(parseCsv((await errorReport(db, a.scope, two.id))!.csv).slice(1).map((l) => l.at(-1))).toEqual(["Shopify did not accept the product: Shopify refused this"]);
   });
 

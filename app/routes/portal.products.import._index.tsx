@@ -5,7 +5,7 @@ import { isFilePicked } from "../lib/files/files.server";
 import { requireVendor } from "../lib/portal/context.server";
 import { day } from "../lib/portal/format";
 import { IconBack, IconDownload } from "../lib/portal/icons";
-import { IMPORT_MAX_BYTES, IMPORT_MAX_PRODUCTS, listImports, resumeImports, startImport } from "../lib/products/import.server";
+import { IMPORT_MAX_BYTES, IMPORT_MAX_MB, IMPORT_MAX_PRODUCTS, listImports, resumeImports, startImport } from "../lib/products/import.server";
 import { canEdit } from "../lib/vendors/team.server";
 
 /**
@@ -17,12 +17,12 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const me = await requireVendor(request);
   const scope = { shop: me.shop, vendorId: me.vendor.id };
   await resumeImports(db, scope);
-  return { imports: await listImports(db, scope), canImport: canEdit(me), maxProducts: IMPORT_MAX_PRODUCTS };
+  return { imports: await listImports(db, scope), canImport: canEdit(me), maxProducts: IMPORT_MAX_PRODUCTS, maxMb: IMPORT_MAX_MB };
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const me = await requireVendor(request);
-  if (Number(request.headers.get("Content-Length") ?? 0) > IMPORT_MAX_BYTES + 64 * 1024) return { error: "The file is larger than 5 MB. Split it into smaller files." };
+  if (Number(request.headers.get("Content-Length") ?? 0) > IMPORT_MAX_BYTES + 64 * 1024) return { error: `The file is larger than ${IMPORT_MAX_MB} MB. Split it into smaller files.` };
   let file: FormDataEntryValue | null;
   try {
     file = (await request.formData()).get("file");
@@ -61,7 +61,7 @@ export default function ImportProducts() {
               <div className="vp-field">
                 <label htmlFor="import-file">CSV file</label>
                 <input className="vp-input vp-file" id="import-file" name="file" type="file" accept=".csv,text/csv" required aria-describedby="import-hint" aria-invalid={a?.error ? true : undefined} />
-                <p className="vp-hint" id="import-hint">Up to 5 MB and {d.maxProducts.toLocaleString("en-IN")} products. From Excel, save as “CSV UTF-8”.</p>
+                <p className="vp-hint" id="import-hint">Up to {d.maxProducts.toLocaleString("en-IN")} products and {d.maxMb} MB in one file. From Excel, save as “CSV UTF-8”.</p>
                 {a?.error && <p className="vp-field-error" role="alert">{a.error}</p>}
               </div>
               <button className="vp-btn" type="submit" disabled={busy}>{busy ? "Uploading…" : "Upload and check"}</button>

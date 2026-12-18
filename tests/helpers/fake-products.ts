@@ -30,7 +30,7 @@ export const LOCATION = "gid://shopify/Location/1";
 export const RINGS = "gid://shopify/TaxonomyCategory/aa-6-9";
 const CATEGORY_NAMES: Record<string, string> = { [RINGS]: "Apparel & Accessories > Jewelry > Rings" };
 
-type Failure = "throttled" | "network" | "userError" | "topLevel";
+type Failure = "throttled" | "network" | "userError" | "topLevel" | "variantLimit";
 
 export function fakeProductStore(opts: { pos?: boolean } = {}) {
   const products = new Map<string, FakeProduct>();
@@ -167,6 +167,7 @@ export function fakeProductStore(opts: { pos?: boolean } = {}) {
     const how = failures.get(op)?.shift();
     if (how === "network") throw new Error("fetch failed");
     if (how === "throttled") return json({ errors: [{ message: "Throttled", extensions: { code: "THROTTLED" } }] });
+    if (how === "variantLimit") return json({ errors: [{ message: "Daily variant creation limit reached. Please try again later.", extensions: { code: "VARIANT_THROTTLE_EXCEEDED" } }] });
     if (how === "topLevel") return json({ errors: [{ message: "Internal error", extensions: { code: "INTERNAL_SERVER_ERROR" } }] });
     const refused = how === "userError" ? [{ field: ["base"], message: "Shopify refused this", code: "INVALID" }] : null;
 

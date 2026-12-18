@@ -35,7 +35,7 @@ Custom Shopify app that will give Setu Store's vendors a secure place to see the
 | Reviews (rules, seller page, team controls) | `app/lib/reviews/`, `app/routes/portal.reviews.tsx`, `app/routes/app.vendor.tsx` |
 | Store settings (delivery time) | `app/routes/app.orders.tsx`, `app/lib/settings/`, `app/lib/vendors/shipping.ts` |
 | Vendor products, step 1 of 7 (no pages yet): status rules, Shopify product layer, product index, product webhooks | `app/lib/products/`, `app/routes/webhooks.products.tsx` |
-| Tests (490): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list, CSV export, product form and CSV import, the team's product review | `tests/` |
+| Tests (492): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list, CSV export, product form and CSV import, the team's product review | `tests/` |
 
 ## The app in Shopify admin
 
@@ -279,7 +279,8 @@ form), 4 (the team's review pages) and 5 (CSV import) are in**. Adding and editi
 - **CSV import** (`/portal/products/import`; `import.server.ts`): upload → check in the background → preview → confirm
   → import in the background → summary and error report.
   - The file is Shopify's product CSV (the panel's own export, or one from Shopify admin; Shopify's current column
-    names and its older ones). Up to 5 MB and 1,000 products.
+    names and its older ones). Up to 5,000 products (products, not variants) and 25 MB in one file; three products
+    are checked or imported side by side.
   - Every product goes through the form's save (`saveMyProduct`), first as a check that writes nothing, then for real.
     So the form's checks and the approval rules apply as they are: nothing is imported as Active, the Vendor,
     Published and Cost per item columns are not read, and a product is matched by URL handle among the vendor's own
