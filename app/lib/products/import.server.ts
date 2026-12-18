@@ -8,6 +8,7 @@ import { productAdmin } from "./portal.server";
 import { isPublished, type ContentOption, type MarketStatus, type ProductContent } from "./rules";
 import { categoryChildren, productAtHandle, searchCategories } from "./shopify.server";
 import { DAILY_LIMIT, saveMyProduct, type Me } from "./vendor.server";
+import { readXlsx, writeXlsx } from "./xlsx.server";
 
 /**
  * CSV import for a vendor, in Shopify's own product layout (the file the
@@ -67,10 +68,12 @@ const slug = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[\u0300-\
 /** The export writes a leading apostrophe before text a spreadsheet would run as a formula. It comes off again here. */
 const unguard = (s: string) => (/^'[=+\-@\t\r]/.test(s) ? s.slice(1) : s);
 
-/** Reads the file into products: the header row, then rows grouped by URL handle. */
-export function readImportFile(text: string): FileRead {
-  const records = parseCsv(text.startsWith(BOM) ? text.slice(1) : text);
-  if (records.length === 0) return { ok: false, error: "The file is empty." };
+/** Reads CSV text into products. */
+export const readImportFile = (text: string): FileRead => readImportRecords(parseCsv(text.startsWith(BOM) ? text.slice(1) : text));
+
+/** Reads the rows of a file (CSV or Excel) into products: the header row, then rows grouped by URL handle. */
+export function readImportRecords(records: string[][]): FileRead {
+  if (records.length === 0 || records.every((r) => r.every((c) => c.trim() === ""))) return { ok: false, error: "The file is empty." };
   if (records.length - 1 > IMPORT_MAX_ROWS) return { ok: false, error: `The file has more than ${IMPORT_MAX_ROWS.toLocaleString("en-IN")} rows. Split it into smaller files.` };
   const headers = records[0].map((h) => h.trim());
   const cols: Cols = new Map();
@@ -86,7 +89,7 @@ export function readImportFile(text: string): FileRead {
     else cols.set(name as Col, i);
   }
   if (!cols.has("Title") && !cols.has("URL handle")) {
-    return { ok: false, error: "This does not look like a product file: the first row has no “Title” or “URL handle” column. Start from your exported products or from the template." };
+    return { ok: false, error: "This does not look like a product file: the first row has no “Title” or “URL handle” column. Start from your exported products or from the template. In an Excel workbook, the products must be on the first sheet." };
   }
   const notes: string[] = [];
   if (cols.has("Vendor")) notes.push("The Vendor column is not read. Every product in the file is yours.");
@@ -462,15 +465,25 @@ export async function startImport(db: PrismaClient, me: Me, file: { name: string
   if (!canEdit(me)) return { ok: false, error: DENIED };
   if (file.bytes.length === 0) return { ok: false, error: "The file is empty." };
   if (file.bytes.length > IMPORT_MAX_BYTES) return { ok: false, error: TOO_LARGE };
-  if (file.bytes.subarray(0, 4).toString("latin1") === "PK\u0003\u0004") return { ok: false, error: "This is an Excel workbook. In Excel choose Save As and pick “CSV UTF-8”, then upload that file." };
-  let text: string;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(file.bytes);
-  } catch {
-    return { ok: false, error: "The file is not saved as UTF-8, so some letters would be lost. In Excel choose Save As and pick “CSV UTF-8”." };
+  const magic = file.bytes.subarray(0, 4).toString("latin1");
+  let read: FileRead;
+  if (magic === "PK\u0003\u0004") {
+    // An Excel workbook (.xlsx): its first sheet is read.
+    const book = readXlsx(file.bytes, IMPORT_MAX_ROWS);
+    if (!book.ok) return book;
+    read = readImportRecords(book.records);
+  } else if (magic === "\u00d0\u00cf\u0011\u00e0") {
+    return { ok: false, error: "This is an older Excel file (.xls). In Excel choose Save As and pick “Excel Workbook (.xlsx)” or “CSV UTF-8”, then upload that file." };
+  } else {
+    let text: string;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(file.bytes);
+    } catch {
+      return { ok: false, error: "The file is not saved as UTF-8, so some letters would be lost. Upload the Excel workbook itself (.xlsx), or in Excel choose Save As and pick “CSV UTF-8”." };
+    }
+    if (text.includes("\u0000")) return { ok: false, error: "This is not a CSV or Excel file." };
+    read = readImportFile(text);
   }
-  if (text.includes("\u0000")) return { ok: false, error: "This is not a CSV file." };
-  const read = readImportFile(text);
   if (!read.ok) return read;
   if (await db.productImportJob.count({ where: { shop: me.shop, vendorId: me.vendor.id, state: { in: ["checking", "running"] } } })) {
     return { ok: false, error: "Another import of yours is still running. Wait for it to finish, or stop it, before you start a new one." };
@@ -696,16 +709,22 @@ export async function errorReport(db: PrismaClient, scope: Scope, jobId: string)
   return { fileName: `${job.fileName.replace(/\.csv$/i, "")}-errors.csv`, csv };
 }
 
-/** A small file to start from: the columns that are read, and one example product with two quantity tiers. */
-export function importTemplate(): string {
+/** A small file to start from: the columns that are read, and one example product with two quantity tiers. As rows of cells. */
+export function templateRows(): string[][] {
   const cols = READ.filter((c) => c !== "Vendor");
-  const line = (v: Partial<Record<Col, string>>) => cols.map((c) => csvCell(v[c] ?? "", false)).join(",") + "\r\n";
-  return BOM + cols.join(",") + "\r\n"
-    + line({
+  const line = (v: Partial<Record<Col, string>>) => cols.map((c) => v[c] ?? "");
+  return [
+    [...cols],
+    line({
       Title: "Example Brass Diya, set of 4", "URL handle": "example-brass-diya-set-of-4", Description: "<p>Solid brass diyas with an antique finish. Set of 4.</p>", Type: "Diya", Tags: "Brass, Diwali", Status: "draft",
       SKU: "EX-DIYA-4", "Option1 name": "Order Quantity", "Option1 value": "5-49 units", Price: "240", "Compare-at price": "400", "Charge tax": "true", "Inventory tracker": "shopify", "Inventory quantity": "120",
       "Continue selling when out of stock": "deny", "Weight value (grams)": "300", "Weight unit for display": "g", "Requires shipping": "true",
       "Product image URL": "https://example.com/replace-with-your-picture-1.jpg", "Image position": "1", "Image alt text": "Four brass diyas", "HS code": "741999", "Country of origin": "IN",
-    })
-    + line({ "URL handle": "example-brass-diya-set-of-4", SKU: "EX-DIYA-4", "Option1 value": "50-99 units", Price: "220", "Compare-at price": "400", "Inventory quantity": "120", "Weight value (grams)": "300", "Product image URL": "https://example.com/replace-with-your-picture-2.jpg", "Image position": "2" });
+    }),
+    line({ "URL handle": "example-brass-diya-set-of-4", SKU: "EX-DIYA-4", "Option1 value": "50-99 units", Price: "220", "Compare-at price": "400", "Inventory quantity": "120", "Weight value (grams)": "300", "Product image URL": "https://example.com/replace-with-your-picture-2.jpg", "Image position": "2" }),
+  ];
 }
+/** The template as CSV text. */
+export const importTemplate = (): string => BOM + templateRows().map((r) => r.map((c) => csvCell(c, false)).join(",") + "\r\n").join("");
+/** The template as an Excel workbook. */
+export const importTemplateXlsx = (): Uint8Array => writeXlsx(templateRows());

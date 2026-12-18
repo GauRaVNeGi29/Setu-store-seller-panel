@@ -35,7 +35,7 @@ Custom Shopify app that will give Setu Store's vendors a secure place to see the
 | Reviews (rules, seller page, team controls) | `app/lib/reviews/`, `app/routes/portal.reviews.tsx`, `app/routes/app.vendor.tsx` |
 | Store settings (delivery time) | `app/routes/app.orders.tsx`, `app/lib/settings/`, `app/lib/vendors/shipping.ts` |
 | Vendor products, step 1 of 7 (no pages yet): status rules, Shopify product layer, product index, product webhooks | `app/lib/products/`, `app/routes/webhooks.products.tsx` |
-| Tests (493): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list, CSV export, product form and CSV import, the team's product review | `tests/` |
+| Tests (496): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list, CSV export, product form and CSV import, the team's product review | `tests/` |
 
 ## The app in Shopify admin
 
@@ -278,6 +278,9 @@ form), 4 (the team's review pages) and 5 (CSV import) are in**. Adding and editi
     come with the category attributes, after the core system.
 - **CSV import** (`/portal/products/import`; `import.server.ts`): upload → check in the background → preview → confirm
   → import in the background → summary and error report.
+  - A CSV file or an Excel workbook (`.xlsx`, first visible sheet; `xlsx.server.ts` reads the cell values with
+    `fflate`, no spreadsheet engine). Both become the same rows of text, so there is one import path. The template
+    comes as Excel and as CSV. Older `.xls` files are refused with a way forward.
   - The file is Shopify's product CSV (the panel's own export, or one from Shopify admin; Shopify's current column
     names and its older ones). Up to 5,000 products (products, not variants) and 25 MB in one file; three products
     are checked or imported side by side.

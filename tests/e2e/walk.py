@@ -793,15 +793,25 @@ async def main():
         await rv.locator("a.vp-btn", has_text="Import").click(); await settle(rv)
         body = await text(rv)
         check("Product import", "Import opens the upload page with the steps and the starting files",
-              rv.url.endswith("/portal/products/import") and all(x in body for x in ["Import products from a CSV file", "Upload and check", "Your products as CSV", "Template with an example", "No file has been uploaded yet."]), rv.url)
+              rv.url.endswith("/portal/products/import") and all(x in body for x in ["Import products from a CSV or Excel file", "Upload and check", "Your products as CSV", "Template for Excel", "Template as CSV", "No file has been uploaded yet."]), rv.url)
         r = await rv.request.get(B + "/portal/products/import/template")
         tpl = await r.text()
         check("Product import", "The template downloads as a CSV with the columns and an example product",
               r.status == 200 and "attachment" in r.headers.get("content-disposition", "") and "URL handle" in tpl and "Order Quantity" in tpl and "Vendor" not in tpl.splitlines()[0], str(r.status))
+        r = await rv.request.get(B + "/portal/products/import/template?format=xlsx")
+        xl = await r.body()
+        check("Product import", "The template also downloads as an Excel workbook", r.status == 200 and xl[:2] == b"PK" and "spreadsheetml" in r.headers.get("content-type", "") and ".xlsx" in r.headers.get("content-disposition", ""), str(r.status))
+        await rv.set_input_files("#import-file", {"name": "template.xlsx", "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "buffer": xl})
+        await rv.locator("button", has_text="Upload and check").click(); await settle(rv)
+        await rv.wait_for_timeout(2600); await settle(rv)
+        body = await text(rv)
+        check("Product import", "An Excel workbook is taken like a CSV file: its product is read and listed",
+              "/portal/products/import/" in rv.url and "template.xlsx" in body and "Example Brass Diya, set of 4" in body, body[:200])
+        await go(rv, "/portal/products/import")
         await rv.set_input_files("#import-file", {"name": "notes.csv", "mimeType": "text/csv", "buffer": b"Name,Amount\r\nA,1\r\n"})
         await rv.locator("button", has_text="Upload and check").click(); await settle(rv)
         check("Product import", "A file that is not a product file is refused with the reason, and nothing is listed",
-              "does not look like a product file" in await text(rv) and "No file has been uploaded yet." in await text(rv))
+              "does not look like a product file" in await text(rv) and "notes.csv" not in await rv.locator("section >> nth=1").inner_text())
         await rv.set_input_files("#import-file", {"name": "two bowls.csv", "mimeType": "text/csv", "buffer": b"Title,URL handle,Price,Status\r\nBlue Bowl,blue-bowl,120,draft\r\nRed Bowl,red-bowl,abc,draft\r\n"})
         await rv.locator("button", has_text="Upload and check").click(); await settle(rv)
         await rv.wait_for_timeout(2600); await settle(rv)

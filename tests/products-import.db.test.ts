@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { zipSync, strToU8 } from "fflate";
 import { PrismaClient } from "@prisma/client";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -8,10 +9,11 @@ import { addVendorUser, enableVendor } from "../app/lib/vendors/vendors.server";
 import { addStaff } from "../app/lib/vendors/team.server";
 import { EXPORT_COLUMNS, parseCsv } from "../app/lib/products/csv";
 import { fillIndex } from "../app/lib/products/index.server";
-import { IMPORT_MAX_BYTES, IMPORT_MAX_PRODUCTS, confirmImport, errorReport, importSettled, importTemplate, listImports, loadImport, readImportFile, restartImport, resumeImports, startImport, stopImport } from "../app/lib/products/import.server";
+import { IMPORT_MAX_BYTES, IMPORT_MAX_PRODUCTS, confirmImport, errorReport, importSettled, importTemplate, importTemplateXlsx, listImports, loadImport, readImportFile, restartImport, resumeImports, startImport, stopImport } from "../app/lib/products/import.server";
 import { configureProductAdmin, exportCsv, exportTargets, resetVendorReads } from "../app/lib/products/portal.server";
 import { configureProductCalls, resetChannelCache } from "../app/lib/products/shopify.server";
 import { approveProduct } from "../app/lib/products/team.server";
+import { readXlsx, writeXlsx } from "../app/lib/products/xlsx.server";
 import type { Me } from "../app/lib/products/vendor.server";
 import { ONLINE, RINGS, fakeProductStore } from "./helpers/fake-products";
 
@@ -138,7 +140,8 @@ describe("reading the file", () => {
     expect(await tryFile(Buffer.from("Title,Price\r\n"))).toBe("The file has a header row but no products.");
     expect(await tryFile(Buffer.from("Title,Price,Variant Price\r\nA,1,2\r\n"))).toBe("Two columns mean the same thing: “Price” and “Variant Price”. Keep one of them.");
     expect(await tryFile(Buffer.from("Barcode,Barcodes,Title\r\n1,2,A\r\n"))).toContain("Two columns mean the same thing");
-    expect(await tryFile(Buffer.concat([Buffer.from("PK\u0003\u0004", "latin1"), Buffer.alloc(100)]))).toContain("Excel workbook");
+    expect(await tryFile(Buffer.concat([Buffer.from("PK\u0003\u0004", "latin1"), Buffer.alloc(100)]))).toContain("This Excel file could not be read");
+    expect(await tryFile(Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), Buffer.alloc(100)]))).toContain("older Excel file (.xls)");
     expect(await tryFile(Buffer.from([0x54, 0x69, 0x74, 0x6c, 0x65, 0x0a, 0xe9, 0xe8, 0x0a]))).toContain("not saved as UTF-8");
     expect(await tryFile(Buffer.concat([Buffer.from("Title\r\n"), Buffer.alloc(IMPORT_MAX_BYTES, "a")]))).toBe("The file is larger than 25 MB. Split it into smaller files.");
     expect(await tryFile(Buffer.from("Title,Price\r\n" + Array.from({ length: IMPORT_MAX_PRODUCTS + 1 }, (_, i) => `P${i},1`).join("\r\n")))).toContain("up to 5,000");
@@ -271,6 +274,83 @@ describe("new products", () => {
     expect(tray.variants).toHaveLength(1);
     expect(tray.variants[0]).toMatchObject({ sku: "+TRAY-1", price: "1200.50", quantity: 7, barcode: "8901234500028" });
     expect(tray.variants[0].item.weight).toEqual({ value: 1.5, unit: "KILOGRAMS" });
+  });
+});
+
+describe("Excel files", () => {
+  const fixture = (name: string) => readFileSync(`tests/fixtures/${name}`);
+
+  it("reads a workbook as rows of text: numbers whole, true/false, special characters, gaps between rows, and only the first visible sheet", () => {
+    const book = readXlsx(fixture("products-openpyxl.xlsx"), 1000);
+    if (!book.ok) throw new Error(book.error);
+    expect(book.sheet).toBe("Products");
+    const [header, one, two, gap, lamp] = book.records;
+    const at = (row: string[], name: string) => row[header.indexOf(name)] ?? "";
+    expect(header.slice(0, 4)).toEqual(["Title", "URL handle", "Description", "Vendor"]);
+    expect(at(one, "Title")).toBe("Brass Diya, set of 4");
+    expect(at(one, "Description")).toBe('<p>Solid brass & "antique" finish.</p>\n<p>Set of 4 < 300 g.</p>');
+    expect([at(one, "SKU"), at(one, "Barcodes"), at(one, "Price"), at(one, "Compare-at price"), at(one, "Charge tax"), at(one, "Inventory quantity"), at(one, "HS code")]).toEqual(["00123", "8901234500011", "2034.93", "4069.85", "TRUE", "120", "741999"]);
+    expect([at(two, "Title"), at(two, "URL handle"), at(two, "Option1 value"), at(two, "Price")]).toEqual(["", "brass-diya-set-of-4", "50-99 units", "2000"]); // 0.1 + 0.2 + 1999.7, without its binary tail
+    expect(gap).toEqual([""]); // sheet row 4 is empty, and stays a row so the numbers match the sheet
+    expect([at(lamp, "Title"), at(lamp, "Charge tax"), at(lamp, "Price")]).toEqual(["Clay Lamp – दीया", "FALSE", "60"]);
+    expect(book.records).toHaveLength(5);
+
+    // The same products saved by another spreadsheet program.
+    const other = readXlsx(fixture("products-libreoffice.xlsx"), 1000);
+    if (!other.ok) throw new Error(other.error);
+    const h2 = other.records[0];
+    expect(h2).toEqual(header);
+    expect(other.records[1][h2.indexOf("Title")]).toBe("Brass Diya, set of 4");
+    expect(other.records[1][h2.indexOf("Description")]).toContain('"antique" finish.</p>');
+    expect([other.records[1][h2.indexOf("Barcodes")], other.records[1][h2.indexOf("Price")], other.records[2][h2.indexOf("Price")]]).toEqual(["8901234500011", "2034.93", "2000"]);
+    expect(other.records[3][h2.indexOf("Title")]).toBe("Clay Lamp – दीया");
+
+    const hidden = readXlsx(fixture("products-hidden-first-sheet.xlsx"), 1000);
+    expect(hidden).toMatchObject({ ok: true, sheet: "Visible" });
+    expect(hidden.ok && hidden.records[1][0]).toBe("Right Sheet Bowl");
+  });
+
+  it("an Excel workbook imports like a CSV file, with the sheet's own row numbers in the messages", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    const preview = await upload(a, fixture("products-openpyxl.xlsx"), "products.xlsx");
+    expect(preview.rows.map((r) => [r.row, r.title, r.state, r.outcome])).toEqual([[2, "Brass Diya, set of 4", "valid", "New product, sent for approval"], [5, "Clay Lamp – दीया", "valid", "New product, saved as a draft"]]);
+    await run(a, preview.id);
+    const d = byTitle("Brass Diya, set of 4");
+    expect(d).toMatchObject({ vendor: "Ashnur", status: "DRAFT", descriptionHtml: '<p>Solid brass &amp; "antique" finish.</p>\n<p>Set of 4 &lt; 300 g.</p>' });
+    expect(d.variants.map((v) => [v.sku, v.barcode, v.price, v.compareAtPrice, v.quantity, v.taxable, v.item.harmonizedSystemCode])).toEqual([["00123", "8901234500011", "2034.93", "4069.85", 120, true, "741999"], ["00123", null, "2000.00", null, 80, true, "741999"]]);
+    expect(byTitle("Clay Lamp – दीया").variants[0]).toMatchObject({ price: "60.00", taxable: false, quantity: 15 });
+
+    // The same workbook again: nothing to do.
+    expect(await upload(a, fixture("products-openpyxl.xlsx"), "products.xlsx")).toMatchObject({ state: "done", unchanged: 2, valid: 0, invalid: 0 });
+    // A problem is named by the row the vendor sees in Excel.
+    const bad = await upload(a, Buffer.from(writeXlsx([["Title", "URL handle", "Price"], [], [], ["Bad Bowl", "bad-bowl", "lots"]])), "bad.xlsx");
+    expect(bad.rows[0]).toMatchObject({ row: 4, state: "invalid", messages: [{ row: 4, column: "Price", message: "Enter a price like 325 or 325.50." }] });
+    expect(parseCsv((await errorReport(db, a.scope, bad.id))!.csv)).toEqual([["Title", "URL handle", "Price", "Error"], ["Bad Bowl", "bad-bowl", "lots", "Price: Enter a price like 325 or 325.50."]]);
+  });
+
+  it("the Excel template is a workbook that passes the check; text stays text; what isn't a workbook is refused plainly", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    const res = await templatePage.loader({ request: new Request("https://portal.test/portal/products/import/template?format=xlsx", { headers: { Cookie: a.cookie } }), params: {}, context: {} } as never) as Response;
+    expect(res.headers.get("Content-Type")).toBe("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    expect(res.headers.get("Content-Disposition")).toContain("setu-store-product-template.xlsx");
+    const bytes = Buffer.from(await res.arrayBuffer());
+    expect(bytes.subarray(0, 2).toString()).toBe("PK");
+    expect(bytes.equals(Buffer.from(importTemplateXlsx()))).toBe(true);
+    expect((await upload(a, bytes, "template.xlsx")).rows[0]).toMatchObject({ state: "valid", title: "Example Brass Diya, set of 4", outcome: "New product, saved as a draft" });
+
+    const tricky = [["Title", "SKU", "Note"], ["=SUM(A1) & <b>", "000123", "line one\nline two\ttabbed"], ["", "", ""], ["भारत ✓", "8901234500011", "'quoted'"]];
+    const back = readXlsx(writeXlsx(tricky), 100);
+    expect(back.ok && back.records).toEqual([tricky[0], tricky[1], [""], tricky[3]]);
+
+    const tryFile = async (b: Uint8Array) => { const r = await startImport(db, a.me, { name: "x.xlsx", bytes: Buffer.from(b) }); return r.ok ? "accepted" : r.error; };
+    // A zip that is not a workbook (a Word document, say).
+    expect(await tryFile(zipSync({ "word/document.xml": strToU8("<w:document/>") }))).toContain("This Excel file could not be read");
+    // A sheet with a cell far beyond the row limit is refused before anything is built for it.
+    const sparse = zipSync({ "xl/workbook.xml": strToU8('<workbook><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>'), "xl/worksheets/sheet1.xml": strToU8('<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Title</t></is></c></row><row r="1048576"><c r="A1048576" t="inlineStr"><is><t>x</t></is></c></row></sheetData></worksheet>') });
+    expect(await tryFile(sparse)).toContain("more than 1,50,000 rows");
+    // An empty workbook.
+    expect(await tryFile(writeXlsx([]))).toBe("The file is empty.");
+    expect(await tryFile(writeXlsx([["Name", "Amount"], ["A", "1"]]))).toContain("the products must be on the first sheet");
   });
 });
 
@@ -539,14 +619,14 @@ describe("the job", () => {
     writeFileSync(".cache/portal-preview/product-import-preview.html", `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>${readFileSync("app/styles/portal.css", "utf8")}</style><body><main class="vp-main"><div class="vp-page">${html}</div></main>`);
 
     who.data = await uploadPage.loader({ request: new Request("https://portal.test/portal/products/import", { headers: { Cookie: a.cookie } }), params: {}, context: {} } as never);
-    who.action = { error: "Choose a CSV file first." };
+    who.action = { error: "Choose a CSV or Excel file first." };
     const page = renderToStaticMarkup(createElement(uploadPage.default));
-    for (const part of ["Import products from a CSV file", "Upload and check", "Template with an example", "my products.csv", "Checked, waiting for you", "Choose a CSV file first.", "Nothing is imported straight to Active"]) expect(page).toContain(part);
+    for (const part of ["Import products from a CSV or Excel file", "Upload and check", "Template for Excel", "Template as CSV", "my products.csv", "Checked, waiting for you", "Choose a CSV or Excel file first.", ".xlsx", "Nothing is imported straight to Active"]) expect(page).toContain(part);
 
     // The template is itself a file that passes the check (its example pictures are placeholders).
     const template = await upload(a, Buffer.from(importTemplate(), "utf8"));
     expect(template.rows[0]).toMatchObject({ state: "valid", outcome: "New product, saved as a draft", title: "Example Brass Diya, set of 4" });
     const noFile = await uploadPage.action({ request: new Request("https://portal.test/portal/products/import", { method: "POST", headers: { Cookie: a.cookie }, body: new FormData() }), params: {}, context: {} } as never);
-    expect(noFile).toEqual({ error: "Choose a CSV file first." });
+    expect(noFile).toEqual({ error: "Choose a CSV or Excel file first." });
   });
 });
