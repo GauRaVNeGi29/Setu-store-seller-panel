@@ -134,9 +134,14 @@ describe("reading the file", () => {
 
   it("refuses what can't be a product file, with a reason a person can act on", async () => {
     const a = await owner("Ashnur", "nusrat@ashnur.example");
-    const tryFile = async (bytes: Buffer) => { const r = await startImport(db, a.me, { name: "x.csv", bytes }); return r.ok ? "accepted" : r.error; };
+    const tryFile = async (bytes: Buffer) => { const r = await startImport(db, a.me, { name: "x.csv", bytes }); return r.ok ? (r.mapping ? "columns to match" : "accepted") : r.error; };
     expect(await tryFile(Buffer.alloc(0))).toBe("The file is empty.");
-    expect(await tryFile(Buffer.from("Name,Amount\r\nA,1\r\n"))).toContain("does not look like a product file");
+    // Read on its own, a file without the import's column names is not a product file…
+    expect(readImportFile("Name,Amount\r\nA,1\r\n")).toMatchObject({ ok: false, needsMapping: true, error: expect.stringContaining("does not look like a product file") });
+    // …so an upload of one waits for the seller to match its columns (tests/products-mapping.db.test.ts); nothing is checked or changed.
+    expect(await tryFile(Buffer.from("Name,Amount\r\nA,1\r\n"))).toBe("columns to match");
+    expect(await db.productImportRow.count({ where: { job: { shop } } })).toBe(0);
+    expect(await tryFile(Buffer.from("Name,Amount\r\n"))).toContain("does not look like a product file");
     expect(await tryFile(Buffer.from("Title,Price\r\n"))).toBe("The file has a header row but no products.");
     expect(await tryFile(Buffer.from("Title,Price,Variant Price\r\nA,1,2\r\n"))).toBe("Two columns mean the same thing: “Price” and “Variant Price”. Keep one of them.");
     expect(await tryFile(Buffer.from("Barcode,Barcodes,Title\r\n1,2,A\r\n"))).toContain("Two columns mean the same thing");
@@ -145,7 +150,8 @@ describe("reading the file", () => {
     expect(await tryFile(Buffer.from([0x54, 0x69, 0x74, 0x6c, 0x65, 0x0a, 0xe9, 0xe8, 0x0a]))).toContain("not saved as UTF-8");
     expect(await tryFile(Buffer.concat([Buffer.from("Title\r\n"), Buffer.alloc(IMPORT_MAX_BYTES, "a")]))).toBe("The file is larger than 25 MB. Split it into smaller files.");
     expect(await tryFile(Buffer.from("Title,Price\r\n" + Array.from({ length: IMPORT_MAX_PRODUCTS + 1 }, (_, i) => `P${i},1`).join("\r\n")))).toContain("up to 5,000");
-    expect(await db.productImportJob.count({ where: { shop } })).toBe(0);
+    // Only the upload that waits for its columns exists; none of the refused files left anything behind.
+    expect((await db.productImportJob.findMany({ where: { shop } })).map((j) => j.state)).toEqual(["mapping"]);
     expect(sets()).toBe(0);
   });
 });
@@ -350,7 +356,7 @@ describe("Excel files", () => {
     expect(await tryFile(sparse)).toContain("more than 1,50,000 rows");
     // An empty workbook.
     expect(await tryFile(writeXlsx([]))).toBe("The file is empty.");
-    expect(await tryFile(writeXlsx([["Name", "Amount"], ["A", "1"]]))).toContain("the products must be on the first sheet");
+    expect(await tryFile(writeXlsx([["Name", "Amount"], ["A", "1"]]))).toBe("accepted"); // its own column names: it goes to the matching step
   });
 });
 

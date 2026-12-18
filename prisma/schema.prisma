@@ -188,6 +188,7 @@ model Vendor {
   syncRuns        SyncRun[]
   products        MarketplaceProduct[]
   importJobs      ProductImportJob[]
+  importPresets   ProductImportPreset[]
 
   @@unique([shop, vendorName])
 }
@@ -976,6 +977,7 @@ model ProductSubmission {
 }
 
 enum ImportJobState {
+  mapping // uploaded; waiting for the vendor to match the file's columns to product fields
   checking // the file is being read and checked
   ready // checked; waiting for the vendor to start it
   running
@@ -1010,8 +1012,35 @@ model ProductImportJob {
   createdAt    DateTime           @default(now())
   updatedAt    DateTime           @updatedAt
   rows         ProductImportRow[]
+  mapping      Json? // how the file's columns were matched to product fields, when the vendor matched them
+  upload       ProductImportUpload?
 
   @@index([shop, vendorId, createdAt])
+}
+
+/// The uploaded file itself, kept until the import starts so the column matching can be changed.
+model ProductImportUpload {
+  jobId     String           @id
+  job       ProductImportJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  bytes     Bytes
+  headers   String[]         @default([]) // the file's own header row
+  sample    Json // its first rows of data, for the matching page
+  rows      Int              @default(0)
+  createdAt DateTime         @default(now())
+}
+
+/// A column matching a vendor saved, to use again for files of the same layout.
+model ProductImportPreset {
+  id        String   @id @default(cuid())
+  shop      String
+  vendorId  String
+  vendor    Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  name      String
+  columns   Json // [{ source, field, mod }], found again by the column's name
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([shop, vendorId, name])
 }
 
 enum ImportMode {

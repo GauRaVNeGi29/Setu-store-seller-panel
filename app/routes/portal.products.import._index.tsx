@@ -36,10 +36,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   if (!IMPORT_MODES.includes(mode as ImportMode)) return { error: "Choose what to do with products you already have." };
   const r = await startImport(db, me, { name: file.name, bytes: Buffer.from(await file.arrayBuffer()) }, mode as ImportMode);
   if (!r.ok) return { error: r.error };
-  throw redirect(`/portal/products/import/${r.jobId}`);
+  // A file with its own column names goes to the matching step first.
+  throw redirect(`/portal/products/import/${r.jobId}${r.mapping ? "/map" : ""}`);
 };
 
-const STATE_TEXT: Record<string, string> = { checking: "Being checked", ready: "Checked, waiting for you", running: "Importing", done: "Finished", stopped: "Stopped" };
+const STATE_TEXT: Record<string, string> = { mapping: "Waiting for you to match the columns", checking: "Being checked", ready: "Checked, waiting for you", running: "Importing", done: "Finished", stopped: "Stopped" };
 
 export default function ImportProducts() {
   const d = useLoaderData<typeof loader>();
@@ -52,8 +53,8 @@ export default function ImportProducts() {
         <div className="vp-panel-head"><h1 className="vp-h2" id="import-title">Import products from a CSV or Excel file</h1></div>
         <div className="vp-panel-body vp-import-intro">
           <ol className="vp-import-steps">
-            <li><b>Start from a file.</b> Use your own products as exported from here, or a template. Work on it in Excel or any spreadsheet; the columns are the ones Shopify&apos;s product CSV uses.</li>
-            <li><b>Upload it.</b> The file is checked and you see what would be added, changed or left out, row by row. Nothing changes yet.</li>
+            <li><b>Start from a file.</b> Use your own products as exported from here, a template, or a file you already have, whatever its columns are called.</li>
+            <li><b>Upload it.</b> If the columns are named your own way (a supplier&apos;s price list, say), you first match them to product fields; a matching can be saved and used again. Then the file is checked and you see what would be added, changed or left out, row by row. Nothing changes yet.</li>
             <li><b>Confirm.</b> The products are imported. New ones and changes that need it go to Setu Store for approval, as they do from the form.</li>
           </ol>
           <p className="vp-import-files">

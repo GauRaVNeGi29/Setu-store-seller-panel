@@ -8,6 +8,7 @@ import { productAdmin } from "./portal.server";
 import { isPublished, type ContentOption, type MarketStatus, type ProductContent } from "./rules";
 import { ProductError, categoryChildren, productAtHandle, searchCategories } from "./shopify.server";
 import { DAILY_LIMIT, UNREACHABLE, saveMyProduct, type Me } from "./vendor.server";
+import { pictureUrls } from "./mapping";
 import { readXlsx, writeXlsx } from "./xlsx.server";
 
 /**
@@ -57,12 +58,15 @@ const OLDER: Record<string, Col | (typeof SKIPPED)[number]> = {
 };
 const BY_NAME = new Map<string, string>([...READ, ...SKIPPED].map((c) => [c.toLowerCase(), c]));
 
+/** The import's own name for a column header, when it is one the import knows (Shopify's current or older names). */
+export const knownColumn = (header: string): string | null => BY_NAME.get(header.trim().toLowerCase()) ?? OLDER[header.trim().toLowerCase()] ?? null;
+
 type Cols = Map<Col, number>;
 export type FileRead =
-  | { ok: false; error: string }
+  | { ok: false; error: string; /** the file has rows, but its columns are not named the way the import reads them */ needsMapping?: boolean }
   | { ok: true; headers: string[]; cols: Cols; notes: string[]; groups: Group[] };
 type Line = { row: number; cells: string[] };
-type Group = { handle: string | null; derived: boolean; title: string; lines: Line[]; problem?: string };
+export type Group = { handle: string | null; derived: boolean; title: string; lines: Line[]; problem?: string };
 
 const slug = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 /** The export writes a leading apostrophe before text a spreadsheet would run as a formula. It comes off again here. */
@@ -89,7 +93,7 @@ export function readImportRecords(records: string[][]): FileRead {
     else cols.set(name as Col, i);
   }
   if (!cols.has("Title") && !cols.has("URL handle")) {
-    return { ok: false, error: "This does not look like a product file: the first row has no “Title” or “URL handle” column. Start from your exported products or from the template. In an Excel workbook, the products must be on the first sheet." };
+    return { ok: false, needsMapping: records.length > 1 && headers.some(Boolean), error: "This does not look like a product file: the first row has no “Title” or “URL handle” column. Start from your exported products or from the template. In an Excel workbook, the products must be on the first sheet." };
   }
   const notes: string[] = [];
   if (cols.has("Vendor")) notes.push("The Vendor column is not read. Every product in the file is yours.");
@@ -315,12 +319,13 @@ async function buildForm(
   // ---- pictures
   let mediaRows: number[] = [];
   if (has("Product image URL")) {
-    let lines = g.lines.filter((l) => get(l, "Product image URL") !== "");
-    if (has("Image position") && lines.every((l) => /^\d+$/.test(get(l, "Image position")))) lines = [...lines].sort((a, b) => Number(get(a, "Image position")) - Number(get(b, "Image position")));
+    let rowsWith = g.lines.filter((l) => get(l, "Product image URL") !== "");
+    if (has("Image position") && rowsWith.every((l) => /^\d+$/.test(get(l, "Image position")))) rowsWith = [...rowsWith].sort((a, b) => Number(get(a, "Image position")) - Number(get(b, "Image position")));
+    // One address to a cell is Shopify's way; a seller's own file may put several in one cell.
+    const lines = rowsWith.flatMap((l) => pictureUrls(get(l, "Product image URL")).map((url) => ({ row: l.row, url, l })));
     const images = f.media.filter((m) => m.kind === "IMAGE"), others = f.media.filter((m) => m.kind !== "IMAGE");
     const left = [...images];
-    const mapped = lines.map((l): FormMedia => {
-      const url = get(l, "Product image URL");
+    const mapped = lines.map(({ url, l }): FormMedia => {
       const alt = has("Image alt text") ? unguard(get(l, "Image alt text")) : undefined;
       const exact = left.findIndex((m) => m.url === url);
       const i = exact >= 0 ? exact : left.findIndex((m) => samePicture(m.url, url));
@@ -532,7 +537,44 @@ async function handleGroup(db: PrismaClient, graphql: AdminGraphql, me: Me, g: G
 // Jobs
 // --------------------------------------------------------------------------
 
-export type ImportStart = { ok: true; jobId: string } | { ok: false; error: string };
+export type ImportStart = { ok: true; jobId: string; /** the seller has to match the file's columns before it is checked */ mapping?: boolean } | { ok: false; error: string };
+
+/** The rows of an uploaded file, CSV or Excel, as text cells. */
+export function recordsOf(bytes: Buffer | Uint8Array): { ok: true; records: string[][] } | { ok: false; error: string } {
+  const buf = Buffer.from(bytes);
+  const magic = buf.subarray(0, 4).toString("latin1");
+  if (magic === "PK\u0003\u0004") return readXlsx(buf, IMPORT_MAX_ROWS); // an Excel workbook (.xlsx): its first sheet is read
+  if (magic === "\u00d0\u00cf\u0011\u00e0") return { ok: false, error: "This is an older Excel file (.xls). In Excel choose Save As and pick “Excel Workbook (.xlsx)” or “CSV UTF-8”, then upload that file." };
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(buf);
+  } catch {
+    return { ok: false, error: "The file is not saved as UTF-8, so some letters would be lost. Upload the Excel workbook itself (.xlsx), or in Excel choose Save As and pick “CSV UTF-8”." };
+  }
+  if (text.includes("\u0000")) return { ok: false, error: "This is not a CSV or Excel file." };
+  return { ok: true, records: parseCsv(text.startsWith(BOM) ? text.slice(1) : text) };
+}
+
+/** The uploaded file as it is kept while its columns can still be matched: the bytes, the header row and the first rows of data. */
+const uploadOf = (bytes: Buffer, records: string[][]) => ({
+  bytes: new Uint8Array(bytes), headers: (records[0] ?? []).map((h) => h.trim()), rows: Math.max(0, records.length - 1),
+  sample: records.slice(1).filter((r) => r.some((c) => c.trim() !== "")).slice(0, 8).map((r) => r.map((c) => c.slice(0, 300))),
+});
+
+/** A kept file is of no use once its import has started, or after a week. */
+async function tidyUploads(db: PrismaClient, me: Me) {
+  await db.productImportUpload.deleteMany({ where: { job: { shop: me.shop, vendorId: me.vendor.id }, OR: [{ job: { startedAt: { not: null } } }, { createdAt: { lt: new Date(Date.now() - 7 * 24 * 3600 * 1000) } }] } });
+}
+
+/** The products of a file as the job's rows, a few hundred at a time so a file of thousands is not one enormous statement. */
+export async function storeGroups(db: PrismaClient, jobId: string, groups: Group[]) {
+  for (let at = 0; at < groups.length; at += 250) {
+    await db.productImportRow.createMany({ data: groups.slice(at, at + 250).map((g, i) => ({
+      jobId, position: at + i + 1, firstLine: g.lines[0].row, handle: g.handle, title: g.title.slice(0, 255) || null, state: "waiting" as const,
+      content: { raw: g.lines.map((l) => l.cells), rows: g.lines.map((l) => l.row), derived: g.derived, token: randomBytes(16).toString("hex"), ...(g.problem ? { problem: g.problem } : {}) } satisfies Stored,
+    })) });
+  }
+}
 const DENIED = "You have view access, so you can't import products. Ask your account owner for edit access.";
 
 /** Takes an uploaded file, refuses what can't be a product file, and starts checking it in the background. */
@@ -541,24 +583,18 @@ export async function startImport(db: PrismaClient, me: Me, file: { name: string
   if (!IMPORT_MODES.includes(mode)) return { ok: false, error: "Choose what to do with products you already have." };
   if (file.bytes.length === 0) return { ok: false, error: "The file is empty." };
   if (file.bytes.length > IMPORT_MAX_BYTES) return { ok: false, error: TOO_LARGE };
-  const magic = file.bytes.subarray(0, 4).toString("latin1");
-  let read: FileRead;
-  if (magic === "PK\u0003\u0004") {
-    // An Excel workbook (.xlsx): its first sheet is read.
-    const book = readXlsx(file.bytes, IMPORT_MAX_ROWS);
-    if (!book.ok) return book;
-    read = readImportRecords(book.records);
-  } else if (magic === "\u00d0\u00cf\u0011\u00e0") {
-    return { ok: false, error: "This is an older Excel file (.xls). In Excel choose Save As and pick “Excel Workbook (.xlsx)” or “CSV UTF-8”, then upload that file." };
-  } else {
-    let text: string;
-    try {
-      text = new TextDecoder("utf-8", { fatal: true }).decode(file.bytes);
-    } catch {
-      return { ok: false, error: "The file is not saved as UTF-8, so some letters would be lost. Upload the Excel workbook itself (.xlsx), or in Excel choose Save As and pick “CSV UTF-8”." };
-    }
-    if (text.includes("\u0000")) return { ok: false, error: "This is not a CSV or Excel file." };
-    read = readImportFile(text);
+  const parsed = recordsOf(file.bytes);
+  if (!parsed.ok) return parsed;
+  const read = readImportRecords(parsed.records);
+  const fileName = file.name.replace(/[^\w .()-]+/g, "_").slice(0, 120) || "products.csv";
+  await tidyUploads(db, me);
+  if (!read.ok && read.needsMapping) {
+    // The columns are the seller's own: the seller matches them to product fields first, and nothing is checked until then.
+    const job = await db.productImportJob.create({
+      data: { shop: me.shop, vendorId: me.vendor.id, uploadedById: me.user.id, uploadedBy: me.user.email, fileName, state: "mapping", mode, total: 0, upload: { create: uploadOf(file.bytes, parsed.records) } },
+    });
+    await db.auditLog.create({ data: { shop: me.shop, actor: `portal:${me.user.email}`, action: "product.import", target: `vendor:${me.vendor.id}`, detail: { job: job.id, file: job.fileName, mode, step: "uploaded", columns: "to match" } } });
+    return { ok: true, jobId: job.id, mapping: true };
   }
   if (!read.ok) return read;
   if (await db.productImportJob.count({ where: { shop: me.shop, vendorId: me.vendor.id, state: { in: ["checking", "running"] } } })) {
@@ -566,18 +602,14 @@ export async function startImport(db: PrismaClient, me: Me, file: { name: string
   }
   const job = await db.productImportJob.create({
     data: {
-      shop: me.shop, vendorId: me.vendor.id, uploadedById: me.user.id, uploadedBy: me.user.email, fileName: file.name.replace(/[^\w .()-]+/g, "_").slice(0, 120) || "products.csv",
+      shop: me.shop, vendorId: me.vendor.id, uploadedById: me.user.id, uploadedBy: me.user.email, fileName,
       state: "checking", mode, total: read.groups.length, headers: read.headers, notes: read.notes,
+      // The file is kept until the import starts, so the seller can still match its columns differently.
+      upload: { create: uploadOf(file.bytes, parsed.records) },
     },
   });
-  // The products go in a few hundred at a time, so a file of thousands is not one enormous statement.
   try {
-    for (let at = 0; at < read.groups.length; at += 250) {
-      await db.productImportRow.createMany({ data: read.groups.slice(at, at + 250).map((g, i) => ({
-        jobId: job.id, position: at + i + 1, firstLine: g.lines[0].row, handle: g.handle, title: g.title.slice(0, 255) || null, state: "waiting" as const,
-        content: { raw: g.lines.map((l) => l.cells), rows: g.lines.map((l) => l.row), derived: g.derived, token: randomBytes(16).toString("hex"), ...(g.problem ? { problem: g.problem } : {}) } satisfies Stored,
-      })) });
-    }
+    await storeGroups(db, job.id, read.groups);
   } catch (e) {
     await db.productImportJob.delete({ where: { id: job.id } }).catch(() => {});
     throw e;
@@ -740,7 +772,7 @@ function readHeaders(headers: string[]): Cols {
 }
 
 type Scope = { shop: string; vendorId: string };
-const mineJob = (db: PrismaClient, scope: Scope, id: string) => db.productImportJob.findFirst({ where: { id, ...scope } });
+export const mineJob = (db: PrismaClient, scope: Scope, id: string) => db.productImportJob.findFirst({ where: { id, ...scope } });
 
 /** After the preview: import the products that passed the check. */
 export async function confirmImport(db: PrismaClient, me: Me, jobId: string): Promise<{ ok: boolean; error?: string }> {
@@ -751,6 +783,7 @@ export async function confirmImport(db: PrismaClient, me: Me, jobId: string): Pr
   const claimed = await db.productImportJob.updateMany({ where: { id: job.id, state: "ready" }, data: { state: "running", startedAt: new Date() } });
   if (claimed.count === 0) return { ok: false, error: "This import has already been started." };
   await db.productImportRow.updateMany({ where: { jobId: job.id, state: "valid" }, data: { state: "waiting" } });
+  await db.productImportUpload.deleteMany({ where: { jobId: job.id } });
   await db.auditLog.create({ data: { shop: me.shop, actor: `portal:${me.user.email}`, action: "product.import", target: `vendor:${me.vendor.id}`, detail: { job: job.id, file: job.fileName, step: "started", products: job.valid } } });
   kick(db, job.id);
   return { ok: true };
@@ -760,7 +793,7 @@ export async function confirmImport(db: PrismaClient, me: Me, jobId: string): Pr
 export async function stopImport(db: PrismaClient, me: Me, jobId: string): Promise<{ ok: boolean; error?: string }> {
   if (!canEdit(me)) return { ok: false, error: DENIED };
   const stopped = await db.productImportJob.updateMany({
-    where: { id: jobId, shop: me.shop, vendorId: me.vendor.id, state: { in: ["checking", "ready", "running"] } },
+    where: { id: jobId, shop: me.shop, vendorId: me.vendor.id, state: { in: ["mapping", "checking", "ready", "running"] } },
     data: { state: "stopped", error: "You stopped this import.", finishedAt: new Date() },
   });
   return stopped.count ? { ok: true } : { ok: false, error: "This import is not running." };
@@ -798,6 +831,8 @@ export async function loadImport(db: PrismaClient, scope: Scope, jobId: string, 
     db.productImportRow.count({ where: { jobId, state: "waiting" } }),
   ]);
   const count = { new: fresh, updates };
+  // The columns can be matched again for as long as nothing has been imported and the file is still kept.
+  const canRemap = !job.startedAt && ["ready", "stopped", "done"].includes(job.state) && (await db.productImportUpload.count({ where: { jobId } })) > 0;
   const where: Prisma.ProductImportRowWhereInput = {
     jobId,
     ...(filter === "problems" ? { state: { in: ["invalid", "failed"] } } : filter === "unchanged" ? { state: "unchanged" }
@@ -808,7 +843,7 @@ export async function loadImport(db: PrismaClient, scope: Scope, jobId: string, 
   const page = Math.min(pages, Math.max(1, Math.floor(o.page ?? 1) || 1));
   const rows = await db.productImportRow.findMany({ where, orderBy: { position: "asc" }, skip: (page - 1) * IMPORT_PAGE_SIZE, take: IMPORT_PAGE_SIZE });
   return {
-    id: job.id, fileName: job.fileName, mode: job.mode as ImportMode, state: job.state, error: job.error, notes: job.notes, uploadedBy: job.uploadedBy, createdAt: job.createdAt.toISOString(),
+    id: job.id, fileName: job.fileName, mode: job.mode as ImportMode, state: job.state, error: job.error, notes: job.notes, canRemap, mapped: job.mapping !== null, uploadedBy: job.uploadedBy, createdAt: job.createdAt.toISOString(),
     total: job.total, checked: job.checked, valid: job.valid, invalid: job.invalid, created: job.created, updated: job.updated, unchanged: job.unchanged, failed: job.failed,
     started: !!job.startedAt, toImport: job.valid, imported: job.startedAt ? Math.max(0, job.valid - waiting) : 0, waiting,
     count, filter, page, pages, shown: total,

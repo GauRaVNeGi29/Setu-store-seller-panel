@@ -1,9 +1,10 @@
 import { useEffect } from "react";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-import { Form, Link, useActionData, useLoaderData, useNavigation, useRevalidator } from "react-router";
+import { Form, Link, redirect, useActionData, useLoaderData, useNavigation, useRevalidator } from "react-router";
 import db from "../db.server";
 import { requireVendor } from "../lib/portal/context.server";
 import { IconBack, IconDownload } from "../lib/portal/icons";
+import { remapImport } from "../lib/products/mapping.server";
 import { ROW_FILTERS, confirmImport, loadImport, restartImport, resumeImports, stopImport, type RowFilter } from "../lib/products/import.server";
 import { canEdit } from "../lib/vendors/team.server";
 
@@ -20,6 +21,8 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   await resumeImports(db, scope);
   const job = await loadImport(db, scope, params.jobId ?? "", { filter: (ROW_FILTERS as readonly string[]).includes(show ?? "") ? (show as RowFilter) : "all", page: Number(q.get("page")) || 1 });
   if (!job) throw new Response("This import was not found.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  // Its columns are still to be matched: that has its own page.
+  if (job.state === "mapping") throw redirect(`/portal/products/import/${job.id}/map`);
   // The filter names travel with the data: the page itself takes nothing from the server-only code.
   return { job, canImport: canEdit(me), filters: [...ROW_FILTERS] };
 };
@@ -28,6 +31,11 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   const me = await requireVendor(request);
   const intent = String((await request.formData()).get("intent") ?? "");
   const id = params.jobId ?? "";
+  if (intent === "remap") {
+    const back = await remapImport(db, me, id);
+    if (!back.ok) return { error: back.error ?? "That did not work." };
+    throw redirect(`/portal/products/import/${encodeURIComponent(id)}/map`);
+  }
   const r = intent === "confirm" ? await confirmImport(db, me, id) : intent === "stop" ? await stopImport(db, me, id) : intent === "restart" ? await restartImport(db, me, id) : { ok: false, error: "Unknown action." };
   return { error: r.ok ? null : r.error ?? "That did not work." };
 };
@@ -87,6 +95,7 @@ export default function ImportJob() {
                 <div className="vp-import-acts">
                   <Act busy={busy} intent="confirm">{`Import ${job.toImport} ${job.toImport === 1 ? "product" : "products"}`}</Act>
                   <Act busy={busy} intent="stop" quiet>Cancel</Act>
+                  {job.canRemap && <Act busy={busy} intent="remap" quiet>{job.mapped ? "Change the column matching" : "Match the columns yourself"}</Act>}
                   {job.invalid > 0 && <a className="vp-btn vp-btn--quiet" href={`/portal/products/import/${job.id}/errors`} download><IconDownload />Error report</a>}
                 </div>
               )}
@@ -122,6 +131,8 @@ export default function ImportJob() {
             </>
           )}
 
+          {/* Stopped, or finished with nothing to import: the columns can still be matched differently. */}
+          {canImport && job.canRemap && job.state !== "ready" && <div className="vp-import-acts"><Act busy={busy} intent="remap" quiet>{job.mapped ? "Change the column matching" : "Match the columns yourself"}</Act></div>}
           {job.notes.length > 0 && <ul className="vp-import-notes">{job.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
         </div>
       </section>
