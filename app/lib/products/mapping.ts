@@ -31,7 +31,7 @@ export const TARGETS: Target[] = [
   { field: "Price", label: "Price", kind: "money", group: "Variants and stock" },
   { field: "Compare-at price", label: "MSRP (compare-at price)", kind: "money", group: "Variants and stock" },
   { field: "Inventory quantity", label: "Stock quantity", kind: "stock", group: "Variants and stock" },
-  { field: "Option1 value", label: "Option 1 values (for example the sizes)", kind: "option", group: "Variants and stock" },
+  { field: "Option1 value", label: "Option 1 values (sizes, colours…)", kind: "option", group: "Variants and stock" },
   { field: "Option2 value", label: "Option 2 values", kind: "option", group: "Variants and stock" },
   { field: "Option3 value", label: "Option 3 values", kind: "option", group: "Variants and stock" },
   { field: "Option1 name", label: "Option 1 name", kind: "plain", group: "Variants and stock" },
