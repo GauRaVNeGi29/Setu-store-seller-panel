@@ -240,6 +240,23 @@ describe("new products", () => {
     expect(theirs.variants[0].price).toBe("999.00");
   });
 
+  it("a category is given by its full name and found on Shopify's category tree, each level asked for once", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    const preview = await upload(a, file([
+      lamp({ "Product category": "Apparel & Accessories > Jewelry > Earrings" }),
+      lamp({ Title: "Lamp Two", "URL handle": "lamp-two", "Product category": "apparel & accessories>jewelry > Earrings" }),
+      lamp({ Title: "Lamp Three", "URL handle": "lamp-three", "Product category": "Home & Garden > Decor > Candles" }),
+      lamp({ Title: "Lamp Four", "URL handle": "lamp-four", "Product category": "Jewelry > Unicorns" }),
+    ]));
+    expect(preview.rows.map((r) => r.state)).toEqual(["valid", "valid", "valid", "invalid"]);
+    expect(preview.rows[3].messages).toEqual([{ row: 5, column: "Product category", message: expect.stringContaining("not one of Shopify's product categories") }]);
+    expect(store.callsOf("SetuCategoryChildren").length).toBeLessThanOrEqual(5); // top level, two branches of two levels: not once per product
+    await run(a, preview.id);
+    expect([byTitle("Clay Lamp").category, byTitle("Lamp Two").category, byTitle("Lamp Three").category]).toEqual(["gid://shopify/TaxonomyCategory/aa-6-6", "gid://shopify/TaxonomyCategory/aa-6-6", "gid://shopify/TaxonomyCategory/hg-3-12"]);
+    // Uploaded again, the category reads as it was written: no change.
+    expect((await upload(a, file([lamp({ "Product category": "Apparel & Accessories > Jewelry > Earrings" })]))).rows[0].state).toBe("unchanged");
+  });
+
   it("Shopify's older layout, a product without options, text guarded against formulas, and numbers a spreadsheet mangled", async () => {
     const a = await owner("Ashnur", "nusrat@ashnur.example");
     const preview = await upload(a, Buffer.from(

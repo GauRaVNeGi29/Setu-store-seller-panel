@@ -35,7 +35,7 @@ Custom Shopify app that will give Setu Store's vendors a secure place to see the
 | Reviews (rules, seller page, team controls) | `app/lib/reviews/`, `app/routes/portal.reviews.tsx`, `app/routes/app.vendor.tsx` |
 | Store settings (delivery time) | `app/routes/app.orders.tsx`, `app/lib/settings/`, `app/lib/vendors/shipping.ts` |
 | Vendor products, step 1 of 7 (no pages yet): status rules, Shopify product layer, product index, product webhooks | `app/lib/products/`, `app/routes/webhooks.products.tsx` |
-| Tests (492): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list, CSV export, product form and CSV import, the team's product review | `tests/` |
+| Tests (493): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list, CSV export, product form and CSV import, the team's product review | `tests/` |
 
 ## The app in Shopify admin
 

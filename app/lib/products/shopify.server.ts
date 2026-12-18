@@ -492,3 +492,14 @@ export async function productAtHandle(graphql: AdminGraphql, handle: string): Pr
   const data = await call<{ productByIdentifier: { id: string; vendor: string } | null }>(graphql, HANDLE_LOOKUP, { handle });
   return data.productByIdentifier ? { id: idOf(data.productByIdentifier.id), vendor: data.productByIdentifier.vendor } : null;
 }
+
+const CATEGORY_CHILDREN = `#graphql
+  query SetuCategoryChildren($parent: ID) {
+    taxonomy { categories(childrenOf: $parent, first: 250) { nodes { id name fullName } } }
+  }`;
+
+/** One level of Shopify's category tree: the top level, or the categories directly under `parentId`. */
+export async function categoryChildren(graphql: AdminGraphql, parentId: string | null): Promise<{ id: string; name: string; fullName: string }[]> {
+  const data = await call<{ taxonomy: { categories: { nodes: { id: string; name: string; fullName: string }[] } } | null }>(graphql, CATEGORY_CHILDREN, { parent: parentId });
+  return data.taxonomy?.categories.nodes ?? [];
+}

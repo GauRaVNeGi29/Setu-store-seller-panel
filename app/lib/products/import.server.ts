@@ -6,7 +6,7 @@ import { BOM, cell as csvCell, parseCsv } from "./csv";
 import { blankForm, formFromContent, variantKey, type FormMedia, type FormVariant, type ProductForm, type WeightUnit } from "./form";
 import { productAdmin } from "./portal.server";
 import { isPublished, type ContentOption, type MarketStatus, type ProductContent } from "./rules";
-import { productAtHandle, searchCategories } from "./shopify.server";
+import { categoryChildren, productAtHandle, searchCategories } from "./shopify.server";
 import { DAILY_LIMIT, saveMyProduct, type Me } from "./vendor.server";
 
 /**
@@ -372,7 +372,8 @@ function outcomeText(kind: "new" | "update", from: MarketStatus | null, to: Mark
   return from && isPublished(from) ? "Update, taken off sale as a draft" : "Update, saved as a draft";
 }
 
-type Tools = { cols: Cols; categories: Map<string, string | null> };
+type Level = { id: string; name: string; fullName: string }[];
+type Tools = { cols: Cols; categories: Map<string, Promise<string | null>>; levels: Map<string, Promise<Level>> };
 
 async function handleGroup(db: PrismaClient, graphql: AdminGraphql, me: Me, g: Group, stored: Stored, t: Tools, dryRun: boolean): Promise<Outcome> {
   const firstRow = g.lines[0].row;
@@ -393,14 +394,30 @@ async function handleGroup(db: PrismaClient, graphql: AdminGraphql, me: Me, g: G
   const existing = match && match.shopifyProductId !== null ? match : null;
 
   let built: Built | null = null;
-  const findCategory = async (name: string) => {
-    const key = name.toLowerCase();
+  // A category is written as its full name, "Home & Garden > Decor > Candles". It is found by walking Shopify's
+  // category tree one level at a time; each level and each answer is asked for once per file.
+  const level = (parent: string | null) => {
+    const key = parent ?? "";
+    if (!t.levels.has(key)) t.levels.set(key, categoryChildren(graphql, parent));
+    return t.levels.get(key) as Promise<Level>;
+  };
+  const findCategory = (name: string) => {
+    const key = name.toLowerCase().replace(/\s*>\s*/g, " > ").trim();
     if (!t.categories.has(key)) {
-      const exact = (list: { id: string; name: string }[]) => list.find((c) => c.name.toLowerCase() === key)?.id ?? null;
-      const last = name.split(">").pop()?.trim() ?? name;
-      t.categories.set(key, exact(await searchCategories(graphql, last)) ?? (last !== name ? exact(await searchCategories(graphql, name)) : null));
+      t.categories.set(key, (async () => {
+        let parent: string | null = null;
+        for (const part of key.split(" > ")) {
+          const hit: Level[number] | undefined = (await level(parent)).find((c) => c.name.toLowerCase() === part);
+          if (!hit) { parent = null; break; }
+          parent = hit.id;
+        }
+        if (parent) return parent;
+        // Not found on the tree (an older name, perhaps): ask Shopify's search for an exact match.
+        const last = key.split(" > ").pop() ?? key;
+        return (await searchCategories(graphql, last)).find((c) => c.name.toLowerCase() === key)?.id ?? null;
+      })());
     }
-    return t.categories.get(key) ?? null;
+    return t.categories.get(key) as Promise<string | null>;
   };
   const handleFree = async (handle: string) => {
     const at = await productAtHandle(graphql, handle);
@@ -515,7 +532,7 @@ async function work(db: PrismaClient, jobId: string) {
   const graphql = await productAdmin(job.shop);
 
   const read = readHeaders(job.headers);
-  const tools: Tools = { cols: read, categories: new Map() };
+  const tools: Tools = { cols: read, categories: new Map(), levels: new Map() };
   const dryRun = job.state === "checking";
 
   for (;;) {
