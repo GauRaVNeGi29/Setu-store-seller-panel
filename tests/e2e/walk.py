@@ -788,6 +788,29 @@ async def main():
         r = await rv.request.get(B + "/portal/products/doesnotexist")
         check("Product form", "A product id that is not the vendor's own is not found", r.status in (404, 503), str(r.status))
 
+        # ------------------------------------------------------------ the menu at the side
+        await go(rv, "/portal")
+        size = rv.viewport_size
+        side_w = "document.querySelector('.vp-side').getBoundingClientRect().width"
+        await rv.set_viewport_size({"width": size["width"], "height": 420})
+        m = await rv.evaluate("(() => { const s = document.querySelector('.vp-side'); s.scrollTop = 99999; const b = document.querySelector('.vp-side-foot button').getBoundingClientRect(); return { scrolls: s.scrollHeight > s.clientHeight, moved: s.scrollTop > 0, bottom: b.bottom, h: window.innerHeight, fits: document.documentElement.scrollWidth <= window.innerWidth }; })()")
+        check("Menu", "In a short window the side menu scrolls by itself, down to Sign out", m["scrolls"] and m["moved"] and m["bottom"] <= m["h"] + 1 and m["fits"], str(m))
+        await rv.screenshot(path=f"{SHOTS}/menu-short-window.png")
+        await rv.set_viewport_size(size)
+        await rv.locator(".vp-side-fold").click()
+        w = await rv.evaluate(side_w)
+        check("Menu", "The menu folds away to the left, to a strip of icons",
+              w < 80 and not await rv.locator(".vp-nav-label").first.is_visible() and await rv.locator(".vp-nav a[title='Products']").is_visible()
+              and await rv.locator(".vp-side-fold").get_attribute("aria-expanded") == "false", str(w))
+        await rv.locator(".vp-nav a[title='Products']").click(); await settle(rv)
+        await rv.reload(); await settle(rv)
+        check("Menu", "Folded, an icon still opens its page, and the menu stays folded on other pages and after a reload",
+              rv.url.endswith("/portal/products") and await rv.evaluate(side_w) < 80 and await rv.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
+        await rv.screenshot(path=f"{SHOTS}/menu-folded.png")
+        await rv.locator(".vp-side-fold").click()
+        check("Menu", "The same button brings the menu back",
+              await rv.evaluate(side_w) > 200 and await rv.locator(".vp-nav-label").first.is_visible() and await rv.locator(".vp-side-fold").get_attribute("aria-expanded") == "true")
+
         # ------------------------------------------------------------ product import
         await go(rv, "/portal/products")
         await rv.locator("a.vp-btn", has_text="Import").click(); await settle(rv)
