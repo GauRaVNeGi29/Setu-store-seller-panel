@@ -29,6 +29,12 @@ export const IconStar = ({ title }: P) => (
 export const IconOut = ({ title }: P) => (
   <svg {...base(title)}>{title && <title>{title}</title>}<path d="M14 5h5v14h-5" /><path d="M10 8 6 12l4 4M6 12h10" /></svg>
 );
+export const IconMenu = ({ title }: P) => (
+  <svg {...base(title)}>{title && <title>{title}</title>}<path d="M4 7h16M4 12h16M4 17h16" /></svg>
+);
+export const IconClose = ({ title }: P) => (
+  <svg {...base(title)}>{title && <title>{title}</title>}<path d="M6 6l12 12M18 6 6 18" /></svg>
+);
 export const IconBack = ({ title }: P) => (
   <svg {...base(title)}>{title && <title>{title}</title>}<path d="M15 6l-6 6 6 6" /></svg>
 );

@@ -149,10 +149,26 @@ a:hover { color: var(--green-deep); }
 .vp-pagehead { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
 
 /* Phone: top bar + bottom tabs */
-.vp-topbar, .vp-tabs { display: none; }
+.vp-topbar, .vp-tabs, .vp-scrim, .vp-side-close { display: none; }
 @media (max-width: 900px) {
   .vp-app { grid-template-columns: 1fr; }
-  .vp-side { display: none; }
+  /* The side menu waits off the left edge and slides in over the page when Menu is pressed. Hidden, it can't be tabbed into. */
+  .vp-side {
+    position: fixed; z-index: 40; top: 0; bottom: 0; left: 0; width: min(300px, 86vw); height: auto;
+    padding-bottom: calc(18px + env(safe-area-inset-bottom)); box-shadow: 0 0 40px rgba(0, 0, 0, .18);
+    transform: translateX(-105%); visibility: hidden; transition: transform .2s ease, visibility 0s linear .2s;
+  }
+  .vp-app--menu-open .vp-side { transform: none; visibility: visible; transition: transform .2s ease; }
+  .vp-scrim { position: fixed; z-index: 30; inset: 0; border: 0; padding: 0; background: rgba(20, 24, 20, .45); cursor: pointer; }
+  .vp-app--menu-open .vp-scrim { display: block; }
+  .vp-side-fold { display: none; }
+  .vp-side-close, .vp-menu-btn {
+    flex: none; width: 40px; height: 40px; display: grid; place-items: center; cursor: pointer;
+    border: 1px solid var(--line); border-radius: var(--r-md); background: var(--paper); color: var(--ink);
+  }
+  .vp-side-close { margin-top: -6px; }
+  .vp-side-close svg, .vp-menu-btn svg { width: 20px; height: 20px; }
+  .vp-topbar .vp-wordmark { flex: 1; min-width: 0; }
   .vp-topbar {
     display: flex; align-items: center; justify-content: space-between; gap: 12px;
     position: sticky; top: 0; z-index: 20; padding: 12px 16px;
@@ -160,7 +176,7 @@ a:hover { color: var(--green-deep); }
   }
   .vp-topbar .vp-wordmark { padding: 0; }
   .vp-topbar .vp-wordmark b { font-size: 21px; }
-  .vp-topbar .vp-wordmark span { margin-top: 2px; font-size: 12px; max-width: 46vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vp-topbar .vp-wordmark span { margin-top: 2px; font-size: 12px; max-width: 38vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .vp-tabs {
     display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
     position: fixed; z-index: 20; left: 0; right: 0; bottom: 0;
