@@ -1,9 +1,10 @@
+import { useState } from "react";
 import type { LinksFunction, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { Form, NavLink, Outlet, useLoaderData } from "react-router";
 import db from "../db.server";
 import { requireVendor } from "../lib/portal/context.server";
 import { listToShip } from "../lib/portal/data.server";
-import { IconBox, IconHome, IconOrders, IconOut, IconRupee, IconStar, IconStore, IconTag, IconTeam } from "../lib/portal/icons";
+import { IconBack, IconBox, IconHome, IconOrders, IconOut, IconRupee, IconStar, IconStore, IconTag, IconTeam } from "../lib/portal/icons";
 import { portalLinks, Wordmark } from "../lib/portal/ui";
 import { canManagePeople } from "../lib/vendors/team.server";
 
@@ -18,7 +19,10 @@ export const meta: MetaFunction = () => [{ title: "Setu Store vendor portal" }, 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const me = await requireVendor(request);
   const ship = await listToShip(db, { shop: me.shop, vendorName: me.vendor.vendorName });
+  // Whether this person keeps the menu folded away. A plain preference, remembered in a cookie so the page arrives the right way round.
+  const menuFolded = /(?:^|;\s*)vp_menu=folded(?:;|$)/.test(request.headers.get("Cookie") ?? "");
   return {
+    menuFolded,
     vendor: me.vendor.displayName, name: me.user.name, email: me.user.email, toShip: ship.units, owner: canManagePeople(me),
     teamView: me.teamViewer ? { by: me.teamViewer.replace(/^admin:/, ""), as: me.user.name || me.user.email } : null,
   };
@@ -38,24 +42,35 @@ const NAV = [
 ];
 
 export default function PortalLayout() {
-  const { vendor, name, email, toShip, owner, teamView } = useLoaderData<typeof loader>();
+  const { vendor, name, email, toShip, owner, teamView, menuFolded } = useLoaderData<typeof loader>();
+  const [folded, setFolded] = useState(menuFolded);
+  const fold = () => {
+    const next = !folded;
+    setFolded(next);
+    document.cookie = `vp_menu=${next ? "folded" : "open"}; path=/portal; max-age=31536000; samesite=lax`;
+  };
   const nav = NAV.filter((n) => owner || !("ownerOnly" in n));
   const count = (to: string) =>
     to === "/portal/ship" && toShip > 0 ? <span className="vp-count" aria-label={`${toShip} units to ship`}>{toShip > 99 ? "99+" : toShip}</span> : null;
 
   return (
-    <div className="vp-app">
-      <aside className="vp-side" aria-label="Portal">
-        <Wordmark />
+    <div className={folded ? "vp-app vp-app--folded" : "vp-app"}>
+      <aside className="vp-side" id="vp-side" aria-label="Portal">
+        <div className="vp-side-top">
+          <Wordmark />
+          <button className="vp-side-fold" type="button" onClick={fold} aria-expanded={!folded} aria-controls="vp-side" aria-label={folded ? "Show the menu" : "Fold the menu away"} title={folded ? "Show the menu" : "Fold the menu away"}>
+            <IconBack />
+          </button>
+        </div>
         <div className="vp-vendor">
           <b>{vendor}</b>
           <span>Selling on Setu Store</span>
         </div>
         <nav className="vp-nav" aria-label="Main">
           {nav.map(({ to, long, Icon, end }) => (
-            <NavLink key={to} to={to} end={end}>
+            <NavLink key={to} to={to} end={end} title={folded ? long : undefined}>
               <Icon />
-              {long}
+              <span className="vp-nav-label">{long}</span>
               {count(to)}
             </NavLink>
           ))}
@@ -66,7 +81,7 @@ export default function PortalLayout() {
             {email}
           </div>
           <Form method="post" action="/portal/logout">
-            <button className="vp-btn vp-btn--text" type="submit"><IconOut />Sign out</button>
+            <button className="vp-btn vp-btn--text" type="submit" title={folded ? "Sign out" : undefined}><IconOut /><span className="vp-nav-label">Sign out</span></button>
           </Form>
         </div>
       </aside>

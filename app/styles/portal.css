@@ -94,16 +94,26 @@ a:hover { color: var(--green-deep); }
 /* ---------------------------------------------------------------- App shell */
 .vp-app { min-height: 100vh; display: grid; grid-template-columns: var(--sidebar) 1fr; }
 .vp-side {
-  position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column;
+  position: sticky; top: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column;
   background: var(--paper); border-right: 1px solid var(--line); padding: 22px 16px 18px;
+  /* On a short window the menu scrolls by itself, so its last lines (Team, Sign out) can always be reached. */
+  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin;
 }
+.vp-side > * { flex: none; }
+.vp-side-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.vp-side-fold {
+  flex: none; width: 34px; height: 34px; margin-top: -4px; display: grid; place-items: center; cursor: pointer;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--paper); color: var(--ink-2);
+}
+.vp-side-fold:hover { background: var(--stone); color: var(--ink); }
+.vp-side-fold svg { width: 18px; height: 18px; }
 .vp-wordmark { display: block; text-decoration: none; color: var(--ink); padding: 0 10px; }
 .vp-wordmark b { display: block; font-family: var(--serif); font-weight: 500; font-size: 26px; letter-spacing: -0.01em; line-height: 1; }
 .vp-wordmark span { display: block; margin-top: 4px; font-size: 13px; color: var(--ink-3); }
 .vp-vendor { margin: 22px 0 18px; padding: 12px; border-radius: var(--r-md); background: var(--stone); }
 .vp-vendor b { display: block; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
 .vp-vendor span { font-size: 13px; color: var(--ink-2); }
-.vp-nav { display: grid; gap: 2px; }
+.vp-nav { display: grid; gap: 2px; margin-bottom: 16px; }
 .vp-nav a {
   display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 0 12px;
   border-radius: var(--r-md); color: var(--ink-2); text-decoration: none; font-weight: 500;
@@ -119,6 +129,20 @@ a:hover { color: var(--green-deep); }
 .vp-side-foot { margin-top: auto; border-top: 1px solid var(--line); padding-top: 14px; }
 .vp-who { padding: 0 10px 10px; font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
 .vp-who b { display: block; color: var(--ink); font-size: 14px; }
+
+/* The menu folded away to the left: a narrow strip of icons, with a button to bring it back. Desktop only; phones have the tab bar. */
+@media (min-width: 901px) {
+  .vp-app--folded { --sidebar: 68px; }
+  .vp-app--folded .vp-side { padding: 18px 10px 14px; }
+  .vp-app--folded .vp-side-top { justify-content: center; }
+  .vp-app--folded .vp-side-top .vp-wordmark, .vp-app--folded .vp-vendor, .vp-app--folded .vp-who, .vp-app--folded .vp-nav-label { display: none; }
+  .vp-app--folded .vp-side-fold { margin-top: 0; }
+  .vp-app--folded .vp-side-fold svg { transform: rotate(180deg); }
+  .vp-app--folded .vp-nav { margin-top: 18px; }
+  .vp-app--folded .vp-nav a { position: relative; justify-content: center; padding: 0; }
+  .vp-app--folded .vp-nav .vp-count { position: absolute; top: 2px; right: 2px; min-width: 18px; height: 18px; padding: 0 4px; font-size: 11px; margin: 0; }
+  .vp-app--folded .vp-side-foot .vp-btn { width: 100%; justify-content: center; padding-left: 0; padding-right: 0; }
+}
 
 .vp-main { min-width: 0; padding: 36px clamp(20px, 4vw, 48px) 64px; }
 .vp-page { max-width: 1080px; margin: 0 auto; }
