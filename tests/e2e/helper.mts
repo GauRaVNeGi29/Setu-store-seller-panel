@@ -83,7 +83,7 @@ if (cmd === "seed") {
   console.log(JSON.stringify({ ok: true }));
 } else if (cmd === "user") {
   const u = await db.vendorUser.findFirst({ where: { shop, email: a } });
-  console.log(JSON.stringify(u && { status: u.status, role: u.role, access: u.access, ...(u.termsVersion ? { termsVersion: u.termsVersion } : {}) }));
+  console.log(JSON.stringify(u && { status: u.status, role: u.role, access: u.access, name: u.name, brandName: (u.application as { brandName?: string } | null)?.brandName ?? null, ...(u.termsVersion ? { termsVersion: u.termsVersion } : {}) }));
 } else if (cmd === "vendor") {
   const v = await db.vendor.findFirstOrThrow({ where: { shop, vendorName: a } });
   console.log(JSON.stringify({ displayName: v.displayName, companyName: v.companyName, city: v.city, description: v.description }));

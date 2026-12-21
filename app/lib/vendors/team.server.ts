@@ -81,6 +81,7 @@ export function cleanBrand(raw: Input, requireAll = true) {
 /** Business text. */
 export function cleanBusiness(raw: Input, requireAll = true) {
   const v = {
+    displayName: clip(get(raw, "displayName"), 120),
     companyName: clip(get(raw, "companyName"), 160),
     addressLine: clip(get(raw, "addressLine"), 300),
     city: clip(get(raw, "city"), 80),
@@ -89,6 +90,8 @@ export function cleanBusiness(raw: Input, requireAll = true) {
   };
   const errors: Record<string, string> = {};
   if (requireAll) {
+    // The brand name is required once the form carries it; a request without the field at all leaves it as it is.
+    if (!v.displayName && get(raw, "displayName") != null) errors.displayName = "Enter your brand name.";
     if (!v.companyName) errors.companyName = "Enter your registered company name.";
     if (!v.addressLine) errors.addressLine = "Enter your street address.";
     if (!v.city) errors.city = "Enter your city.";
@@ -178,6 +181,7 @@ export async function requestBusinessChange(db: PrismaClient, me: Me, raw: Input
 
   const changes: Changes = {};
   for (const f of BUSINESS_TEXT) {
+    if (f === "displayName" && get(raw, "displayName") == null) continue; // not asked for: the brand name stays
     const from = asText(current[f]);
     const to = textOrNull(v[f]);
     if (from !== to) changes[f] = { from, to };

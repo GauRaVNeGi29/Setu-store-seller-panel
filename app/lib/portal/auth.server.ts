@@ -81,14 +81,19 @@ export async function checkPassword(pw: string, stored: string | null | undefine
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 type Ctx = { shop: string; ip?: string | null; userAgent?: string | null; now?: Date };
+/** `brandRequired`: the registration form asks every new applicant for a brand name; it is checked here, on the server. */
+type SignupCtx = Ctx & { brandRequired?: boolean };
 
 // ---------------------------------------------------------------------------
 // Sign-up
 // ---------------------------------------------------------------------------
 
-/** Sign-up asks only for the seller's own details; business and brand details come later, on My brand. */
+/** Sign-up asks for the seller's own details and the brand name; business details and the rest of the brand details come later, on My brand. */
 export type SignupInput = {
+  /** The seller's own name: a person. */
   name: string;
+  /** The brand customers will see. It may be the same as the registered company name, which is asked for later with the business details. */
+  brandName?: string;
   email: string;
   password: string;
   phone: string;
@@ -107,6 +112,7 @@ export const PHONE = /^\+?[0-9 ()-]{8,20}$/;
 export function validateSignup(raw: SignupInput) {
   const v = {
     name: clip(raw.name, 120),
+    brandName: clip(raw.brandName ?? "", 120),
     email: normaliseEmail(clip(raw.email, 254)),
     phone: clip(raw.phone, 20),
   };
@@ -124,7 +130,7 @@ export function validateSignup(raw: SignupInput) {
  * it to a vendor). Unknown email → pending application, no vendor, no order data.
  * Returns a session either way, so a pending applicant lands on "under review".
  */
-export async function signUp(db: PrismaClient, raw: SignupInput, ctx: Ctx): Promise<SignupResult> {
+export async function signUp(db: PrismaClient, raw: SignupInput, ctx: SignupCtx): Promise<SignupResult> {
   const { v, errors } = validateSignup(raw);
   // With seller terms published, nobody registers without accepting the version in effect.
   const terms = await currentTerms(db, ctx.shop);
@@ -132,6 +138,13 @@ export async function signUp(db: PrismaClient, raw: SignupInput, ctx: Ctx): Prom
     errors.terms = raw.termsVersion
       ? "The Seller Terms and Conditions were updated while you were filling this in. Please read the new version and accept it."
       : "Please read and accept the Seller Terms and Conditions to create your account.";
+  }
+  // A new applicant says which brand they sell under. Someone the team invited to a vendor already has one.
+  if (ctx.brandRequired && !v.brandName) {
+    const invited = isValidEmail(v.email)
+      ? await db.vendorUser.findUnique({ where: { shop_email: { shop: ctx.shop, email: v.email } }, select: { status: true, vendorId: true } })
+      : null;
+    if (!(invited && invited.status === "invited" && invited.vendorId)) errors.brandName = "Enter your brand name.";
   }
   if (Object.keys(errors).length) return { ok: false, errors };
   const now = ctx.now ?? new Date();
@@ -146,7 +159,8 @@ export async function signUp(db: PrismaClient, raw: SignupInput, ctx: Ctx): Prom
     return { ok: false, errors: { email: "An account with this email already exists. Sign in, or use “Forgot password”." } };
   }
 
-  const application: Prisma.InputJsonValue = { submittedAt: now.toISOString() };
+  // The brand name is kept with the application: the team reads it when it links the person to a vendor.
+  const application: Prisma.InputJsonValue = { submittedAt: now.toISOString(), ...(v.brandName ? { brandName: v.brandName } : {}) };
   const passwordHash = await hashPassword(raw.password);
 
   let user;
