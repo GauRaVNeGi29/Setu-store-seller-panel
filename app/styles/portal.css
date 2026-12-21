@@ -314,6 +314,7 @@ a:hover { color: var(--green-deep); }
 .vp-panel--products .vp-prodfind .vp-input, .vp-panel--products .vp-prodfind .vp-btn { min-height: 36px; font-size: 14px; }
 .vp-panel--products .vp-prodsearch { flex: 1 1 180px; min-width: 180px; max-width: 280px; }
 .vp-panel--products .vp-prodfind select.vp-input { width: 150px; }
+.vp-panel--products .vp-prodfind select[name="per"] { width: 112px; }
 .vp-table--products { table-layout: fixed; font-size: 14px; }
 .vp-table--products th { padding: 8px 12px; font-size: 12.5px; }
 .vp-table--products td { padding: 5px 12px; }
@@ -361,6 +362,19 @@ a:hover { color: var(--green-deep); }
 
 /* ---------------------------------------------------------------- Products: edit selected, add several (grids) */
 .vp-grid-lead { margin: 0; padding: 12px 16px; max-width: 86ch; color: var(--ink-2); font-size: 14px; }
+.vp-grid-tools { display: grid; gap: 10px; padding: 0 16px 12px; }
+.vp-grid-cols { margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 14px; }
+.vp-grid-cols legend { padding: 0 6px; font-weight: 600; font-size: 13.5px; }
+.vp-grid-cols label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.vp-grid-cols input { width: 16px; height: 16px; accent-color: var(--green); }
+.vp-grid-fillbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; border-radius: var(--r-md); background: var(--stone); font-size: 14px; }
+.vp-grid-fillbar b { font-weight: 600; }
+.vp-grid-fillbar .vp-input { width: auto; min-height: 34px; padding: 4px 8px; font-size: 14px; }
+.vp-grid-fillbar input.vp-input { flex: 1 1 180px; max-width: 280px; }
+.vp-grid-fillbar .vp-btn { min-height: 34px; padding: 0 14px; font-size: 14px; }
+.vp-grid-scroll { overflow-x: auto; }
+.vp-gridtable .vp-grid-text { min-width: 130px; }
+@media (min-width: 901px) { .vp-gridtable td.vp-grid-variant { min-width: 104px; } .vp-gridtable tbody th .vp-input { min-width: 190px; } }
 .vp-gridtable { font-size: 14px; }
 .vp-gridtable th { padding: 8px 10px; font-size: 12.5px; }
 .vp-gridtable td, .vp-gridtable tbody th { padding: 5px 10px; vertical-align: top; text-align: left; font-weight: 400; }

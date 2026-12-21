@@ -30,9 +30,12 @@ export type ProductSort = keyof typeof PRODUCT_SORTS;
 export const isProductSort = (v: unknown): v is ProductSort => typeof v === "string" && v in PRODUCT_SORTS;
 
 export const PRODUCT_PAGE_SIZE = 25;
+/** How many products a page of the list may show; the seller chooses. */
+export const PRODUCT_PAGE_SIZES = [25, 50, 100] as const;
+export const pageSizeOf = (v: unknown): number => (PRODUCT_PAGE_SIZES as readonly number[]).includes(Number(v)) ? Number(v) : PRODUCT_PAGE_SIZE;
 export const MAX_SEARCH = 100;
 
-export type ProductQuery = { tab?: ProductTab; q?: string; sort?: ProductSort; page?: number };
+export type ProductQuery = { tab?: ProductTab; q?: string; sort?: ProductSort; page?: number; /** products to a page: 25, 50 or 100 */ per?: number };
 
 const where = (scope: ProductScope, tab: ProductTab, q: string): Prisma.MarketplaceProductWhereInput => ({
   shop: scope.shop,
@@ -52,10 +55,11 @@ export async function listMyProducts(db: PrismaClient, scope: ProductScope, quer
     db.marketplaceProduct.groupBy({ by: ["status"], where: where(scope, "all", q), _count: { _all: true } }),
     db.marketplaceProduct.count({ where: where(scope, tab, q) }),
   ]);
-  const pages = Math.max(1, Math.ceil(total / PRODUCT_PAGE_SIZE));
+  const per = pageSizeOf(query.per);
+  const pages = Math.max(1, Math.ceil(total / per));
   const page = Math.min(pages, Math.max(1, Math.floor(query.page ?? 1) || 1));
   const rows = await db.marketplaceProduct.findMany({
-    where: where(scope, tab, q), orderBy: PRODUCT_SORTS[sort].orderBy, skip: (page - 1) * PRODUCT_PAGE_SIZE, take: PRODUCT_PAGE_SIZE,
+    where: where(scope, tab, q), orderBy: PRODUCT_SORTS[sort].orderBy, skip: (page - 1) * per, take: per,
   });
 
   // The team's reason, for the products on this page that were disapproved.
@@ -69,7 +73,7 @@ export async function listMyProducts(db: PrismaClient, scope: ProductScope, quer
   const counts = Object.fromEntries(PRODUCT_TABS.map((t) => [t, 0])) as Record<ProductTab, number>;
   for (const g of groups) { counts[g.status] = g._count._all; counts.all += g._count._all; }
   return {
-    tab, sort, q, page, pages, total, pageSize: PRODUCT_PAGE_SIZE, counts,
+    tab, sort, q, page, pages, total, pageSize: per, counts,
     products: rows.map((r) => ({
       id: r.id, title: r.title, imageUrl: r.imageUrl, status: r.status as MarketStatus,
       sku: r.skus.length === 0 ? null : r.skus.length === 1 ? r.skus[0] : `${r.skus.length} SKUs`,

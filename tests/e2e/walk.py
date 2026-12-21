@@ -817,6 +817,13 @@ async def main():
         check("Products in bulk", "Delete asks first, naming how many, and nothing is deleted yet", "Delete 2 products?" in body and "Keep them" in body and "32" in await rv.locator(".vp-seg a").first.inner_text())
         await rv.locator("a", has_text="Keep them").click(); await settle(rv)
         check("Products in bulk", "Keep them puts the question away", "Delete 2 products?" not in await text(rv))
+        await rv.select_option("select[name=per]", "100"); await settle(rv)
+        check("Products in bulk", "The list can show 100 products to a page, and remembers the choice",
+              await rv.locator(".vp-table--products tbody tr").count() == 32 and "per=100" in rv.url and await rv.locator(".vp-pager").count() == 0)
+        await go(rv, "/portal/products")
+        check("Products in bulk", "Coming back, the list is still at 100 a page", await rv.locator(".vp-table--products tbody tr").count() == 32 and await rv.locator("select[name=per]").input_value() == "100")
+        await rv.select_option("select[name=per]", "25"); await settle(rv)
+        check("Products in bulk", "And back to 25 a page", await rv.locator(".vp-table--products tbody tr").count() == 25)
         await go(rv, "/portal/products/add-several")
         body = await text(rv)
         check("Products in bulk", "Add several opens a sheet of lines: name, type, SKU, price, MSRP, stock",
