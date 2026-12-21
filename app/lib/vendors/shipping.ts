@@ -1,3 +1,4 @@
+import { tr } from "../i18n/t";
 /**
  * Time ranges in days: a vendor's processing time (to make or ready an order)
  * and the store's delivery time (to reach the buyer after that). Safe to use
@@ -18,13 +19,13 @@ export function cleanDayRange(minRaw: string, maxRaw: string, what: string): { r
   const a = minRaw.trim();
   const b = maxRaw.trim();
   if (!a && !b) return { range: null };
-  if (!a || !b) return { range: null, error: `Enter both numbers for the ${what}, e.g. 10 and 15.` };
-  if (!WHOLE.test(a) || !WHOLE.test(b)) return { range: null, error: "Enter whole numbers of days, e.g. 10 and 15." };
+  if (!a || !b) return { range: null, error: tr("Enter both numbers for the {what}, e.g. 10 and 15.", { what }) };
+  if (!WHOLE.test(a) || !WHOLE.test(b)) return { range: null, error: tr("Enter whole numbers of days, e.g. 10 and 15.") };
   const min = Number(a);
   const max = Number(b);
-  if (max < min) return { range: null, error: "The second number can't be smaller than the first." };
-  if (max > DAYS_MAX) return { range: null, error: `Keep it to ${DAYS_MAX} days or fewer.` };
-  if (max === 0) return { range: null, error: "Enter at least 1 day." };
+  if (max < min) return { range: null, error: tr("The second number can't be smaller than the first.") };
+  if (max > DAYS_MAX) return { range: null, error: tr("Keep it to {max} days or fewer.", { max: DAYS_MAX }) };
+  if (max === 0) return { range: null, error: tr("Enter at least 1 day.") };
   return { range: { min, max } };
 }
 
@@ -34,8 +35,8 @@ export const rangeOf = (min: number | null | undefined, max: number | null | und
 
 /** "10–15 days", "7 days", "1 day". */
 export function daysText(r: DayRange): string {
-  if (r.min === r.max) return `${r.max} ${r.max === 1 ? "day" : "days"}`;
-  return `${r.min}–${r.max} days`;
+  if (r.min === r.max) return r.max === 1 ? tr("1 day") : tr("{days} days", { days: r.max });
+  return tr("{min}–{max} days", { min: r.min, max: r.max });
 }
 
 /** Processing plus delivery: what the buyer waits in total. Null unless both are known. */

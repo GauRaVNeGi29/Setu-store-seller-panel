@@ -17,6 +17,7 @@ import type { VendorScope } from "./data.server";
  */
 
 import { RANGES, type RangeKey } from "./ranges";
+import { tr } from "../i18n/t";
 export { RANGES, isRange, type RangeKey } from "./ranges";
 
 const IST_MS = 5.5 * 60 * 60 * 1000;
@@ -121,9 +122,9 @@ export async function sellerDashboard(db: PrismaClient, scope: VendorScope, rang
   }
   const series = keys.map((k) => {
     const s = sums.get(k)!;
-    const label = bucket === "day" ? short(k) : bucket === "week" ? `w/c ${short(k)}` : `${MONTHS[Number(k.slice(5, 7)) - 1]} ${k.slice(2, 4)}`;
+    const label = bucket === "day" ? short(k) : bucket === "week" ? tr("w/c {day}", { day: short(k) }) : `${MONTHS[Number(k.slice(5, 7)) - 1]} ${k.slice(2, 4)}`;
     const full = bucket === "day" ? short(k) + " " + k.slice(0, 4)
-      : bucket === "week" ? `Week of ${short(k)} ${k.slice(0, 4)}` : `${MONTHS[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`;
+      : bucket === "week" ? tr("Week of {day} {year}", { day: short(k), year: k.slice(0, 4) }) : `${MONTHS[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`;
     return { key: k, label, full, net: s.net.toFixed(2), orders: s.orders };
   });
 

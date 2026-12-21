@@ -9,6 +9,7 @@ import { ProductFormUi } from "../lib/products/form-ui";
 import { productAdmin } from "../lib/products/portal.server";
 import { productTypesOf, saveMyProduct } from "../lib/products/vendor.server";
 import { canEdit } from "../lib/vendors/team.server";
+import { tr } from "../lib/i18n/t";
 
 /**
  * /portal/products/new – the form for a new product. The page carries a
@@ -34,7 +35,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     graphql = await productAdmin(me.shop);
   } catch (e) {
     console.error("[vendor-portal] product form could not reach the store", e);
-    return { ok: false as const, error: "Setu Store could not be reached just now. Nothing was saved. Try again in a few minutes.", errors: undefined };
+    return { ok: false as const, error: tr("Setu Store could not be reached just now. Nothing was saved. Try again in a few minutes."), errors: undefined };
   }
   const r = await saveMyProduct(db, graphql, me, { id: null, token: String(fd.get("token") ?? ""), form, intent });
   if (r.ok) throw redirect(`/portal/products/${r.id}?done=created`);

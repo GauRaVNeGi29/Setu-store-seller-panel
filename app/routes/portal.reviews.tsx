@@ -7,6 +7,7 @@ import { STARS } from "../lib/reviews/rules";
 import { day } from "../lib/portal/format";
 import { plural } from "../lib/portal/ui";
 import { Stars } from "../lib/portal/stars";
+import { tr } from "../lib/i18n/t";
 
 /**
  * Reviews: what buyers said about this vendor. Read-only. The vendor sees the
@@ -19,7 +20,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return vendorReviews(db, me.shop, me.vendor.id, page);
 };
 
-export const meta: MetaFunction = () => [{ title: "Reviews · Setu Store vendor portal" }];
+export const meta: MetaFunction = () => [{ title: tr("Reviews · Setu Store vendor portal") }];
 
 const pageLink = (p: number) => (p > 1 ? `/portal/reviews?page=${p}` : "/portal/reviews");
 
@@ -32,37 +33,37 @@ export default function Reviews() {
     <>
       <div className="vp-pagehead">
         <div>
-          <h1 className="vp-h1">Reviews</h1>
-          <p className="vp-lead">What buyers say about your brand. Only buyers who have received an order from you can leave a review.</p>
+          <h1 className="vp-h1">{tr("Reviews")}</h1>
+          <p className="vp-lead">{tr("What buyers say about your brand. Only buyers who have received an order from you can leave a review.")}</p>
         </div>
       </div>
 
       {d.total === 0 ? (
         <section className="vp-panel vp-empty">
-          <h2 className="vp-h2">No reviews yet</h2>
-          <p>After an order from you has shipped, the buyer can rate your brand. Their reviews will show here.</p>
+          <h2 className="vp-h2">{tr("No reviews yet")}</h2>
+          <p>{tr("After an order from you has shipped, the buyer can rate your brand. Their reviews will show here.")}</p>
         </section>
       ) : (
         <>
           <section className="vp-panel vp-panel-body vp-rating" aria-labelledby="rating-title">
             <div className="vp-rating-score">
-              <h2 className="vp-small" id="rating-title">Your rating</h2>
+              <h2 className="vp-small" id="rating-title">{tr("Your rating")}</h2>
               {s.average !== null ? (
                 <>
-                  <p className="vp-rating-number">{s.average}<span> out of 5</span></p>
+                  <p className="vp-rating-number">{s.average}<span>{" "}{tr("out of 5")}</span></p>
                   <Stars value={Number(s.average)} size={22} />
-                  <p className="vp-small">From {plural(s.count, "review", "reviews")}</p>
+                  <p className="vp-small">{tr("From {count}", { count: plural(s.count, tr("review"), tr("reviews")) })}</p>
                 </>
               ) : (
-                <p className="vp-rating-none">No rating yet</p>
+                <p className="vp-rating-none">{tr("No rating yet")}</p>
               )}
             </div>
             <table className="vp-rating-bars">
-              <caption className="vp-sr">Reviews by number of stars</caption>
+              <caption className="vp-sr">{tr("Reviews by number of stars")}</caption>
               <tbody>
                 {STARS.map((n) => (
                   <tr key={n}>
-                    <th scope="row">{plural(n, "star", "stars")}</th>
+                    <th scope="row">{plural(n, tr("star"), tr("stars"))}</th>
                     <td className="vp-rating-track"><span style={{ width: `${(s.breakdown[n] / most) * 100}%` }} /></td>
                     <td className="vp-rating-count">{s.breakdown[n]}</td>
                   </tr>
@@ -73,28 +74,28 @@ export default function Reviews() {
 
           <section className="vp-panel" aria-labelledby="list-title">
             <div className="vp-panel-head">
-              <h2 className="vp-h2" id="list-title">{plural(d.total, "review", "reviews")}</h2>
-              {d.hidden > 0 && <span className="vp-small">{d.hidden} hidden by Setu Store, not counted in your rating</span>}
+              <h2 className="vp-h2" id="list-title">{plural(d.total, tr("review"), tr("reviews"))}</h2>
+              {d.hidden > 0 && <span className="vp-small">{tr("{hidden} hidden by Setu Store, not counted in your rating", { hidden: d.hidden })}</span>}
             </div>
             <ul className="vp-reviews">
               {d.reviews.map((r) => (
                 <li key={r.id} className={r.hidden ? "vp-review vp-review--hidden" : "vp-review"}>
                   <div className="vp-review-top">
                     <Stars value={r.rating} />
-                    {r.hidden && <span className="vp-badge vp-badge--off">Hidden by Setu Store</span>}
+                    {r.hidden && <span className="vp-badge vp-badge--off">{tr("Hidden by Setu Store")}</span>}
                   </div>
                   {r.comment
                     ? <p className="vp-review-text">{r.comment}</p>
-                    : <p className="vp-review-text vp-review-text--none">No written review.</p>}
+                    : <p className="vp-review-text vp-review-text--none">{tr("No written review.")}</p>}
                   <p className="vp-review-meta">
-                    {r.items.length > 0 && <span>About: {r.items.join(", ")}</span>}
+                    {r.items.length > 0 && <span>{tr("About:")}{" "}{r.items.join(", ")}</span>}
                     <span>{r.authorName}{r.location ? `, ${r.location}` : ""}</span>
-                    <span>{day(r.createdAt)}{r.edited ? " (edited)" : ""}</span>
-                    <Link to={`/portal/orders/${r.orderId}`}>Order {r.orderName}</Link>
+                    <span>{day(r.createdAt)}{r.edited ? " " + tr("(edited)") : ""}</span>
+                    <Link to={`/portal/orders/${r.orderId}`}>{tr("Order {orderName}", { orderName: r.orderName })}</Link>
                   </p>
                   {r.hidden && (
                     <p className="vp-review-why">
-                      Buyers can&apos;t see this review and it isn&apos;t counted in your rating.{r.hiddenReason ? ` Reason: ${r.hiddenReason}` : ""}
+                      {tr("Buyers can't see this review and it isn't counted in your rating.")}{r.hiddenReason ? " " + tr("Reason: {reason}", { reason: r.hiddenReason }) : ""}
                     </p>
                   )}
                 </li>
@@ -102,14 +103,14 @@ export default function Reviews() {
             </ul>
             {d.pages > 1 && (
               <div className="vp-pager">
-                {d.page > 1 ? <Link to={pageLink(d.page - 1)}>Newer reviews</Link> : <span />}
-                <span className="vp-small">Page {d.page} of {d.pages}</span>
-                {d.page < d.pages ? <Link to={pageLink(d.page + 1)}>Older reviews</Link> : <span />}
+                {d.page > 1 ? <Link to={pageLink(d.page - 1)}>{tr("Newer reviews")}</Link> : <span />}
+                <span className="vp-small">{tr("Page {page} of {pages}", { page: d.page, pages: d.pages })}</span>
+                {d.page < d.pages ? <Link to={pageLink(d.page + 1)}>{tr("Older reviews")}</Link> : <span />}
               </div>
             )}
           </section>
           <p className="vp-small" style={{ marginTop: 14 }}>
-            Reviews can&apos;t be edited or removed from here. If one breaks the rules or isn&apos;t about your order, contact the Setu Store team.
+            {tr("Reviews can't be edited or removed from here. If one breaks the rules or isn't about your order, contact the Setu Store team.")}
           </p>
         </>
       )}

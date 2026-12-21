@@ -5,6 +5,7 @@ import type { AdminGraphql } from "../orders/sync.server";
 import { blankForm, formFromContent } from "./form";
 import type { MarketStatus, ProductContent } from "./rules";
 import { deleteMyProduct, loadMyProduct, moveMyProduct, productTypesOf, saveMyProduct, type Me, type MoveTo, type SaveIntent, type SaveResult } from "./vendor.server";
+import { tm, tr } from "../i18n/t";
 
 /**
  * Many products in one go, from the seller's product list: change the status
@@ -19,7 +20,7 @@ import { deleteMyProduct, loadMyProduct, moveMyProduct, productTypesOf, saveMyPr
  */
 
 export const BULK_MAX = 100, ADD_ROWS_MAX = 30, SIDE_BY_SIDE = 3;
-const DENIED = "You have view access, so you can't change products. Ask your account owner for edit access.";
+const DENIED = tm("You have view access, so you can't change products. Ask your account owner for edit access.");
 
 /** The ids as posted: text only, each once, no more than the limit. */
 export const cleanIds = (raw: unknown[]): string[] => [...new Set(raw.filter((v): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{6,64}$/.test(v)))].slice(0, BULK_MAX);
@@ -37,10 +38,10 @@ const titlesOf = async (db: PrismaClient, me: Me, ids: string[]) =>
   new Map((await db.marketplaceProduct.findMany({ where: { shop: me.shop, vendorId: me.vendor.id, id: { in: ids } }, select: { id: true, title: true } })).map((p) => [p.id, p.title]));
 
 async function onEach(db: PrismaClient, me: Me, ids: string[], work: (id: string) => Promise<SaveResult>): Promise<BulkResult> {
-  if (!canEdit(me)) return { done: 0, left: [{ title: "", reason: DENIED }] };
+  if (!canEdit(me)) return { done: 0, left: [{ title: "", reason: tr(DENIED) }] };
   const titles = await titlesOf(db, me, ids);
-  const results = await each(ids, async (id) => work(id).catch((): SaveResult => ({ ok: false, error: "Something went wrong with this product. It was left as it is." })));
-  const left = results.flatMap((r, i) => (r.ok ? [] : [{ title: titles.get(ids[i]) ?? "A product that is no longer in your list", reason: r.error }]));
+  const results = await each(ids, async (id) => work(id).catch((): SaveResult => ({ ok: false, error: tr("Something went wrong with this product. It was left as it is.") })));
+  const left = results.flatMap((r, i) => (r.ok ? [] : [{ title: titles.get(ids[i]) ?? tr("A product that is no longer in your list"), reason: r.error }]));
   return { done: results.filter((r) => r.ok).length, left };
 }
 
@@ -71,9 +72,9 @@ export async function loadGrid(db: PrismaClient, graphql: AdminGraphql, me: Me, 
   const rows = await each(ids, async (id): Promise<GridProduct | null> => {
     try {
       const p = await loadMyProduct(db, graphql, me, id);
-      const locked = !p.saved ? "Not saved to the store yet. Open the product to finish it."
-        : p.notSaved ? "Its last save did not reach the store. Open the product to save it again."
-        : !p.canEdit ? (p.status === "archived" ? "Archived products can't be edited." : DENIED) : null;
+      const locked = !p.saved ? tr("Not saved to the store yet. Open the product to finish it.")
+        : p.notSaved ? tr("Its last save did not reach the store. Open the product to save it again.")
+        : !p.canEdit ? (p.status === "archived" ? tr("Archived products can't be edited.") : tr(DENIED)) : null;
       return {
         id: p.id, version: p.version, title: p.form.title, status: p.status, tracked: p.form.tracked, locked,
         imageUrl: p.form.media.find((m) => m.kind === "IMAGE" && m.preview)?.preview ?? null,
@@ -118,7 +119,7 @@ function gridRow(form: FormData, id: string) {
  */
 export async function saveGrid(db: PrismaClient, graphql: AdminGraphql, me: Me, form: FormData): Promise<GridSaved[]> {
   const ids = cleanIds(form.getAll("id"));
-  if (!canEdit(me)) return [{ id: "", title: "", ok: false, message: DENIED }];
+  if (!canEdit(me)) return [{ id: "", title: "", ok: false, message: tr(DENIED) }];
   const rows = await db.marketplaceProduct.findMany({ where: { shop: me.shop, vendorId: me.vendor.id, deletedAt: null, id: { in: ids } }, select: { id: true, title: true, status: true } });
   const known = new Map(rows.map((r) => [r.id, r]));
   return each(ids.filter((id) => known.has(id)), async (id): Promise<GridSaved> => {
@@ -126,7 +127,7 @@ export async function saveGrid(db: PrismaClient, graphql: AdminGraphql, me: Me, 
     // Nothing was posted for it (its line was locked on the page): it is left alone.
     const typedProduct = Object.entries(posted).filter(([k]) => k !== "variants" && k !== "version").map(([, v]) => v);
     if (typedProduct.every((v) => v === null) && [...posted.variants.values()].every((v) => Object.values(v).every((x) => x === null))) {
-      return { id, title: row.title, ok: true, unchanged: true, message: "No change" };
+      return { id, title: row.title, ok: true, unchanged: true, message: tr("No change") };
     }
     const intent: SaveIntent = row.status === "draft" || row.status === "disapproved" ? "draft" : "submit";
     let r: SaveResult;
@@ -161,9 +162,9 @@ export async function saveGrid(db: PrismaClient, graphql: AdminGraphql, me: Me, 
         },
       });
     } catch {
-      r = { ok: false, error: "Something went wrong with this product. It was not saved." };
+      r = { ok: false, error: tr("Something went wrong with this product. It was not saved.") };
     }
-    if (r.ok) return { id, title: posted.title || row.title, ok: true, unchanged: r.unchanged, message: r.unchanged ? "No change" : r.message || "Saved" };
+    if (r.ok) return { id, title: posted.title || row.title, ok: true, unchanged: r.unchanged, message: r.unchanged ? tr("No change") : r.message || tr("Saved") };
     const details = Object.values(r.errors ?? {}).slice(0, 3);
     return { id, title: row.title, ok: false, message: details.length ? details.join(" ") : r.error };
   });
@@ -186,21 +187,21 @@ export type AddedRow = { n: number; ok: boolean; id?: string; title: string; mes
  * reported with the reason and makes nothing.
  */
 export async function addSeveral(db: PrismaClient, graphql: AdminGraphql, me: Me, form: FormData, intent: SaveIntent): Promise<AddedRow[]> {
-  if (!canEdit(me)) return [{ n: 0, ok: false, title: "", message: DENIED }];
+  if (!canEdit(me)) return [{ n: 0, ok: false, title: "", message: tr(DENIED) }];
   const text = (name: string, max: number) => { const v = form.get(name); return typeof v === "string" ? v.trim().slice(0, max) : ""; };
   const lines = Array.from({ length: ADD_ROWS_MAX }, (_, n) => ({
     n, token: text(`token.${n}`, 32), title: text(`title.${n}`, 600), productType: text(`type.${n}`, 300),
     sku: text(`sku.${n}`, 300), price: text(`price.${n}`, 30), compareAtPrice: text(`mrp.${n}`, 30), quantity: text(`qty.${n}`, 30),
   })).filter((l) => l.title || l.sku || l.price || l.compareAtPrice || l.quantity);
   return each(lines, async (l): Promise<AddedRow> => {
-    if (!/^[0-9a-f]{32}$/.test(l.token)) return { n: l.n, ok: false, title: l.title, message: "This line did not arrive whole. Reload the page and try again." };
+    if (!/^[0-9a-f]{32}$/.test(l.token)) return { n: l.n, ok: false, title: l.title, message: tr("This line did not arrive whole. Reload the page and try again.") };
     const blank = blankForm();
     const product = { ...blank, title: l.title, productType: l.productType, variants: [{ ...blank.variants[0], sku: l.sku, price: l.price, compareAtPrice: l.compareAtPrice, quantity: l.quantity || "0" }] };
     let r: SaveResult;
     try {
       r = await saveMyProduct(db, graphql, me, { id: null, token: l.token, intent, form: product });
     } catch {
-      r = { ok: false, error: "Something went wrong with this line. Nothing was made from it." };
+      r = { ok: false, error: tr("Something went wrong with this line. Nothing was made from it.") };
     }
     if (r.ok) return { n: l.n, ok: true, id: r.id, title: l.title, message: r.message };
     const details = Object.values(r.errors ?? {}).slice(0, 3);

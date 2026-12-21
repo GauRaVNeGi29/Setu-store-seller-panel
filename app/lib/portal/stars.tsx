@@ -1,3 +1,4 @@
+import { tr } from "../i18n/t";
 /**
  * A row of five stars showing a rating out of 5. Whole numbers for a single
  * review; an average can be fractional (4.5 fills four and a half). Read
@@ -13,7 +14,7 @@ const Row = ({ size }: { size: number }) => (
 
 export function Stars({ value, size = 18 }: { value: number; size?: number }) {
   const v = Math.max(0, Math.min(5, value));
-  const label = `${Number.isInteger(v) ? v : v.toFixed(1)} out of 5 stars`;
+  const label = tr("{rating} out of 5 stars", { rating: Number.isInteger(v) ? v : v.toFixed(1) });
   return (
     <span className="vp-stars" role="img" aria-label={label} style={{ width: size * 5, height: size }}>
       <Row size={size} />

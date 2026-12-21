@@ -10,6 +10,7 @@ import { ProductError, categoryChildren, productAtHandle, searchCategories } fro
 import { DAILY_LIMIT, UNREACHABLE, saveMyProduct, type Me } from "./vendor.server";
 import { pictureUrls } from "./mapping";
 import { readXlsx, writeXlsx } from "./xlsx.server";
+import { tm, tr } from "../i18n/t";
 
 /**
  * CSV import for a vendor, in Shopify's own product layout (the file the
@@ -31,7 +32,7 @@ export const IMPORT_MAX_BYTES = IMPORT_MAX_MB * 1024 * 1024;
 export const IMPORT_MAX_ROWS = 150_000;
 /** Products checked or imported side by side. */
 const PARALLEL = 3;
-const TOO_LARGE = `The file is larger than ${IMPORT_MAX_MB} MB. Split it into smaller files.`;
+const tooLarge = () => tr("The file is larger than {max} MB. Split it into smaller files.", { max: IMPORT_MAX_MB });
 
 // --------------------------------------------------------------------------
 // Columns
@@ -77,8 +78,8 @@ export const readImportFile = (text: string): FileRead => readImportRecords(pars
 
 /** Reads the rows of a file (CSV or Excel) into products: the header row, then rows grouped by URL handle. */
 export function readImportRecords(records: string[][]): FileRead {
-  if (records.length === 0 || records.every((r) => r.every((c) => c.trim() === ""))) return { ok: false, error: "The file is empty." };
-  if (records.length - 1 > IMPORT_MAX_ROWS) return { ok: false, error: `The file has more than ${IMPORT_MAX_ROWS.toLocaleString("en-IN")} rows. Split it into smaller files.` };
+  if (records.length === 0 || records.every((r) => r.every((c) => c.trim() === ""))) return { ok: false, error: tr("The file is empty.") };
+  if (records.length - 1 > IMPORT_MAX_ROWS) return { ok: false, error: tr("The file has more than {max} rows. Split it into smaller files.", { max: IMPORT_MAX_ROWS.toLocaleString("en-IN") }) };
   const headers = records[0].map((h) => h.trim());
   const cols: Cols = new Map();
   const unread: string[] = [], skipped = new Set<string>();
@@ -87,19 +88,19 @@ export function readImportRecords(records: string[][]): FileRead {
     if (!h) continue;
     const name = BY_NAME.get(h.toLowerCase()) ?? OLDER[h.toLowerCase()];
     if (!name) { unread.push(h); continue; }
-    if (seen.has(name)) return { ok: false, error: `Two columns mean the same thing: “${seen.get(name)}” and “${h}”. Keep one of them.` };
+    if (seen.has(name)) return { ok: false, error: tr("Two columns mean the same thing: “{first}” and “{second}”. Keep one of them.", { first: seen.get(name), second: h }) };
     seen.set(name, h);
     if ((SKIPPED as readonly string[]).includes(name)) skipped.add(name);
     else cols.set(name as Col, i);
   }
   if (!cols.has("Title") && !cols.has("URL handle")) {
-    return { ok: false, needsMapping: records.length > 1 && headers.some(Boolean), error: "This does not look like a product file: the first row has no “Title” or “URL handle” column. Start from your exported products or from the template. In an Excel workbook, the products must be on the first sheet." };
+    return { ok: false, needsMapping: records.length > 1 && headers.some(Boolean), error: tr("This does not look like a product file: the first row has no “Title” or “URL handle” column. Start from your exported products or from the template. In an Excel workbook, the products must be on the first sheet.") };
   }
   const notes: string[] = [];
-  if (cols.has("Vendor")) notes.push("The Vendor column is not read. Every product in the file is yours.");
-  if (skipped.has("Published on online store")) notes.push("The Published column is not read. A product goes on sale when Setu Store approves it.");
-  if (skipped.has("Cost per item")) notes.push("The Cost per item column is not read.");
-  if (unread.length) notes.push(`${unread.length === 1 ? "This column is" : "These columns are"} not read: ${unread.slice(0, 12).join(", ")}${unread.length > 12 ? `, and ${unread.length - 12} more` : ""}.`);
+  if (cols.has("Vendor")) notes.push(tr("The Vendor column is not read. Every product in the file is yours."));
+  if (skipped.has("Published on online store")) notes.push(tr("The Published column is not read. A product goes on sale when Setu Store approves it."));
+  if (skipped.has("Cost per item")) notes.push(tr("The Cost per item column is not read."));
+  if (unread.length) notes.push(tr(unread.length === 1 ? "This column is not read: {columns}." : "These columns are not read: {columns}.", { columns: unread.slice(0, 12).join(", ") + (unread.length > 12 ? tr(", and {count} more", { count: unread.length - 12 }) : "") }));
 
   const at = (line: string[], c: Col) => (cols.has(c) ? (line[cols.get(c) as number] ?? "").trim() : "");
   const groups: Group[] = [];
@@ -114,13 +115,13 @@ export function readImportRecords(records: string[][]): FileRead {
     if (given && current && current.handle === given) { current.lines.push({ row, cells }); continue; }
     const handle: string | null = given || slug(title) || null;
     current = { handle, derived: !given, title, lines: [{ row, cells }] };
-    if (!given && !title) current.problem = "This row has no URL handle and no Title, so it is not clear which product it belongs to.";
-    else if (handle && first.has(handle)) current.problem = `The product “${handle}” already appears on row ${first.get(handle)?.lines[0].row}. Keep all rows of a product together, and each product once.`;
+    if (!given && !title) current.problem = tr("This row has no URL handle and no Title, so it is not clear which product it belongs to.");
+    else if (handle && first.has(handle)) current.problem = tr("The product “{handle}” already appears on row {row}. Keep all rows of a product together, and each product once.", { handle, row: first.get(handle)?.lines[0].row });
     else if (handle) first.set(handle, current);
     groups.push(current);
   }
-  if (groups.length === 0) return { ok: false, error: "The file has a header row but no products." };
-  if (groups.length > IMPORT_MAX_PRODUCTS) return { ok: false, error: `The file has ${groups.length.toLocaleString("en-IN")} products. One file can hold up to ${IMPORT_MAX_PRODUCTS.toLocaleString("en-IN")}; split it into smaller files.` };
+  if (groups.length === 0) return { ok: false, error: tr("The file has a header row but no products.") };
+  if (groups.length > IMPORT_MAX_PRODUCTS) return { ok: false, error: tr("The file has {count} products. One file can hold up to {max}; split it into smaller files.", { count: groups.length.toLocaleString("en-IN"), max: IMPORT_MAX_PRODUCTS.toLocaleString("en-IN") }) };
   return { ok: true, headers, cols, notes, groups };
 }
 
@@ -171,7 +172,7 @@ async function buildForm(
     if (v === "") return fallback;
     if (TRUE.has(v)) return true;
     if (FALSE.has(v)) return false;
-    bad(l, c, "Enter true or false.");
+    bad(l, c, tr("Enter true or false."));
     return fallback;
   };
 
@@ -188,27 +189,27 @@ async function buildForm(
   if (has("Tags")) f.tags = unguard(get(first, "Tags")).split(",").map((t) => t.trim()).filter(Boolean);
   if (has("SEO title")) f.seoTitle = unguard(get(first, "SEO title"));
   if (has("SEO description")) f.seoDescription = unguard(get(first, "SEO description"));
-  if (has("Vendor") && get(first, "Vendor") && unguard(get(first, "Vendor")) !== ctx.vendorName) notices.push(`The file says the Vendor is “${unguard(get(first, "Vendor"))}”. The product is saved as yours.`);
+  if (has("Vendor") && get(first, "Vendor") && unguard(get(first, "Vendor")) !== ctx.vendorName) notices.push(tr("The file says the Vendor is “{vendor}”. The product is saved as yours.", { vendor: unguard(get(first, "Vendor")) }));
   if (has("Product category")) {
     const name = unguard(get(first, "Product category"));
     if (!name) { f.categoryId = null; f.categoryName = null; }
     else if (name !== (before?.categoryName ?? "")) {
       const id = await ctx.findCategory(name);
       if (id) { f.categoryId = id; f.categoryName = name; }
-      else bad(first, "Product category", "This is not one of Shopify's product categories. Copy the full name from an exported file, for example “Home & Garden > Decor > Candles”, or leave the cell empty.");
+      else bad(first, "Product category", tr("This is not one of Shopify's product categories. Copy the full name from an exported file, for example “Home & Garden > Decor > Candles”, or leave the cell empty."));
     }
   }
   if (!before) {
     // A new product: the address in the file is used when it is free; otherwise Shopify makes one from the title.
     f.handle = "";
     if (g.handle && !g.derived) {
-      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(g.handle)) bad(first, "URL handle", "Use small letters, numbers and hyphens only, for example brass-diya-set.");
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(g.handle)) bad(first, "URL handle", tr("Use small letters, numbers and hyphens only, for example brass-diya-set."));
       else {
         const state = await ctx.handleFree(g.handle);
         if (state === "free") f.handle = g.handle;
-        else if (state === "mine" && ctx.addNew) notices.push(`You already have a product at the address “${g.handle}”. This one is added as a second product with a similar address.`);
-        else if (state === "mine") bad(first, "URL handle", "A product of yours already has this address in the store, but it is not in your list yet. Open Products once so it is read, then upload the file again.");
-        else notices.push(`The address “${g.handle}” is already in use on Setu Store, so this product gets a similar one.`);
+        else if (state === "mine" && ctx.addNew) notices.push(tr("You already have a product at the address “{handle}”. This one is added as a second product with a similar address.", { handle: g.handle }));
+        else if (state === "mine") bad(first, "URL handle", tr("A product of yours already has this address in the store, but it is not in your list yet. Open Products once so it is read, then upload the file again."));
+        else notices.push(tr("The address “{handle}” is already in use on Setu Store, so this product gets a similar one.", { handle: g.handle }));
       }
     }
   }
@@ -217,10 +218,10 @@ async function buildForm(
   let intent: "draft" | "submit" = "submit";
   if (has("Status")) {
     const s = get(first, "Status").toLowerCase();
-    if (s && !["active", "draft", "archived", "unlisted"].includes(s)) bad(first, "Status", "Enter active or draft.");
-    if (s === "archived") notices.push("Archived is a status only Setu Store can set, so this product is saved as a draft.");
+    if (s && !["active", "draft", "archived", "unlisted"].includes(s)) bad(first, "Status", tr("Enter active or draft."));
+    if (s === "archived") notices.push(tr("Archived is a status only Setu Store can set, so this product is saved as a draft."));
     if (s === "draft" || s === "archived") intent = status === "requires_approval" ? "submit" : "draft";
-    if (intent === "draft" && status && isPublished(status)) notices.push("The file says draft, so this product is taken off sale.");
+    if (intent === "draft" && status && isPublished(status)) notices.push(tr("The file says draft, so this product is taken off sale."));
   }
 
   // ---- options and variants
@@ -228,7 +229,7 @@ async function buildForm(
   let variantRows: number[] = [];
   if (variantLines.length > 0) {
     const used = [0, 1, 2].filter((k) => has(`Option${k + 1} value` as Col) && variantLines.some((l) => get(l, `Option${k + 1} value` as Col) !== ""));
-    if (used.some((k, i) => k !== i)) bad(first, "Option1 value", "Fill the options in order: Option1 before Option2, Option2 before Option3.");
+    if (used.some((k, i) => k !== i)) bad(first, "Option1 value", tr("Fill the options in order: Option1 before Option2, Option2 before Option3."));
     let options: ContentOption[] = used.map((k) => {
       const col = `Option${k + 1} name` as Col;
       const name = (has(col) ? unguard(get(first, col)) : "") || (before?.options[k]?.name ?? "");
@@ -240,24 +241,24 @@ async function buildForm(
     // Shopify's way of writing "no options".
     const plain = options.length === 1 && /^(default )?title$/i.test(options[0].name) && options[0].values.every((v) => /^default title$/i.test(v));
     if (plain) options = [];
-    if (options.length === 0 && variantLines.length > 1) bad(variantLines[1], "Option1 value", "This product has several variant rows but no option values to tell them apart.");
+    if (options.length === 0 && variantLines.length > 1) bad(variantLines[1], "Option1 value", tr("This product has several variant rows but no option values to tell them apart."));
 
     const old = new Map((was?.variants ?? []).map((v) => [variantKey(v.options), v]));
     const lead = variantLines[0];
     if (has("Weight unit for display")) {
       const u = get(lead, "Weight unit for display").toLowerCase();
-      if (u && !UNIT_OF[u]) bad(lead, "Weight unit for display", "Enter g, kg, lb or oz.");
+      if (u && !UNIT_OF[u]) bad(lead, "Weight unit for display", tr("Enter g, kg, lb or oz."));
       else if (u) f.weightUnit = UNIT_OF[u];
       else if (!before) f.weightUnit = "GRAMS";
     } else if (!before) f.weightUnit = "GRAMS";
     if (has("Inventory tracker")) {
       const t = get(lead, "Inventory tracker").toLowerCase();
-      if (t && t !== "shopify") bad(lead, "Inventory tracker", "Enter shopify to track stock, or leave the cell empty.");
+      if (t && t !== "shopify") bad(lead, "Inventory tracker", tr("Enter shopify to track stock, or leave the cell empty."));
       f.tracked = t === "shopify";
     }
     if (has("Continue selling when out of stock")) {
       const p = get(lead, "Continue selling when out of stock").toLowerCase();
-      if (p && p !== "continue" && p !== "deny") bad(lead, "Continue selling when out of stock", "Enter continue or deny.");
+      if (p && p !== "continue" && p !== "deny") bad(lead, "Continue selling when out of stock", tr("Enter continue or deny."));
       f.continueSelling = p === "continue";
     }
     if (has("Charge tax")) f.taxable = yes(lead, "Charge tax", true);
@@ -278,7 +279,7 @@ async function buildForm(
       for (const [col, key] of [["SKU", "sku"], ["Barcodes", "barcode"]] as const) {
         if (!has(col)) continue;
         const text = unguard(get(l, col));
-        if (/^\d(\.\d+)?E\+\d+$/i.test(text)) bad(l, col, "The spreadsheet turned this number into a shortened form. Format the column as Text and enter the number again.");
+        if (/^\d(\.\d+)?E\+\d+$/i.test(text)) bad(l, col, tr("The spreadsheet turned this number into a shortened form. Format the column as Text and enter the number again."));
         v[key] = text;
       }
       if (has("Inventory quantity") && get(l, "Inventory quantity") !== "") v.quantity = get(l, "Inventory quantity");
@@ -298,7 +299,7 @@ async function buildForm(
         if (!url) v.mediaId = null;
         else if (urlToId.has(url)) v.mediaId = urlToId.get(url) as string;
         else if ([...urlToId.keys()].some((u) => samePicture(u, url))) v.mediaId = urlToId.get([...urlToId.keys()].find((u) => samePicture(u, url)) as string) as string;
-        else if (!notices.some((n) => n.startsWith("A variant's picture"))) notices.push("A variant's picture can be set once the picture is saved on the product: import the file, export again, and set it then.");
+        else if (!notices.some((n) => n.startsWith("A variant's picture"))) notices.push(tr("A variant's picture can be set once the picture is saved on the product: import the file, export again, and set it then."));
       }
       return v;
     });
@@ -306,8 +307,8 @@ async function buildForm(
       const kept = new Set(variants.map((v) => v.id).filter(Boolean));
       const gone = was.variants.filter((v) => v.id && !kept.has(v.id));
       const fresh = variants.filter((v) => !v.id).length;
-      if (gone.length) notices.push(`${gone.length === 1 ? "1 variant is" : `${gone.length} variants are`} not in the file and will be removed: ${gone.slice(0, 5).map((v) => v.options.join(" / ") || "the only variant").join(", ")}${gone.length > 5 ? ", …" : ""}. Stock links to your own store follow the variant, so they go with it.`);
-      if (fresh) notices.push(`${fresh === 1 ? "1 new variant is" : `${fresh} new variants are`} added.`);
+      if (gone.length) notices.push(tr(gone.length === 1 ? "1 variant is not in the file and will be removed: {variants}. Stock links to your own store follow the variant, so they go with it." : "{count} variants are not in the file and will be removed: {variants}. Stock links to your own store follow the variant, so they go with it.", { count: gone.length, variants: gone.slice(0, 5).map((v) => v.options.join(" / ") || tr("the only variant")).join(", ") + (gone.length > 5 ? ", …" : "") }));
+      if (fresh) notices.push(tr(fresh === 1 ? "1 new variant is added." : "{count} new variants are added.", { count: fresh }));
     }
     f.options = options;
     f.variants = variants;
@@ -341,7 +342,7 @@ async function buildForm(
     } else {
       f.media = [...mapped, ...others];
       mediaRows = [...lines.map((l) => l.row), ...others.map(() => first.row)];
-      if (before && images.length > 0 && mapped.length === 0) notices.push("The picture column is empty, so this product's pictures are removed.");
+      if (before && images.length > 0 && mapped.length === 0) notices.push(tr("The picture column is empty, so this product's pictures are removed."));
     }
     // A variant can't keep a picture that is no longer on the product.
     const ids = new Set(f.media.map((m) => m.id).filter(Boolean));
@@ -377,10 +378,10 @@ type Stored = { raw: string[][]; rows: number[]; derived: boolean; token: string
 type Outcome = { state: "valid" | "invalid" | "unchanged" | "created" | "updated" | "failed"; messages: RowMessage[]; productId: string | null; stored: Partial<Stored>; title?: string };
 
 function outcomeText(kind: "new" | "update", from: MarketStatus | null, to: MarketStatus) {
-  if (kind === "new") return to === "requires_approval" ? "New product, sent for approval" : "New product, saved as a draft";
-  if (to === "requires_approval") return from && isPublished(from) ? "Update, off sale until Setu Store approves it" : from === "requires_approval" ? "Update, still waiting for approval" : "Update, sent for approval";
-  if (isPublished(to)) return "Update, live at once";
-  return from && isPublished(from) ? "Update, taken off sale as a draft" : "Update, saved as a draft";
+  if (kind === "new") return to === "requires_approval" ? tr("New product, sent for approval") : tr("New product, saved as a draft");
+  if (to === "requires_approval") return from && isPublished(from) ? tr("Update, off sale until Setu Store approves it") : from === "requires_approval" ? tr("Update, still waiting for approval") : tr("Update, sent for approval");
+  if (isPublished(to)) return tr("Update, live at once");
+  return from && isPublished(from) ? tr("Update, taken off sale as a draft") : tr("Update, saved as a draft");
 }
 
 type Level = { id: string; name: string; fullName: string }[];
@@ -429,7 +430,7 @@ async function findMatch(db: PrismaClient, me: Me, g: Group, stored: Stored, col
     if (!stored.bySku) return { product: null, by: null };
     const kept = await db.marketplaceProduct.findFirst({ where: { ...mine, id: stored.bySku } });
     if (kept) return { product: kept, by: "sku", sku: skusOf(g, cols).find((s) => kept.skus.includes(s)) };
-    return { product: null, by: null, problem: { row: firstRow, column: "SKU", message: "The product this row was matched to has been deleted since the file was checked. Upload the file again." } };
+    return { product: null, by: null, problem: { row: firstRow, column: "SKU", message: tr("The product this row was matched to has been deleted since the file was checked. Upload the file again.") } };
   }
   const skus = skusOf(g, cols);
   if (skus.length === 0) return { product: null, by: null };
@@ -444,8 +445,8 @@ async function findMatch(db: PrismaClient, me: Me, g: Group, stored: Stored, col
     problem: {
       row: firstRow, column: "SKU",
       message: shared
-        ? `The SKU “${shared}” is on more than one of your products (${names}${found.length > 3 ? " and more" : ""}), so it can't say which one to overwrite. Put that product's URL handle in the file, or upload the file with “Add everything as new products”.`
-        : `The SKUs of this product are spread over more than one of your products (${names}${found.length > 3 ? " and more" : ""}). Put the URL handle of the product to overwrite in the file, or upload the file with “Add everything as new products”.`,
+        ? tr("The SKU “{shared}” is on more than one of your products ({names}), so it can't say which one to overwrite. Put that product's URL handle in the file, or upload the file with “Add everything as new products”.", { shared, names: names + (found.length > 3 ? " " + tr("and more") : "") })
+        : tr("The SKUs of this product are spread over more than one of your products ({names}). Put the URL handle of the product to overwrite in the file, or upload the file with “Add everything as new products”.", { names: names + (found.length > 3 ? " " + tr("and more") : "") }),
     },
   };
 }
@@ -517,7 +518,7 @@ async function handleGroup(db: PrismaClient, graphql: AdminGraphql, me: Me, g: G
     throw e;
   }
   const b = built as Built | null;
-  if (!r.ok && r.error === UNREACHABLE) return LOST;
+  if (!r.ok && r.error === tr(UNREACHABLE)) return LOST;
   if (!r.ok) return stop(dryRun ? "invalid" : "failed", r.errors ? placed(r.errors, b, firstRow) : [{ row: firstRow, column: "", message: r.error }]);
 
   const kind = r.created ? "new" : "update";
@@ -526,9 +527,9 @@ async function handleGroup(db: PrismaClient, graphql: AdminGraphql, me: Me, g: G
   // Matched by SKU: said in the preview, and kept so the import takes the same product.
   const bySku = found.by === "sku" && existing ? { bySku: existing.id } : {};
   const how = found.by === "sku" && existing
-    ? [`Matched to your product “${existing.title}” by the SKU${found.sku ? ` “${found.sku}”` : ""}${g.handle && !g.derived && existing.handle && existing.handle !== g.handle ? `. It keeps its address “${existing.handle}”` : ""}.`]
+    ? [(found.sku ? tr("Matched to your product “{title}” by the SKU “{sku}”.", { title: existing.title, sku: found.sku }) : tr("Matched to your product “{title}” by the SKU.", { title: existing.title })) + (g.handle && !g.derived && existing.handle && existing.handle !== g.handle ? " " + tr("It keeps its address “{handle}”.", { handle: existing.handle }) : "")]
     : [];
-  if (r.unchanged) return { state: "unchanged", messages: [], ...common, stored: { kind: "unchanged", outcome: "No change", fields: [], notices: how, ...bySku } };
+  if (r.unchanged) return { state: "unchanged", messages: [], ...common, stored: { kind: "unchanged", outcome: tr("No change"), fields: [], notices: how, ...bySku } };
   const info: Partial<Stored> = { kind, outcome: outcomeText(kind, existing ? (existing.status as MarketStatus) : null, r.status), fields: (r.fields ?? []).slice(0, 40), notices: [...how, ...(b?.notices ?? [])], ...bySku };
   return { state: dryRun ? "valid" : r.created ? "created" : "updated", messages: [], ...common, stored: info };
 }
@@ -544,14 +545,14 @@ export function recordsOf(bytes: Buffer | Uint8Array): { ok: true; records: stri
   const buf = Buffer.from(bytes);
   const magic = buf.subarray(0, 4).toString("latin1");
   if (magic === "PK\u0003\u0004") return readXlsx(buf, IMPORT_MAX_ROWS); // an Excel workbook (.xlsx): its first sheet is read
-  if (magic === "\u00d0\u00cf\u0011\u00e0") return { ok: false, error: "This is an older Excel file (.xls). In Excel choose Save As and pick “Excel Workbook (.xlsx)” or “CSV UTF-8”, then upload that file." };
+  if (magic === "\u00d0\u00cf\u0011\u00e0") return { ok: false, error: tr("This is an older Excel file (.xls). In Excel choose Save As and pick “Excel Workbook (.xlsx)” or “CSV UTF-8”, then upload that file.") };
   let text: string;
   try {
     text = new TextDecoder("utf-8", { fatal: true }).decode(buf);
   } catch {
-    return { ok: false, error: "The file is not saved as UTF-8, so some letters would be lost. Upload the Excel workbook itself (.xlsx), or in Excel choose Save As and pick “CSV UTF-8”." };
+    return { ok: false, error: tr("The file is not saved as UTF-8, so some letters would be lost. Upload the Excel workbook itself (.xlsx), or in Excel choose Save As and pick “CSV UTF-8”.") };
   }
-  if (text.includes("\u0000")) return { ok: false, error: "This is not a CSV or Excel file." };
+  if (text.includes("\u0000")) return { ok: false, error: tr("This is not a CSV or Excel file.") };
   return { ok: true, records: parseCsv(text.startsWith(BOM) ? text.slice(1) : text) };
 }
 
@@ -575,14 +576,14 @@ export async function storeGroups(db: PrismaClient, jobId: string, groups: Group
     })) });
   }
 }
-const DENIED = "You have view access, so you can't import products. Ask your account owner for edit access.";
+const DENIED = tm("You have view access, so you can't import products. Ask your account owner for edit access.");
 
 /** Takes an uploaded file, refuses what can't be a product file, and starts checking it in the background. */
 export async function startImport(db: PrismaClient, me: Me, file: { name: string; bytes: Buffer }, mode: ImportMode = "overwrite"): Promise<ImportStart> {
-  if (!canEdit(me)) return { ok: false, error: DENIED };
-  if (!IMPORT_MODES.includes(mode)) return { ok: false, error: "Choose what to do with products you already have." };
-  if (file.bytes.length === 0) return { ok: false, error: "The file is empty." };
-  if (file.bytes.length > IMPORT_MAX_BYTES) return { ok: false, error: TOO_LARGE };
+  if (!canEdit(me)) return { ok: false, error: tr(DENIED) };
+  if (!IMPORT_MODES.includes(mode)) return { ok: false, error: tr("Choose what to do with products you already have.") };
+  if (file.bytes.length === 0) return { ok: false, error: tr("The file is empty.") };
+  if (file.bytes.length > IMPORT_MAX_BYTES) return { ok: false, error: tooLarge() };
   const parsed = recordsOf(file.bytes);
   if (!parsed.ok) return parsed;
   const read = readImportRecords(parsed.records);
@@ -598,7 +599,7 @@ export async function startImport(db: PrismaClient, me: Me, file: { name: string
   }
   if (!read.ok) return read;
   if (await db.productImportJob.count({ where: { shop: me.shop, vendorId: me.vendor.id, state: { in: ["checking", "running"] } } })) {
-    return { ok: false, error: "Another import of yours is still running. Wait for it to finish, or stop it, before you start a new one." };
+    return { ok: false, error: tr("Another import of yours is still running. Wait for it to finish, or stop it, before you start a new one.") };
   }
   const job = await db.productImportJob.create({
     data: {
@@ -633,7 +634,7 @@ export function kick(db: PrismaClient, jobId: string) {
   const run = work(db, jobId)
     .catch(async (e) => {
       console.error(`[vendor-portal] product import ${jobId} stopped`, e);
-      await db.productImportJob.updateMany({ where: { id: jobId, state: { in: ["checking", "running"] } }, data: { state: "stopped", error: "Setu Store could not be reached, so the import stopped. Nothing is lost: start it again from this page.", finishedAt: new Date() } }).catch(() => {});
+      await db.productImportJob.updateMany({ where: { id: jobId, state: { in: ["checking", "running"] } }, data: { state: "stopped", error: tr("Setu Store could not be reached, so the import stopped. Nothing is lost: start it again from this page."), finishedAt: new Date() } }).catch(() => {});
     })
     .finally(() => active.delete(jobId));
   active.set(jobId, run);
@@ -653,7 +654,7 @@ async function work(db: PrismaClient, jobId: string) {
   // The person who uploaded the file must still be allowed to change products.
   const user = job.uploadedById ? await db.vendorUser.findFirst({ where: { id: job.uploadedById, shop: job.shop, vendorId: job.vendorId, status: "active" } }) : null;
   const me = user && ({ shop: job.shop, user, vendor: job.vendor } as unknown as Me);
-  if (!me || !canEdit(me) || job.vendor.status !== "active") return void (await end("The person who uploaded this file can no longer change products, so the import stopped."));
+  if (!me || !canEdit(me) || job.vendor.status !== "active") return void (await end(tr("The person who uploaded this file can no longer change products, so the import stopped.")));
   const graphql = await productAdmin(job.shop);
 
   const read = readHeaders(job.headers);
@@ -704,7 +705,7 @@ async function work(db: PrismaClient, jobId: string) {
       if (dryRun && m.product && m.product.shopifyProductId !== null) {
         const other = claimed.get(m.product.id);
         if (other !== undefined && other !== row.firstLine) {
-          m = { product: null, by: null, problem: { row: row.firstLine, column: m.by === "sku" ? "SKU" : "URL handle", message: `Row ${other} of this file already overwrites your product “${m.product.title}”, and this row matches the same product${m.by === "sku" ? ` by the SKU “${m.sku}”` : ""}. Keep one of the two rows, or give this product its own SKU.` } };
+          m = { product: null, by: null, problem: { row: row.firstLine, column: m.by === "sku" ? "SKU" : "URL handle", message: tr(m.by === "sku" ? "Row {row} of this file already overwrites your product “{title}”, and this row matches the same product by the SKU “{sku}”. Keep one of the two rows, or give this product its own SKU." : "Row {row} of this file already overwrites your product “{title}”, and this row matches the same product. Keep one of the two rows, or give this product its own SKU.", { row: other, title: m.product.title, sku: m.sku }) } };
         } else claimed.set(m.product.id, row.firstLine);
       }
       matches.push(m);
@@ -722,12 +723,12 @@ async function work(db: PrismaClient, jobId: string) {
       }
       if (out === LOST) return "lost" as const;
       // Shopify's daily limit on new variants: this product stays in the queue for another day.
-      if (!dryRun && out.messages.some((m) => m.message === DAILY_LIMIT)) return "limit" as const;
+      if (!dryRun && out.messages.some((m) => m.message === tr(DAILY_LIMIT))) return "limit" as const;
       await record(row, out);
       return "done" as const;
     }));
     if (results.includes("limit")) {
-      return void (await end("Shopify's daily limit for new variants on this store has been reached. The products imported so far are saved; press “Carry on importing” tomorrow for the rest."));
+      return void (await end(tr("Shopify's daily limit for new variants on this store has been reached. The products imported so far are saved; press “Carry on importing” tomorrow for the rest.")));
     }
 
     // A product that got no answer stays in the queue: nothing is known about it, so it is not marked as wrong.
@@ -738,7 +739,7 @@ async function work(db: PrismaClient, jobId: string) {
     if (!answering) {
       // Shopify can't be reached at all. One more go after a pause, then stop and keep everything for later.
       if (++silentRounds >= 2) {
-        return void (await end(`Setu Store lost its connection to Shopify while ${dryRun ? "checking" : "importing"} this file. Nothing is lost: the products done so far are kept, and “${dryRun ? "Check the file again" : "Carry on importing"}” takes up the rest.`));
+        return void (await end(tr(dryRun ? "Setu Store lost its connection to Shopify while checking this file. Nothing is lost: the products done so far are kept, and “{button}” takes up the rest." : "Setu Store lost its connection to Shopify while importing this file. Nothing is lost: the products done so far are kept, and “{button}” takes up the rest.", { button: dryRun ? tr("Check the file again") : tr("Carry on importing") })));
       }
       await new Promise((r) => setTimeout(r, retryMs));
       continue;
@@ -746,7 +747,7 @@ async function work(db: PrismaClient, jobId: string) {
     // Shopify answers, so it is these products it has trouble with. Each gets three goes; then it is reported and the job moves on.
     silentRounds = 0;
     for (const row of lost.filter((x) => (tries.get(x.id) ?? 0) >= 3)) {
-      await record(row, { state: dryRun ? "invalid" : "failed", productId: null, stored: {}, messages: [{ row: row.firstLine, column: "", message: `Shopify did not answer for this product after three tries. It was not ${dryRun ? "checked" : "imported"}. Use the error report to upload it again.` }] });
+      await record(row, { state: dryRun ? "invalid" : "failed", productId: null, stored: {}, messages: [{ row: row.firstLine, column: "", message: tr(dryRun ? "Shopify did not answer for this product after three tries. It was not checked. Use the error report to upload it again." : "Shopify did not answer for this product after three tries. It was not imported. Use the error report to upload it again.") }] });
     }
   }
 
@@ -776,12 +777,12 @@ export const mineJob = (db: PrismaClient, scope: Scope, id: string) => db.produc
 
 /** After the preview: import the products that passed the check. */
 export async function confirmImport(db: PrismaClient, me: Me, jobId: string): Promise<{ ok: boolean; error?: string }> {
-  if (!canEdit(me)) return { ok: false, error: DENIED };
+  if (!canEdit(me)) return { ok: false, error: tr(DENIED) };
   const job = await mineJob(db, { shop: me.shop, vendorId: me.vendor.id }, jobId);
-  if (!job) return { ok: false, error: "This import was not found." };
-  if (job.state !== "ready") return { ok: false, error: job.state === "checking" ? "The file is still being checked." : "This import has already been started or stopped." };
+  if (!job) return { ok: false, error: tr("This import was not found.") };
+  if (job.state !== "ready") return { ok: false, error: job.state === "checking" ? tr("The file is still being checked.") : tr("This import has already been started or stopped.") };
   const claimed = await db.productImportJob.updateMany({ where: { id: job.id, state: "ready" }, data: { state: "running", startedAt: new Date() } });
-  if (claimed.count === 0) return { ok: false, error: "This import has already been started." };
+  if (claimed.count === 0) return { ok: false, error: tr("This import has already been started.") };
   await db.productImportRow.updateMany({ where: { jobId: job.id, state: "valid" }, data: { state: "waiting" } });
   await db.productImportUpload.deleteMany({ where: { jobId: job.id } });
   await db.auditLog.create({ data: { shop: me.shop, actor: `portal:${me.user.email}`, action: "product.import", target: `vendor:${me.vendor.id}`, detail: { job: job.id, file: job.fileName, step: "started", products: job.valid } } });
@@ -791,19 +792,19 @@ export async function confirmImport(db: PrismaClient, me: Me, jobId: string): Pr
 
 /** Stop a job. Products already imported stay imported; the rest are left as they are. */
 export async function stopImport(db: PrismaClient, me: Me, jobId: string): Promise<{ ok: boolean; error?: string }> {
-  if (!canEdit(me)) return { ok: false, error: DENIED };
+  if (!canEdit(me)) return { ok: false, error: tr(DENIED) };
   const stopped = await db.productImportJob.updateMany({
     where: { id: jobId, shop: me.shop, vendorId: me.vendor.id, state: { in: ["mapping", "checking", "ready", "running"] } },
-    data: { state: "stopped", error: "You stopped this import.", finishedAt: new Date() },
+    data: { state: "stopped", error: tr("You stopped this import."), finishedAt: new Date() },
   });
-  return stopped.count ? { ok: true } : { ok: false, error: "This import is not running." };
+  return stopped.count ? { ok: true } : { ok: false, error: tr("This import is not running.") };
 }
 
 /** Start a stopped job again from where it was. */
 export async function restartImport(db: PrismaClient, me: Me, jobId: string): Promise<{ ok: boolean; error?: string }> {
-  if (!canEdit(me)) return { ok: false, error: DENIED };
+  if (!canEdit(me)) return { ok: false, error: tr(DENIED) };
   const job = await mineJob(db, { shop: me.shop, vendorId: me.vendor.id }, jobId);
-  if (!job || job.state !== "stopped") return { ok: false, error: "This import is not stopped." };
+  if (!job || job.state !== "stopped") return { ok: false, error: tr("This import is not stopped.") };
   // It was importing if it had been started; otherwise it was still being checked.
   await db.productImportJob.update({ where: { id: job.id }, data: { state: job.startedAt ? "running" : "checking", error: null, finishedAt: null } });
   kick(db, job.id);

@@ -49,6 +49,7 @@ Each page is laid out the same way: tabs under the title, the main numbers, then
 | **Reviews** | `/app/reviews` | Tabs: *All reviews* (every seller; narrow by seller, status or stars; hide with a reason, show again; tick several to hide or show them together), *By seller* (rating and counts). |
 | **Mail** | `/app/mail` | Tabs: *Mails* (every mail the app sends: when, to whom, on or off, its words, send a test), *Log* (every mail and what happened to it; send again, one or several ticked), *Team addresses* (who gets the team's mails), *Settings* (Resend key, sender, reply address, Test or Live, test list, webhook secret, and a check of them against Resend). |
 | **Settings** | `/app/settings` | Tabs: *Sign-in pages* (brand colour and wording of the portal's sign-in, registration and password pages, with a preview), *Seller terms* (write, publish and track the Seller Terms and Conditions), *Other settings* (links to the settings that live on other pages). |
+| **Language / Translations** | `/app/translations` | Every label, heading, button, hint and message of the Vendor Panel, in collapsible sections by part of the panel. Each line shows its key and a box with the wording in use; the team types its own wording and saves. Search, "only my own wording", and "use the built-in wording" per text or per section. |
 
 Shared pieces (tabs, number tiles, the review row) are in `app/lib/admin/ui.tsx`; the Dashboard's data in `app/lib/admin/dashboard.server.ts`.
 `tests/admin.render.db.test.ts` draws every page from its real loader data and writes plain-HTML copies to `.cache/admin-preview/`.
@@ -107,6 +108,18 @@ Code: `app/lib/terms/`, `app/lib/settings/look*.ts`, `app/routes/app.settings.ts
 - **People who already have an account** are taken to `/portal/terms/accept` when they next open the portal, if a version published with "ask everyone to accept" is newer than what they accepted. Nothing else in the portal opens until they accept or sign out. The first version always asks everyone; a later one can be published as a small correction that asks nobody again. The team's read-only view of a seller's portal is never asked.
 - **What is kept:** each acceptance with its version, time, IP address and browser, and whether it was at registration or at sign-in (`TermsAcceptance`). *Settings → Seller terms* shows every version, how many people accepted it, and who still has to.
 - **Sign-in pages:** *Settings → Sign-in pages* sets the brand colour (side panel and buttons), the small label under "Setu Store", the side panel's headline, points and bottom line, the titles and introductions of the sign-in and registration pages, and a help line. Empty fields use the built-in wording. A colour too light for white text is refused. The rest of the portal keeps its own colours.
+
+## The Vendor Panel's wording (Language / Translations)
+
+Code: `app/lib/i18n/` (`t.ts`, `texts.server.ts`, `catalog.json`), `scripts/portal-texts.ts`, `app/routes/app.translations.tsx`, `app/root.tsx`.
+
+- **In the code** every written text of the Vendor Panel goes through `tr("Built-in text")`, or `tr("Page {page} of {pages}", { page, pages })` when it carries values. The built-in text is the default, so nothing changes until the team writes its own wording. Product names, seller names, order data, country names, suggested brand values, import-file column names and anything else that is stored or a file format are never passed through `tr()`.
+- **`tr()` runs when a page is drawn or a request is handled, never while a file loads.** Constants at the top of a file use a getter (`get label() { return tr("…"); }`), or `tm("…")` to mark the text and `tr(CONSTANT)` where it is shown.
+- **The list of texts** (`app/lib/i18n/catalog.json`) is built by reading the code: `npm run texts`. Run it after adding or rewording a text. A test fails when the saved list is behind the code, and the script refuses a `tr()` that is not a plain string, runs while a file loads, or is in a file that has no section yet (add the file to `WHERE` in `scripts/portal-texts.ts`).
+- **The team's wording** is stored per shop in `PortalText`, one row per changed text, keyed by the built-in text. Rewording a built-in text in the code therefore orphans the team's wording for it; the page lists such wording under "Wording that is no longer used".
+- **Reaching the panel:** every portal request loads the wording first (`portalTexts()` in `app/lib/portal/context.server.ts`, used by `requireVendor`/`requireUser` and the sign-in pages), and the root loader sends the changed texts to the browser. A server keeps what it read for up to 15 seconds, so a change shows within that time; a page already open picks it up on its next navigation.
+- **Rules on save:** plain text only (the panel draws it as text, never as HTML), up to 1,000 characters, and only the values the built-in text has (`{count}` and so on).
+- **Not part of it:** the sign-in page texts under *Settings → Sign-in pages*, the seller terms, and the mails (their words are on the *Mail* page).
 
 ## Mail
 

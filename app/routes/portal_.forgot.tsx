@@ -2,20 +2,21 @@ import type { ActionFunctionArgs, LinksFunction, MetaFunction } from "react-rout
 import { Form, Link, useActionData, useLoaderData, useNavigation } from "react-router";
 import db from "../db.server";
 import { clientIp, requestPasswordReset, RESETS_PER_EMAIL_PER_HOUR } from "../lib/portal/auth.server";
-import { portalBaseUrl, portalShop } from "../lib/portal/context.server";
+import { portalBaseUrl, portalTexts } from "../lib/portal/context.server";
 import { sendPasswordReset, showDevEmailsOnPage, type DevPreview } from "../lib/portal/email.server";
 import { AuthLayout, DevEmailPreview, DevNote, Field, portalLinks } from "../lib/portal/ui";
 import { portalLook } from "../lib/settings/look.server";
+import { tr } from "../lib/i18n/t";
 
 /** /portal/forgot – emails a reset link. Same answer whether or not the email has an account. */
 
 export const links: LinksFunction = portalLinks;
-export const meta: MetaFunction = () => [{ title: "Reset password · Setu Store vendor portal" }, { name: "robots", content: "noindex" }];
+export const meta: MetaFunction = () => [{ title: tr("Reset password · Setu Store vendor portal") }, { name: "robots", content: "noindex" }];
 
-export const loader = async () => ({ look: await portalLook(db, portalShop()) });
+export const loader = async () => ({ look: await portalLook(db, await portalTexts()) });
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const shop = portalShop();
+  const shop = await portalTexts();
   const form = await request.formData();
   const email = String(form.get("email") ?? "").slice(0, 254);
   const r = await requestPasswordReset(db, email, { shop, ip: clientIp(request) });
@@ -26,7 +27,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       devPreview = (await sendPasswordReset(db, { shop, to: r.email, name: r.name }, link)).devPreview;
     } catch (e) {
       console.error("[vendor-portal] could not send reset email", e);
-      return { sent: false, error: "The email couldn't be sent just now. Try again in a few minutes." };
+      return { sent: false, error: tr("The email couldn't be sent just now. Try again in a few minutes.") };
     }
   }
   // For testing on a PC only: say when nothing was sent and why, so a missing mail isn't a puzzle.
@@ -51,24 +52,24 @@ export default function Forgot() {
     return (
       <AuthLayout
         look={look}
-        title="Check your email"
-        lead={<>If <b>{data.email}</b> has an account, a link to choose a new password is on its way. It works once and expires in 30 minutes.</>}
+        title={tr("Check your email")}
+        lead={<>{tr("If")}{" "}<b>{data.email}</b>{" "}{tr("has an account, a link to choose a new password is on its way. It works once and expires in 30 minutes.")}</>}
       >
         <DevEmailPreview preview={data.devPreview} />
         <DevNote text={data.devNote} />
-        <p className="vp-small">No email after a few minutes? Check your spam folder, or <Link to="/portal/forgot">ask for another link</Link>.</p>
-        <p className="vp-auth-alt"><Link to="/portal/login">Back to sign in</Link></p>
+        <p className="vp-small">{tr("No email after a few minutes? Check your spam folder, or")}{" "}<Link to="/portal/forgot">{tr("ask for another link")}</Link>.</p>
+        <p className="vp-auth-alt"><Link to="/portal/login">{tr("Back to sign in")}</Link></p>
       </AuthLayout>
     );
   }
   return (
-    <AuthLayout look={look} title="Forgot your password?" lead="Enter the email you sign in with and we'll send you a link to choose a new one.">
+    <AuthLayout look={look} title={tr("Forgot your password?")} lead={tr("Enter the email you sign in with and we'll send you a link to choose a new one.")}>
       {data?.error && <p className="vp-msg vp-msg--error" role="alert">{data.error}</p>}
       <Form method="post">
-        <Field name="email" label="Email" type="email" autoComplete="email" inputMode="email" required />
-        <button className="vp-btn vp-btn--block" type="submit" disabled={busy}>{busy ? "Sending…" : "Send reset link"}</button>
+        <Field name="email" label={tr("Email")} type="email" autoComplete="email" inputMode="email" required />
+        <button className="vp-btn vp-btn--block" type="submit" disabled={busy}>{busy ? tr("Sending…") : tr("Send reset link")}</button>
       </Form>
-      <p className="vp-auth-alt"><Link to="/portal/login">Back to sign in</Link></p>
+      <p className="vp-auth-alt"><Link to="/portal/login">{tr("Back to sign in")}</Link></p>
     </AuthLayout>
   );
 }

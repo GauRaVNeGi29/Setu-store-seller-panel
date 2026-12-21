@@ -1006,6 +1006,28 @@ async def main():
               await pp.evaluate("document.documentElement.scrollWidth <= window.innerWidth") and await pp.locator("select[name=f0]").is_visible() and (await pp.locator(".vp-map-table thead").bounding_box())["width"] <= 1)
         await pp.screenshot(path=f"{SHOTS}/product-import-map-phone.png", full_page=True)
         await ph.close()
+
+        # ------------------------------------------------------------ Language / Translations (the team rewords the panel's texts in the app)
+        # The helper runs outside the server, which reads the wording again within 15 seconds.
+        admin("texts-set", "My orders", "All my orders", "Sign out", "Log out", "Your items", "Items of yours",
+              "Enter a valid email address.", "That email does not look right.", "People who can sign in for {brand}. Staff never manage other people; only owners can.", "The {brand} crew.")
+        await rv.wait_for_timeout(16000)
+        await go(rv, "/portal/orders")
+        body = await text(rv)
+        check("Translations", "the team's wording shows in the panel: a heading, a menu entry and a button",
+              (await rv.inner_text("#orders-title")).strip() == "All my orders" and "Log out" in body and "Sign out" not in body and "Items of yours" in body and "Your items" not in body, body[:200])
+        check("Translations", "stored content is left alone: order numbers and the seller's own name", "#1001" in body and "Harpreet" in body)
+        await rv.click("nav.vp-nav a[href='/portal/team']"); await rv.wait_for_url("**/portal/team"); await settle(rv)
+        body = await text(rv)
+        check("Translations", "moving to another page without a reload keeps the team's wording, values included", "Log out" in body and "crew." in body and "{brand}" not in body, body[:300])
+        await rv.fill("#email", "not-an-email"); await rv.evaluate("for (const f of document.querySelectorAll('form')) f.noValidate = true")
+        await submit(rv, "button:has-text('Add and send invite')")
+        check("Translations", "a message from the server uses the team's wording", "That email does not look right." in await text(rv))
+        admin("texts-clear")
+        await rv.wait_for_timeout(16000)
+        await go(rv, "/portal/orders")
+        body = await text(rv)
+        check("Translations", "putting the built-in wording back restores every text", (await rv.inner_text("#orders-title")).strip() == "My orders" and "Sign out" in body and "Your items" in body and "Log out" not in body)
         await rc.close()
 
         await browser.close()

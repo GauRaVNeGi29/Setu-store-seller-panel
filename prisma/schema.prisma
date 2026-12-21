@@ -987,30 +987,30 @@ enum ImportJobState {
 
 /// A CSV upload of products.
 model ProductImportJob {
-  id           String             @id @default(cuid())
+  id           String               @id @default(cuid())
   shop         String
   vendorId     String
-  vendor       Vendor             @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  vendor       Vendor               @relation(fields: [vendorId], references: [id], onDelete: Cascade)
   uploadedById String?
   uploadedBy   String
   fileName     String
-  mode         ImportMode         @default(overwrite) // what happens to a product in the file that the vendor already has
-  state        ImportJobState     @default(checking)
+  mode         ImportMode           @default(overwrite) // what happens to a product in the file that the vendor already has
+  state        ImportJobState       @default(checking)
   error        String? // why the whole file was refused, or why the job stopped
-  headers      String[]           @default([]) // the file's header row, for the error report
-  notes        String[]           @default([]) // things the vendor should know about the whole file (columns that are not read, ...)
-  total        Int                @default(0)
-  checked      Int                @default(0) // products checked so far, while the state is "checking"
-  valid        Int                @default(0)
-  invalid      Int                @default(0)
-  created      Int                @default(0)
-  updated      Int                @default(0)
-  unchanged    Int                @default(0)
-  failed       Int                @default(0)
+  headers      String[]             @default([]) // the file's header row, for the error report
+  notes        String[]             @default([]) // things the vendor should know about the whole file (columns that are not read, ...)
+  total        Int                  @default(0)
+  checked      Int                  @default(0) // products checked so far, while the state is "checking"
+  valid        Int                  @default(0)
+  invalid      Int                  @default(0)
+  created      Int                  @default(0)
+  updated      Int                  @default(0)
+  unchanged    Int                  @default(0)
+  failed       Int                  @default(0)
   startedAt    DateTime?
   finishedAt   DateTime?
-  createdAt    DateTime           @default(now())
-  updatedAt    DateTime           @updatedAt
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
   rows         ProductImportRow[]
   mapping      Json? // how the file's columns were matched to product fields, when the vendor matched them
   upload       ProductImportUpload?
@@ -1075,4 +1075,18 @@ model ProductImportRow {
 
   @@unique([jobId, position])
   @@index([jobId, state])
+}
+
+// The Setu Store team's own wording for a piece of the Vendor Panel's written
+// text (Language / Translations in the app). A row exists only where the team
+// changed the built-in text; deleting it brings the built-in text back.
+model PortalText {
+  shop      String
+  id        String // first 32 hex characters of the SHA-256 of `source`
+  source    String // the built-in text this wording replaces, as written in the code
+  value     String // the team's wording, with the same {placeholders}
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+
+  @@id([shop, id])
 }

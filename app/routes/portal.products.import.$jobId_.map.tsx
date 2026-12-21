@@ -8,6 +8,7 @@ import { stopImport } from "../lib/products/import.server";
 import { MOD_TEXT_MAX, TARGETS, TARGET_GROUPS, checkMapping, modify, modsFor, targetOf, valueProblem, type ColumnMap, type Modifier } from "../lib/products/mapping";
 import { deletePreset, loadMapping, saveMapping } from "../lib/products/mapping.server";
 import { canEdit } from "../lib/vendors/team.server";
+import { tr } from "../lib/i18n/t";
 
 /**
  * /portal/products/import/<id>/map – match the columns of an uploaded file
@@ -31,12 +32,12 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   const intent = String(form.get("intent") ?? "");
   if (intent === "cancel") {
     const r = await stopImport(db, me, id);
-    if (!r.ok) return { errors: [r.error ?? "That did not work."] };
+    if (!r.ok) return { errors: [r.error ?? tr("That did not work.")] };
     throw redirect("/portal/products/import");
   }
   if (intent === "delete-preset") {
     const r = await deletePreset(db, me, String(form.get("preset") ?? ""));
-    return { errors: r.ok ? [] : [r.error ?? "That did not work."] };
+    return { errors: r.ok ? [] : [r.error ?? tr("That did not work.")] };
   }
   const r = await saveMapping(db, me, id, form);
   if (!r.ok) return { errors: r.errors };
@@ -73,29 +74,28 @@ export default function MapColumns() {
 
   return (
     <>
-      <Link className="vp-back" to="/portal/products/import"><IconBack />Import</Link>
+      <Link className="vp-back" to="/portal/products/import"><IconBack />{tr("Import")}</Link>
       <section className="vp-panel" aria-labelledby="map-title">
-        <div className="vp-panel-head"><h1 className="vp-h2" id="map-title">Match the columns of {map.fileName}</h1></div>
+        <div className="vp-panel-head"><h1 className="vp-h2" id="map-title">{tr("Match the columns of {fileName}", { fileName: map.fileName })}</h1></div>
         <div className="vp-panel-body vp-map">
           <p className="vp-map-lead">
-            Your file has {map.rows.toLocaleString("en-IN")} {map.rows === 1 ? "row" : "rows"} and {map.headers.length} columns. For each column, choose the product field it holds, or leave it at “Don&apos;t import”.
-            The last column shows what will be imported from your first rows. Nothing is changed in the store here: after this the file is checked and you see every product before you import.
+            {tr("Your file has {rows} and {columns} columns.", { rows: `${map.rows.toLocaleString("en-IN")} ${map.rows === 1 ? tr("row") : tr("rows")}`, columns: map.headers.length })}{" "}{tr("For each column, choose the product field it holds, or leave it at “Don't import”. The last column shows what will be imported from your first rows. Nothing is changed in the store here: after this the file is checked and you see every product before you import.")}
           </p>
-          {map.filledFrom && <p className="vp-msg vp-msg--ok">Filled in from your saved matching “{map.filledFrom}”. Check it against the examples.</p>}
+          {map.filledFrom && <p className="vp-msg vp-msg--ok">{tr("Filled in from your saved matching “{filledFrom}”. Check it against the examples.", { filledFrom: map.filledFrom })}</p>}
           {a?.errors && a.errors.length > 0 && <div className="vp-msg vp-msg--error" role="alert"><ul className="vp-map-list">{a.errors.map((e) => <li key={e}>{e}</li>)}</ul></div>}
 
           {map.presets.length > 0 && (
             <div className="vp-map-presets">
-              <label htmlFor="map-preset">Saved matchings</label>
+              <label htmlFor="map-preset">{tr("Saved matchings")}</label>
               <select className="vp-input" id="map-preset" value={preset} onChange={(e) => setPreset(e.target.value)}>
                 {map.presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
-              <button className="vp-btn vp-btn--quiet" type="button" onClick={usePreset}>Use it</button>
+              <button className="vp-btn vp-btn--quiet" type="button" onClick={usePreset}>{tr("Use it")}</button>
               {canImport && (
                 <Form method="post">
                   <input type="hidden" name="intent" value="delete-preset" />
                   <input type="hidden" name="preset" value={preset} />
-                  <button className="vp-btn vp-btn--quiet" type="submit" disabled={busy}>Delete it</button>
+                  <button className="vp-btn vp-btn--quiet" type="submit" disabled={busy}>{tr("Delete it")}</button>
                 </Form>
               )}
             </div>
@@ -104,7 +104,7 @@ export default function MapColumns() {
           <Form method="post" id="map-form">
             <input type="hidden" name="intent" value="save" />
             <table className="vp-table vp-map-table">
-              <thead><tr><th scope="col">Column in your file</th><th scope="col">Product field</th><th scope="col">Change the value</th><th scope="col">What will be imported</th></tr></thead>
+              <thead><tr><th scope="col">{tr("Column in your file")}</th><th scope="col">{tr("Product field")}</th><th scope="col">{tr("Change the value")}</th><th scope="col">{tr("What will be imported")}</th></tr></thead>
               <tbody>
                 {cols.map((c, i) => {
                   const t = targetOf(c.field);
@@ -113,32 +113,32 @@ export default function MapColumns() {
                   const clash = !!t && t.kind !== "image" && cols.some((o, k) => k !== i && o.field === c.field);
                   return (
                     <tr key={i} className={t ? undefined : "vp-map-off"}>
-                      <th scope="row" data-label="Column in your file">
-                        <span className="vp-map-source">{c.source || `(column ${i + 1}, no name)`}</span>
-                        <span className="vp-small">{seen.length ? seen.join(" · ") : "empty in the first rows"}</span>
+                      <th scope="row" data-label={tr("Column in your file")}>
+                        <span className="vp-map-source">{c.source || tr("(column {number}, no name)", { number: i + 1 })}</span>
+                        <span className="vp-small">{seen.length ? seen.join(" · ") : tr("empty in the first rows")}</span>
                       </th>
-                      <td data-label="Product field">
-                        <select className="vp-input" name={`f${i}`} aria-label={`Product field for the column ${c.source || i + 1}`} value={c.field} onChange={(e) => set(i, { field: e.target.value, before: "", after: "", percent: "", yes: "" })} aria-invalid={clash || undefined} disabled={!canImport}>
-                          <option value="">Don&apos;t import</option>
-                          {TARGET_GROUPS.map((g) => <optgroup key={g} label={g}>{TARGETS.filter((x) => x.group === g).map((x) => <option key={x.field} value={x.field}>{x.label}</option>)}</optgroup>)}
+                      <td data-label={tr("Product field")}>
+                        <select className="vp-input" name={`f${i}`} aria-label={tr("Product field for the column {column}", { column: c.source || i + 1 })} value={c.field} onChange={(e) => set(i, { field: e.target.value, before: "", after: "", percent: "", yes: "" })} aria-invalid={clash || undefined} disabled={!canImport}>
+                          <option value="">{tr("Don't import")}</option>
+                          {TARGET_GROUPS.map((g) => <optgroup key={g} label={tr(g)}>{TARGETS.filter((x) => x.group === g).map((x) => <option key={x.field} value={x.field}>{x.label}</option>)}</optgroup>)}
                         </select>
-                        {clash && <span className="vp-field-error">Another column is matched to this field too.</span>}
+                        {clash && <span className="vp-field-error">{tr("Another column is matched to this field too.")}</span>}
                       </td>
-                      <td data-label="Change the value" className="vp-map-mods">
-                        {mods.includes("before") && <label>Add before<input className="vp-input" name={`before${i}`} maxLength={MOD_TEXT_MAX} value={c.before} onChange={(e) => set(i, { before: e.target.value })} placeholder="e.g. SUP1-" /></label>}
-                        {mods.includes("after") && <label>Add after<input className="vp-input" name={`after${i}`} maxLength={MOD_TEXT_MAX} value={c.after} onChange={(e) => set(i, { after: e.target.value })} /></label>}
-                        {mods.includes("percent") && <label>Raise or lower by %<input className="vp-input" name={`percent${i}`} inputMode="decimal" value={c.percent} onChange={(e) => set(i, { percent: e.target.value })} placeholder="e.g. 10 or -5" /></label>}
-                        {mods.includes("yesQty") && <label>“Yes” means this many in stock<input className="vp-input" name={`yes${i}`} inputMode="numeric" value={c.yes} onChange={(e) => set(i, { yes: e.target.value })} placeholder="e.g. 25 (“No” becomes 0)" /></label>}
-                        {t?.kind === "option" && !cols.some((o) => o.field === c.field.replace("value", "name")) && <span className="vp-small">The option is named “{c.source}”.</span>}
-                        {t?.kind === "handle" && <span className="vp-small">Written as a web address: small letters and hyphens.</span>}
-                        {t && mods.length === 0 && t.kind !== "option" && t.kind !== "handle" && <span className="vp-small">Imported as it is.</span>}
+                      <td data-label={tr("Change the value")} className="vp-map-mods">
+                        {mods.includes("before") && <label>{tr("Add before")}<input className="vp-input" name={`before${i}`} maxLength={MOD_TEXT_MAX} value={c.before} onChange={(e) => set(i, { before: e.target.value })} placeholder={tr("e.g. SUP1-")} /></label>}
+                        {mods.includes("after") && <label>{tr("Add after")}<input className="vp-input" name={`after${i}`} maxLength={MOD_TEXT_MAX} value={c.after} onChange={(e) => set(i, { after: e.target.value })} /></label>}
+                        {mods.includes("percent") && <label>{tr("Raise or lower by %")}<input className="vp-input" name={`percent${i}`} inputMode="decimal" value={c.percent} onChange={(e) => set(i, { percent: e.target.value })} placeholder={tr("e.g. 10 or -5")} /></label>}
+                        {mods.includes("yesQty") && <label>{tr("“Yes” means this many in stock")}<input className="vp-input" name={`yes${i}`} inputMode="numeric" value={c.yes} onChange={(e) => set(i, { yes: e.target.value })} placeholder={tr("e.g. 25 (“No” becomes 0)")} /></label>}
+                        {t?.kind === "option" && !cols.some((o) => o.field === c.field.replace("value", "name")) && <span className="vp-small">{tr("The option is named “{source}”.", { source: c.source })}</span>}
+                        {t?.kind === "handle" && <span className="vp-small">{tr("Written as a web address: small letters and hyphens.")}</span>}
+                        {t && mods.length === 0 && t.kind !== "option" && t.kind !== "handle" && <span className="vp-small">{tr("Imported as it is.")}</span>}
                       </td>
-                      <td data-label="What will be imported" className="vp-map-result">
+                      <td data-label={tr("What will be imported")} className="vp-map-result">
                         {t ? seen.length ? seen.map((v, k) => {
                           const out = modify(v, t.kind, modOf(c));
                           const wrong = valueProblem(out, t.kind);
-                          return <span key={k} className={wrong ? "vp-map-bad" : undefined}>{out || "(empty)"}{wrong && <small>{wrong}</small>}</span>;
-                        }) : <span className="vp-small">Nothing in the first rows.</span> : <span className="vp-small">Not imported</span>}
+                          return <span key={k} className={wrong ? "vp-map-bad" : undefined}>{out || tr("(empty)")}{wrong && <small>{wrong}</small>}</span>;
+                        }) : <span className="vp-small">{tr("Nothing in the first rows.")}</span> : <span className="vp-small">{tr("Not imported")}</span>}
                       </td>
                     </tr>
                   );
@@ -147,22 +147,22 @@ export default function MapColumns() {
             </table>
 
             <div className="vp-map-foot" aria-live="polite">
-              {check.errors.length > 0 && <div className="vp-msg vp-msg--error"><b>Fix this before the file can be checked</b><ul className="vp-map-list">{check.errors.map((e) => <li key={e}>{e}</li>)}</ul></div>}
-              {check.warnings.length > 0 && <div className="vp-msg vp-msg--todo"><b>Worth a look</b><ul className="vp-map-list">{check.warnings.map((e) => <li key={e}>{e}</li>)}</ul></div>}
-              <p className="vp-hint">{matched} of {cols.length} columns are matched. Products are always saved under your own brand, so a Vendor or Brand column is not needed.</p>
+              {check.errors.length > 0 && <div className="vp-msg vp-msg--error"><b>{tr("Fix this before the file can be checked")}</b><ul className="vp-map-list">{check.errors.map((e) => <li key={e}>{e}</li>)}</ul></div>}
+              {check.warnings.length > 0 && <div className="vp-msg vp-msg--todo"><b>{tr("Worth a look")}</b><ul className="vp-map-list">{check.warnings.map((e) => <li key={e}>{e}</li>)}</ul></div>}
+              <p className="vp-hint">{tr("{matched} of {total} columns are matched. Products are always saved under your own brand, so a Vendor or Brand column is not needed.", { matched, total: cols.length })}</p>
               {canImport ? (
                 <>
                   <div className="vp-field vp-map-save">
-                    <label htmlFor="map-save-as">Save this matching for next time <span className="vp-small">(optional)</span></label>
-                    <input className="vp-input" id="map-save-as" name="saveAs" maxLength={60} placeholder="e.g. Supplier price list" defaultValue={map.filledFrom ?? ""} aria-describedby="map-save-hint" />
-                    <p className="vp-hint" id="map-save-hint">Give it a name and it is filled in by itself the next time you upload a file with the same columns. Using a name again saves over it.</p>
+                    <label htmlFor="map-save-as">{tr("Save this matching for next time")}{" "}<span className="vp-small">{tr("(optional)")}</span></label>
+                    <input className="vp-input" id="map-save-as" name="saveAs" maxLength={60} placeholder={tr("e.g. Supplier price list")} defaultValue={map.filledFrom ?? ""} aria-describedby="map-save-hint" />
+                    <p className="vp-hint" id="map-save-hint">{tr("Give it a name and it is filled in by itself the next time you upload a file with the same columns. Using a name again saves over it.")}</p>
                   </div>
                   <div className="vp-import-acts">
-                    <button className="vp-btn" type="submit" disabled={busy || check.errors.length > 0}>{busy ? "Working…" : "Check the file"}</button>
-                    <button className="vp-btn vp-btn--quiet" type="submit" form="map-cancel" disabled={busy}>Cancel this upload</button>
+                    <button className="vp-btn" type="submit" disabled={busy || check.errors.length > 0}>{busy ? tr("Working…") : tr("Check the file")}</button>
+                    <button className="vp-btn vp-btn--quiet" type="submit" form="map-cancel" disabled={busy}>{tr("Cancel this upload")}</button>
                   </div>
                 </>
-              ) : <p className="vp-msg vp-msg--todo">You have view access, so you can look at this matching but not use it.</p>}
+              ) : <p className="vp-msg vp-msg--todo">{tr("You have view access, so you can look at this matching but not use it.")}</p>}
             </div>
           </Form>
           <Form method="post" id="map-cancel"><input type="hidden" name="intent" value="cancel" /></Form>

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { PrismaClient } from "@prisma/client";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -46,6 +46,7 @@ const pages = {
   reviews: await import("../app/routes/app.reviews"),
   mail: await import("../app/routes/app.mail"),
   settings: await import("../app/routes/app.settings"),
+  translations: await import("../app/routes/app.translations"),
 };
 
 const db = new PrismaClient();
@@ -246,6 +247,27 @@ describe("the team's pages draw from real data", () => {
 
     const other = await draw("settings", "/app/settings?view=other", "settings-other");
     for (const part of ["Other settings", "Mail settings", "Team addresses", "Delivery time", "Commission"]) expect(other, part).toContain(part);
+  });
+
+  it("Language / Translations: every section with its number of texts, a section's texts with their keys, and the team's wording once saved", async () => {
+    const { saveTexts, CATALOG } = await import("../app/lib/i18n/texts.server");
+    await db.portalText.deleteMany({ where: { shop } });
+    try {
+      const closed = await draw("translations", "/app/translations", "translations");
+      for (const part of ["Language / Translations", "The Vendor Panel's written text", "Find a text", "Only texts with my own wording", "No unsaved changes.", "none changed yet",
+        "Menu and layout", "Dashboard", "Orders", "Products", "Bulk edit", "Import and export", "Earnings", "Reviews", "Profile / Account", "Login / Registration", "Shared text"]) expect(closed, part).toContain(part);
+      expect(closed).toContain(`${CATALOG.entries.length.toLocaleString("en-IN")} texts`);
+      expect(closed).not.toContain("orders.my_orders"); // a closed section draws none of its texts
+
+      const key = CATALOG.entries.find((e) => e.text === "My orders")!.key;
+      await saveTexts(db, shop, { [key]: "All my orders" }, "admin:team@setustore.test");
+      const open = await draw("translations", `/app/translations?open=${key.split(".")[0]}`, "translations-open");
+      for (const part of [key, "Built-in: My orders", "Use the built-in wording", "1 with your own wording", "by team@setustore.test"]) expect(open, part).toContain(part);
+      expect(readFileSync(".cache/admin-preview/translations-open.html", "utf8")).toContain('value="All my orders"'); // the box holds the wording in use
+      expect(open).toMatch(/Keep \{[a-zA-Z]+\}/); // a text with a value says which to keep
+    } finally {
+      await db.portalText.deleteMany({ where: { shop } });
+    }
   });
 
   it("Mail settings: every value with where it comes from, and never the key itself", async () => {

@@ -3,6 +3,7 @@ import db from "../../db.server";
 import { isAllowedShop } from "../guard.server";
 import { owesAcceptance } from "../terms/terms.server";
 import { getIdentity, readSessionToken, type PortalIdentity } from "./auth.server";
+import { ensureTexts } from "../i18n/texts.server";
 
 /**
  * The portal serves one Shopify store, named by PORTAL_SHOP. It must also be
@@ -17,6 +18,18 @@ export function portalShop(env: Record<string, string | undefined> = process.env
   return shop;
 }
 
+/**
+ * The portal's shop, with the team's own wording for the panel's texts
+ * (Language / Translations) loaded for this request. Every portal loader and
+ * action starts with this, directly or through requireVendor/requireUser, so
+ * the messages it produces use the current wording.
+ */
+export async function portalTexts(): Promise<string> {
+  const shop = portalShop();
+  await ensureTexts(db, shop);
+  return shop;
+}
+
 export type ActiveVendor = PortalIdentity & { shop: string; vendor: NonNullable<PortalIdentity["vendor"]> };
 
 /**
@@ -25,7 +38,7 @@ export type ActiveVendor = PortalIdentity & { shop: string; vendor: NonNullable<
  * Seller terms published that this person hasn't accepted → the accept page.
  */
 export async function requireVendor(request: Request): Promise<ActiveVendor> {
-  const shop = portalShop();
+  const shop = await portalTexts();
   const identity = await getIdentity(db, shop, readSessionToken(request));
   if (!identity) throw redirect("/portal/login");
   if (identity.user.status !== "active" || !identity.vendor) throw redirect("/portal/pending");
@@ -40,7 +53,7 @@ export async function requireVendor(request: Request): Promise<ActiveVendor> {
 
 /** Any signed-in person, approved or not (used by the "under review" page). */
 export async function requireUser(request: Request): Promise<PortalIdentity & { shop: string }> {
-  const shop = portalShop();
+  const shop = await portalTexts();
   const identity = await getIdentity(db, shop, readSessionToken(request));
   if (!identity) throw redirect("/portal/login");
   return { ...identity, shop };

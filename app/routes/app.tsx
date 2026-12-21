@@ -27,6 +27,7 @@ export default function App() {
         <s-link href="/app/reviews">Reviews</s-link>
         <s-link href="/app/sync">Inventory sync</s-link>
         <s-link href="/app/mail">Mail</s-link>
+        <s-link href="/app/translations">Language / Translations</s-link>
         <s-link href="/app/settings">Settings</s-link>
       </s-app-nav>
       <Outlet />

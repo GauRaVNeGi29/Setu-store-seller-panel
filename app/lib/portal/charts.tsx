@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { tr } from "../i18n/t";
 
 /**
  * Small, dependency-free charts for the seller dashboard.
@@ -82,7 +83,7 @@ export function SalesChart({ points, title }: { points: Point[]; title: string }
 
   return (
     <div className="vp-chart" ref={box}>
-      <svg width={width} height={H} role="img" aria-label={`${title}. ${empty ? "No sales in this period." : `Highest: ${inr(max)}.`} The table below lists every value.`}>
+      <svg width={width} height={H} role="img" aria-label={tr("{title}. {summary} The table below lists every value.", { title, summary: empty ? tr("No sales in this period.") : tr("Highest: {max}.", { max: inr(max) }) })}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={left} x2={left + plotW} y1={y(t)} y2={y(t)} className="vp-chart-grid" />
@@ -101,7 +102,7 @@ export function SalesChart({ points, title }: { points: Point[]; title: string }
               {/* Hit target: the whole slot, bigger than the bar. */}
               <rect
                 x={left + i * slot} y={top} width={slot} height={plotH} fill="transparent" tabIndex={0}
-                aria-label={`${p.full}: ${inr(p.net)} from ${p.orders} ${p.orders === 1 ? "order" : "orders"}`}
+                aria-label={tr("{day}: {sales} from {orders}", { day: p.full, sales: inr(p.net), orders: `${p.orders} ${p.orders === 1 ? tr("order") : tr("orders")}` })}
                 onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive(null)}
                 onFocus={() => setActive(i)} onBlur={() => setActive(null)}
                 className="vp-chart-hit"
@@ -109,18 +110,18 @@ export function SalesChart({ points, title }: { points: Point[]; title: string }
             </g>
           );
         })}
-        {empty && <text x={left + plotW / 2} y={top + plotH / 2} textAnchor="middle" className="vp-chart-empty">No sales in this period</text>}
+        {empty && <text x={left + plotW / 2} y={top + plotH / 2} textAnchor="middle" className="vp-chart-empty">{tr("No sales in this period")}</text>}
       </svg>
       {a && (
         <div className="vp-tip" style={tipStyle} role="status">
           <b>{inr(a.net)}</b>
-          <span>{a.full} · {a.orders} {a.orders === 1 ? "order" : "orders"}</span>
+          <span>{a.full} · {a.orders} {a.orders === 1 ? tr("order") : tr("orders")}</span>
         </div>
       )}
       <details className="vp-tableview">
-        <summary>Show as a table</summary>
+        <summary>{tr("Show as a table")}</summary>
         <table className="vp-table vp-table--compact">
-          <thead><tr><th>Period</th><th className="r">Orders</th><th className="r">Sales</th></tr></thead>
+          <thead><tr><th>{tr("Period")}</th><th className="r">{tr("Orders")}</th><th className="r">{tr("Sales")}</th></tr></thead>
           <tbody>
             {points.map((p) => (
               <tr key={p.key}><td>{p.full}</td><td className="r">{p.orders}</td><td className="r">{inr(p.net)}</td></tr>
@@ -153,7 +154,7 @@ export function RankedBars({ rows }: { rows: { label: string; value: number; dis
 /** One whole split into parts: a tall segmented bar with counts inside, and a legend naming the parts. */
 export function StatusBar({ parts }: { parts: { name: string; value: number; color: string; ink: string }[] }) {
   const total = parts.reduce((a, p) => a + p.value, 0);
-  if (!total) return <p className="vp-small" style={{ margin: 0 }}>No orders in this period.</p>;
+  if (!total) return <p className="vp-small" style={{ margin: 0 }}>{tr("No orders in this period.")}</p>;
   const shown = parts.filter((p) => p.value > 0);
   const fits = (p: { value: number }) => p.value / total >= 0.09;
   return (

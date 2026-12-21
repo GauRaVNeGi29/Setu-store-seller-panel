@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
+import { tr } from "../i18n/t";
 
 /**
  * Google reCAPTCHA on the portal's sign-in and registration pages.
@@ -145,8 +146,8 @@ export type CaptchaVerdict = { ok: true } | { ok: false; error: string };
 
 const refused = (version: CaptchaVersion) =>
   version === "v2"
-    ? 'Please tick "I\'m not a robot" and try again.'
-    : "We couldn't confirm you're not a robot. Please reload the page and try again.";
+    ? tr("Please tick \"I'm not a robot\" and try again.")
+    : tr("We couldn't confirm you're not a robot. Please reload the page and try again.");
 
 export async function verifyCaptcha(
   db: PrismaClient,

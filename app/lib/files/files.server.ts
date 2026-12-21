@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { FILE_RULES, type FileKindName } from "./rules";
+import { tr } from "../i18n/t";
 
 /**
  * Files vendors upload: GST / IEC / AD code documents, logo and banner.
@@ -44,11 +45,11 @@ export type FileCheck = { ok: true; bytes: Buffer; mime: string; name: string } 
 
 export async function checkUpload(kind: FileKindName, file: File): Promise<FileCheck> {
   const rule = FILE_RULES[kind];
-  if (file.size > rule.maxBytes) return { ok: false, error: `${rule.label} is too large – the limit is ${rule.maxBytes / 1024 / 1024} MB.` };
+  if (file.size > rule.maxBytes) return { ok: false, error: tr("{label} is too large – the limit is {max} MB.", { label: rule.label, max: rule.maxBytes / 1024 / 1024 }) };
   const bytes = Buffer.from(await file.arrayBuffer());
-  if (bytes.length > rule.maxBytes) return { ok: false, error: `${rule.label} is too large – the limit is ${rule.maxBytes / 1024 / 1024} MB.` };
+  if (bytes.length > rule.maxBytes) return { ok: false, error: tr("{label} is too large – the limit is {max} MB.", { label: rule.label, max: rule.maxBytes / 1024 / 1024 }) };
   const mime = sniffMime(bytes);
-  if (!mime || !rule.mimes.includes(mime)) return { ok: false, error: `${rule.label} must be ${rule.accepts}.` };
+  if (!mime || !rule.mimes.includes(mime)) return { ok: false, error: tr("{label} must be {accepts}.", { label: rule.label, accepts: tr(rule.accepts) }) };
   return { ok: true, bytes, mime, name: cleanFileName(file.name) };
 }
 

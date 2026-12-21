@@ -5,6 +5,7 @@ import { productAdmin } from "../lib/products/portal.server";
 import { ProductError, stageImage } from "../lib/products/shopify.server";
 import { uploadTicket } from "../lib/products/vendor.server";
 import { canEdit } from "../lib/vendors/team.server";
+import { tr } from "../lib/i18n/t";
 
 /**
  * POST /portal/products/upload – one product picture, from the product form.
@@ -20,20 +21,20 @@ const no = (error: string, status = 400) => Response.json({ ok: false, error }, 
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const me = await requireVendor(request);
-  if (!canEdit(me)) return no("You have view access, so you can't add pictures.", 403);
-  if (Number(request.headers.get("Content-Length") ?? 0) > MAX_BYTES + 64 * 1024) return no("The picture is too large. The limit is 10 MB.", 413);
+  if (!canEdit(me)) return no(tr("You have view access, so you can't add pictures."), 403);
+  if (Number(request.headers.get("Content-Length") ?? 0) > MAX_BYTES + 64 * 1024) return no(tr("The picture is too large. The limit is 10 MB."), 413);
 
   let file: FormDataEntryValue | null;
   try {
     file = (await request.formData()).get("file");
   } catch {
-    return no("The picture did not arrive whole. Try again.");
+    return no(tr("The picture did not arrive whole. Try again."));
   }
-  if (!isFilePicked(file)) return no("Choose a picture.");
-  if (file.size > MAX_BYTES) return no("The picture is too large. The limit is 10 MB.", 413);
+  if (!isFilePicked(file)) return no(tr("Choose a picture."));
+  if (file.size > MAX_BYTES) return no(tr("The picture is too large. The limit is 10 MB."), 413);
   const bytes = Buffer.from(await file.arrayBuffer());
   const mime = sniffMime(bytes);
-  if (!mime || !TYPES.includes(mime)) return no("A picture must be a PNG, JPG or WebP image.");
+  if (!mime || !TYPES.includes(mime)) return no(tr("A picture must be a PNG, JPG or WebP image."));
 
   // The name Shopify stores is made here: letters, digits and hyphens, with the extension of what the file really is.
   const stem = file.name.replace(/\.[^.]*$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "picture";
@@ -42,6 +43,6 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return Response.json({ ok: true, url, ticket: uploadTicket(me.vendor.id, url) });
   } catch (e) {
     if (!(e instanceof ProductError)) console.error("[vendor-portal] product picture upload failed", e);
-    return no("The picture could not be sent to Setu Store just now. Try again in a minute.", 503);
+    return no(tr("The picture could not be sent to Setu Store just now. Try again in a minute."), 503);
   }
 };

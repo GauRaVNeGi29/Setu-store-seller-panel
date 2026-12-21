@@ -20,6 +20,7 @@
     "typecheck": "react-router typegen && tsc --noEmit",
     "reviews:sample": "tsx --env-file=.env scripts/sample-reviews.mts",
     "test:storefront": "node tests/storefront/render.mjs extensions/setu-vendor-details .cache/storefront && python3 tests/storefront/browser.py .cache/storefront",
+    "texts": "tsx scripts/portal-texts.ts",
     "test": "vitest run",
     "test:db:setup": "dotenv -e .env.test -- prisma migrate deploy"
   },

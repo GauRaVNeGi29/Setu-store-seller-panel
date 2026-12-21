@@ -10,12 +10,13 @@ import { submitReview, setReviewHidden } from "../../app/lib/reviews/reviews.ser
 import { publishTerms } from "../../app/lib/terms/terms.server";
 import { TERMS_STARTER } from "../../app/lib/terms/format";
 import { saveLook } from "../../app/lib/settings/look.server";
+import { CATALOG, resetTexts, saveTexts } from "../../app/lib/i18n/texts.server";
 const db = new PrismaClient(); const shop = "seller-panel-dev.myshopify.com";
 const [cmd, a, b, c, d, e, f] = process.argv.slice(2);
 if (cmd === "seed" && /neon\.tech|q0zr1f/.test(process.env.DATABASE_URL ?? "")) throw new Error("Refusing to wipe a real database");
 if (cmd === "seed") {
   await db.portalSession.deleteMany({}); await db.passwordReset.deleteMany({}); await db.vendorChangeRequest.deleteMany({});
-  await db.termsAcceptance.deleteMany({}); await db.termsVersion.deleteMany({}); await db.portalSetting.deleteMany({});
+  await db.termsAcceptance.deleteMany({}); await db.termsVersion.deleteMany({}); await db.portalSetting.deleteMany({}); await db.portalText.deleteMany({});
   await db.vendorUser.deleteMany({}); await db.vendor.deleteMany({}); await db.loginAttempt.deleteMany({}); await db.vendorOrderLine.deleteMany({}); await db.auditLog.deleteMany({});
   for (const o of fixture.orders as any) await saveOrder(db, shop, o, "seed");
   const urban = await enableVendor(db, shop, "Urban Store", "admin:e2e");
@@ -81,6 +82,16 @@ if (cmd === "seed") {
   const other = await enableVendor(db, shop, "Ashnur", "admin:e2e");
   await db.marketplaceProduct.create({ data: { shop, vendorId: other.id, shopifyProductId: 8001n, title: "Ashnur Pillar Candle", status: "active", shopifyStatus: "ACTIVE", published: true, skus: ["ASH-PIL-01"], searchText: "ashnur pillar candle ash-pil-01" } });
   console.log(JSON.stringify({ ok: true }));
+} else if (cmd === "texts-set") {
+  // texts-set <built-in text> <the team's wording> [more pairs…]: the team rewords texts on Language / Translations
+  const pairs = process.argv.slice(3); const input: Record<string, string> = {};
+  for (let i = 0; i + 1 < pairs.length; i += 2) input[CATALOG.entries.find((x) => x.text === pairs[i])?.key ?? `missing:${pairs[i]}`] = pairs[i + 1];
+  console.log(JSON.stringify(await saveTexts(db, shop, input, "admin:team@setustore.test")));
+} else if (cmd === "texts-mark") {
+  // texts-mark: every text of the panel gets a marked wording (⟦…⟧), to find wording that is still fixed in the code
+  console.log(JSON.stringify(await saveTexts(db, shop, Object.fromEntries(CATALOG.entries.map((x) => [x.key, `⟦${x.text}⟧`])), "admin:team@setustore.test")));
+} else if (cmd === "texts-clear") {
+  console.log(JSON.stringify(await resetTexts(db, shop, null, "admin:team@setustore.test")));
 } else if (cmd === "user") {
   const u = await db.vendorUser.findFirst({ where: { shop, email: a } });
   console.log(JSON.stringify(u && { status: u.status, role: u.role, access: u.access, name: u.name, brandName: (u.application as { brandName?: string } | null)?.brandName ?? null, ...(u.termsVersion ? { termsVersion: u.termsVersion } : {}) }));

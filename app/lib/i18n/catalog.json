@@ -1,0 +1,6973 @@
+{
+ "sections": [
+  {
+   "id": "menu",
+   "title": "Menu and layout",
+   "about": "The side menu, the top bar on phones and the page frame."
+  },
+  {
+   "id": "dashboard",
+   "title": "Dashboard",
+   "about": "The home page: sales, what to ship, the brand card and the charts."
+  },
+  {
+   "id": "orders",
+   "title": "Orders",
+   "about": "My orders, an order's page and the What to ship pick list."
+  },
+  {
+   "id": "products",
+   "title": "Products",
+   "about": "The product list, the product form and its messages."
+  },
+  {
+   "id": "bulk",
+   "title": "Bulk edit",
+   "about": "The bulk editor sheet and Add several products."
+  },
+  {
+   "id": "import",
+   "title": "Import and export",
+   "about": "Uploading a product file, matching its columns, the import report and the export."
+  },
+  {
+   "id": "earnings",
+   "title": "Earnings",
+   "about": "The earnings page and the commission history."
+  },
+  {
+   "id": "reviews",
+   "title": "Reviews",
+   "about": "The reviews page."
+  },
+  {
+   "id": "account",
+   "title": "Profile / Account",
+   "about": "My brand (seller, business and brand details) and the Team page."
+  },
+  {
+   "id": "signin",
+   "title": "Login / Registration",
+   "about": "Sign in, registration, passwords, the under-review page and the seller terms pages."
+  },
+  {
+   "id": "shared",
+   "title": "Shared text",
+   "about": "Wording used in more than one part of the Vendor Panel, such as statuses, form parts and common buttons."
+  }
+ ],
+ "entries": [
+  {
+   "key": "menu.setu_store_vendor_portal",
+   "section": "menu",
+   "group": "Menu and page frame",
+   "text": "Setu Store vendor portal"
+  },
+  {
+   "key": "menu.home",
+   "section": "menu",
+   "group": "Menu and page frame",
+   "text": "Home"
+  },
+  {
+   "key": "menu.dashboard",
+   "section": "menu",
+   "group": "Menu and page frame",
+   "text": "Dashboard"
+  },
+  {
+   "key": "menu.units_to_ship",
+   "section": "menu",
+   "group": "Menu and page frame",
+   "text": "{toShip} units to ship"
+  },
+  {
+   "key": "menu.portal",
+   "section": "menu",
+   "group": "Menu and page frame",
+   "text": "Portal"
+  },
+  {
+   "key": "menu.close_the_menu",
+   "section": "menu",
+   "group": "Menu and page frame",
+   "text": "Close the menu"
+  },
+  {
+   "key": "menu.show_the_menu",
+   "section": "menu",
+   "group": "Menu and page frame",
+   "text": "Show the menu"
+  },
+  {
+   "key": "menu.fold_the_menu_away",
+   "section": "menu",
+   "group": "Menu and page frame",
+   "text": "Fold the menu away"
+  },
+  {
+   "key": "menu.selling_on_setu_store",
+   "section": "menu",
+   "group": "Menu and page frame",
+   "text": "Selling on Setu Store"
+  },
+  {
+   "key": "menu.main",
+   "section": "menu",
+   "group": "Menu and page frame",
+   "text": "Main"
+  },
+  {
+   "key": "menu.menu",
+   "section": "menu",
+   "group": "Menu and page frame",
+   "text": "Menu"
+  },
+  {
+   "key": "menu.setu_store_team_view_of",
+   "section": "menu",
+   "group": "Menu and page frame",
+   "text": "Setu Store team view of {vendor}"
+  },
+  {
+   "key": "menu.youre_seeing_what_sees_read_only_nothing",
+   "section": "menu",
+   "group": "Menu and page frame",
+   "text": "You're seeing what {person} sees. Read-only: nothing can be changed here. Ends after an hour."
+  },
+  {
+   "key": "menu.leave_team_view",
+   "section": "menu",
+   "group": "Menu and page frame",
+   "text": "Leave team view"
+  },
+  {
+   "key": "dashboard.the_table_below_lists_every_value",
+   "section": "dashboard",
+   "group": "Charts",
+   "text": "{title}. {summary} The table below lists every value."
+  },
+  {
+   "key": "dashboard.no_sales_in_this_period",
+   "section": "dashboard",
+   "group": "Charts",
+   "text": "No sales in this period."
+  },
+  {
+   "key": "dashboard.highest",
+   "section": "dashboard",
+   "group": "Charts",
+   "text": "Highest: {max}."
+  },
+  {
+   "key": "dashboard.from",
+   "section": "dashboard",
+   "group": "Charts",
+   "text": "{day}: {sales} from {orders}"
+  },
+  {
+   "key": "dashboard.no_sales_in_this_period_2",
+   "section": "dashboard",
+   "group": "Charts",
+   "text": "No sales in this period"
+  },
+  {
+   "key": "dashboard.show_as_a_table",
+   "section": "dashboard",
+   "group": "Charts",
+   "text": "Show as a table"
+  },
+  {
+   "key": "dashboard.no_orders_in_this_period",
+   "section": "dashboard",
+   "group": "Charts",
+   "text": "No orders in this period."
+  },
+  {
+   "key": "dashboard.w_c",
+   "section": "dashboard",
+   "group": "Charts",
+   "text": "w/c {day}"
+  },
+  {
+   "key": "dashboard.week_of",
+   "section": "dashboard",
+   "group": "Charts",
+   "text": "Week of {day} {year}"
+  },
+  {
+   "key": "dashboard.last_7_days",
+   "section": "dashboard",
+   "group": "Periods",
+   "text": "Last 7 days"
+  },
+  {
+   "key": "dashboard.last_30_days",
+   "section": "dashboard",
+   "group": "Periods",
+   "text": "Last 30 days"
+  },
+  {
+   "key": "dashboard.last_90_days",
+   "section": "dashboard",
+   "group": "Periods",
+   "text": "Last 90 days"
+  },
+  {
+   "key": "dashboard.all_time",
+   "section": "dashboard",
+   "group": "Periods",
+   "text": "All time"
+  },
+  {
+   "key": "dashboard.good_morning",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Good morning"
+  },
+  {
+   "key": "dashboard.good_afternoon",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Good afternoon"
+  },
+  {
+   "key": "dashboard.good_evening",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Good evening"
+  },
+  {
+   "key": "dashboard.dashboard_setu_store_vendor_portal",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Dashboard · Setu Store vendor portal"
+  },
+  {
+   "key": "dashboard.none_in_the_previous",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "None in the previous {period}"
+  },
+  {
+   "key": "dashboard.same_as_the_previous",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Same as the previous {period}"
+  },
+  {
+   "key": "dashboard.up",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Up"
+  },
+  {
+   "key": "dashboard.down",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Down"
+  },
+  {
+   "key": "dashboard.on_the_previous",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "on the previous"
+  },
+  {
+   "key": "dashboard.days",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "{range} days"
+  },
+  {
+   "key": "dashboard.day",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "day"
+  },
+  {
+   "key": "dashboard.week",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "week"
+  },
+  {
+   "key": "dashboard.month",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "month"
+  },
+  {
+   "key": "dashboard.sales_by",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Sales by {bucket}, {period}"
+  },
+  {
+   "key": "dashboard.dashboard",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "{brand} dashboard"
+  },
+  {
+   "key": "dashboard.heres_how",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Here's how"
+  },
+  {
+   "key": "dashboard.your_brand",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "your brand"
+  },
+  {
+   "key": "dashboard.is_doing_on_setu_store",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "is doing on Setu Store."
+  },
+  {
+   "key": "dashboard.complete_your_profile_add_your",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Complete your profile: add your"
+  },
+  {
+   "key": "dashboard.on",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "on"
+  },
+  {
+   "key": "dashboard.keep_your_stock_in_step_automatically",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Keep your stock in step automatically"
+  },
+  {
+   "key": "dashboard.your_stock_connection_needs_a_fresh_start",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Your stock connection needs a fresh start"
+  },
+  {
+   "key": "dashboard.setu_store_can_mirror_the_stock_of",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Setu Store can mirror the stock of your own store,"
+  },
+  {
+   "key": "dashboard.so_you_never_update_quantities_here_yourself",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": ", so you never update quantities here yourself."
+  },
+  {
+   "key": "dashboard.the_connection_to",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "The connection to"
+  },
+  {
+   "key": "dashboard.stopped_working_or_was_removed_one_click",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "stopped working or was removed. One click sets it up again."
+  },
+  {
+   "key": "dashboard.sees_your_products_and_stock_levels_only",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Sees your products and stock levels only"
+  },
+  {
+   "key": "dashboard.remove_it_any_time_in_your_stores",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Remove it any time in your store's admin under Apps"
+  },
+  {
+   "key": "dashboard.your_stores_owner_connects_it",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Your store's owner connects it"
+  },
+  {
+   "key": "dashboard.connect_my_shopify_store",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Connect my Shopify store"
+  },
+  {
+   "key": "dashboard.reconnect_my_shopify_store",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Reconnect my Shopify store"
+  },
+  {
+   "key": "dashboard.opens_in_a_new_tab",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Opens in a new tab"
+  },
+  {
+   "key": "dashboard.your_stock_stays_in_step_with_automatically",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Your stock stays in step with {domain} automatically — no need to update quantities here."
+  },
+  {
+   "key": "dashboard.waiting_across",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "waiting across"
+  },
+  {
+   "key": "dashboard.placed",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "{toShip} · placed {createdAt}"
+  },
+  {
+   "key": "dashboard.today",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Today"
+  },
+  {
+   "key": "dashboard.waiting",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Waiting {daysWaiting}"
+  },
+  {
+   "key": "dashboard.oldest_first_more_on_the_pick_list",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Oldest first. {count} more on the pick list."
+  },
+  {
+   "key": "dashboard.nothing_waiting_to_ship_youre_all_caught",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Nothing waiting to ship. You're all caught up."
+  },
+  {
+   "key": "dashboard.profile",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Profile"
+  },
+  {
+   "key": "dashboard.complete",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Complete"
+  },
+  {
+   "key": "dashboard.missing",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "{details} missing"
+  },
+  {
+   "key": "dashboard.detail",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "detail"
+  },
+  {
+   "key": "dashboard.details",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "details"
+  },
+  {
+   "key": "dashboard.minimum_order",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Minimum order"
+  },
+  {
+   "key": "dashboard.disapproved",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": ", {disapproved} disapproved"
+  },
+  {
+   "key": "dashboard.waiting_for_approval",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": ", {waiting} waiting for approval"
+  },
+  {
+   "key": "dashboard.from_2",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "from"
+  },
+  {
+   "key": "dashboard.none_yet",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "None yet"
+  },
+  {
+   "key": "dashboard.change_not_approved_see_why",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Change not approved – see why"
+  },
+  {
+   "key": "dashboard.person",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "person"
+  },
+  {
+   "key": "dashboard.people",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "people"
+  },
+  {
+   "key": "dashboard.sales_after_refunds",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Sales after refunds · {period}"
+  },
+  {
+   "key": "dashboard.units_sold",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Units sold"
+  },
+  {
+   "key": "dashboard.average_order",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Average order"
+  },
+  {
+   "key": "dashboard.see_by_order",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "See by order"
+  },
+  {
+   "key": "dashboard.your_commission_rate_hasnt_been_set_yet",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Your commission rate hasn't been set yet. Your earnings will show here once the Setu Store team sets it."
+  },
+  {
+   "key": "dashboard.setu_store_commission",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Setu Store commission ({rate}%)"
+  },
+  {
+   "key": "dashboard.sales_by_2",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Sales by {bucket}"
+  },
+  {
+   "key": "dashboard.after_refunds_by_the_day_each_order",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "{rangeLabel}, after refunds, by the day each order was placed."
+  },
+  {
+   "key": "dashboard.top_products",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Top products"
+  },
+  {
+   "key": "dashboard.by_sales_after_refunds",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "By sales after refunds, {period}."
+  },
+  {
+   "key": "dashboard.no_products_sold_in_this_period",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "No products sold in this period."
+  },
+  {
+   "key": "dashboard.orders_by_status",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Orders by status"
+  },
+  {
+   "key": "dashboard.orders_placed_as_they_stand_today",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Orders placed {period}, as they stand today."
+  },
+  {
+   "key": "dashboard.cancelled_or_refunded",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Cancelled or refunded"
+  },
+  {
+   "key": "dashboard.latest_orders",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Latest orders"
+  },
+  {
+   "key": "dashboard.units",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Units"
+  },
+  {
+   "key": "dashboard.no_orders",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "No orders"
+  },
+  {
+   "key": "dashboard.try_a_longer_period",
+   "section": "dashboard",
+   "group": "Dashboard page",
+   "text": "Try a longer period."
+  },
+  {
+   "key": "orders.order_not_found",
+   "section": "orders",
+   "group": "Order page",
+   "text": "Order not found"
+  },
+  {
+   "key": "orders.order_setu_store_vendor_portal",
+   "section": "orders",
+   "group": "Order page",
+   "text": "Order {orderName} · Setu Store vendor portal"
+  },
+  {
+   "key": "orders.all_orders",
+   "section": "orders",
+   "group": "Order page",
+   "text": "All orders"
+  },
+  {
+   "key": "orders.placed_only_your_items_from_this_order",
+   "section": "orders",
+   "group": "Order page",
+   "text": "Placed {createdAt}. Only your items from this order are shown."
+  },
+  {
+   "key": "orders.your_items",
+   "section": "orders",
+   "group": "Order page",
+   "text": "Your items"
+  },
+  {
+   "key": "orders.sku",
+   "section": "orders",
+   "group": "Order page",
+   "text": "SKU {sku}"
+  },
+  {
+   "key": "orders.each",
+   "section": "orders",
+   "group": "Order page",
+   "text": "{unitPrice} each"
+  },
+  {
+   "key": "orders.ordered",
+   "section": "orders",
+   "group": "Order page",
+   "text": "Ordered {quantity}"
+  },
+  {
+   "key": "orders.refunded",
+   "section": "orders",
+   "group": "Order page",
+   "text": "Refunded {refundedQuantity}"
+  },
+  {
+   "key": "orders.shipped",
+   "section": "orders",
+   "group": "Order page",
+   "text": "Shipped {shipped}"
+  },
+  {
+   "key": "orders.to_ship",
+   "section": "orders",
+   "group": "Order page",
+   "text": "To ship {toShip}"
+  },
+  {
+   "key": "orders.summary_for",
+   "section": "orders",
+   "group": "Order page",
+   "text": "Summary for {vendor}"
+  },
+  {
+   "key": "orders.units_ordered",
+   "section": "orders",
+   "group": "Order page",
+   "text": "Units ordered"
+  },
+  {
+   "key": "orders.units_refunded",
+   "section": "orders",
+   "group": "Order page",
+   "text": "Units refunded"
+  },
+  {
+   "key": "orders.units_shipped",
+   "section": "orders",
+   "group": "Order page",
+   "text": "Units shipped"
+  },
+  {
+   "key": "orders.units_to_ship",
+   "section": "orders",
+   "group": "Order page",
+   "text": "Units to ship"
+  },
+  {
+   "key": "orders.print_order",
+   "section": "orders",
+   "group": "Order page",
+   "text": "Print order"
+  },
+  {
+   "key": "orders.this_order_doesnt_exist_or_doesnt_include",
+   "section": "orders",
+   "group": "Order page",
+   "text": "This order doesn't exist or doesn't include your products."
+  },
+  {
+   "key": "orders.waiting_to_ship_across",
+   "section": "orders",
+   "group": "My orders",
+   "text": "waiting to ship across"
+  },
+  {
+   "key": "orders.everything_is_shipped",
+   "section": "orders",
+   "group": "My orders",
+   "text": "Everything is shipped."
+  },
+  {
+   "key": "orders.your_orders_will_appear_here",
+   "section": "orders",
+   "group": "My orders",
+   "text": "Your orders will appear here."
+  },
+  {
+   "key": "orders.the_oldest_is_from",
+   "section": "orders",
+   "group": "My orders",
+   "text": "The oldest is from {oldestOpen}."
+  },
+  {
+   "key": "orders.orders_with_your_products",
+   "section": "orders",
+   "group": "My orders",
+   "text": "orders with your products"
+  },
+  {
+   "key": "orders.your_sales_after_refunds",
+   "section": "orders",
+   "group": "My orders",
+   "text": "your sales after refunds"
+  },
+  {
+   "key": "orders.filter_orders",
+   "section": "orders",
+   "group": "My orders",
+   "text": "Filter orders"
+  },
+  {
+   "key": "orders.no_orders_yet",
+   "section": "orders",
+   "group": "My orders",
+   "text": "No orders yet"
+  },
+  {
+   "key": "orders.when_a_retailer_orders_your_products_on",
+   "section": "orders",
+   "group": "My orders",
+   "text": "When a retailer orders your products on Setu Store, the order appears here."
+  },
+  {
+   "key": "orders.show_all_orders",
+   "section": "orders",
+   "group": "My orders",
+   "text": "Show all orders"
+  },
+  {
+   "key": "orders.orders_that_include_your_products_only_your",
+   "section": "orders",
+   "group": "My orders",
+   "text": "Orders that include your products. Only your items are counted."
+  },
+  {
+   "key": "orders.date",
+   "section": "orders",
+   "group": "My orders",
+   "text": "Date"
+  },
+  {
+   "key": "orders.to_ship_2",
+   "section": "orders",
+   "group": "My orders",
+   "text": ", {toShip} to ship"
+  },
+  {
+   "key": "orders.newer_orders",
+   "section": "orders",
+   "group": "My orders",
+   "text": "Newer orders"
+  },
+  {
+   "key": "orders.older_orders",
+   "section": "orders",
+   "group": "My orders",
+   "text": "Older orders"
+  },
+  {
+   "key": "orders.your_sales_are_your_items_value_after",
+   "section": "orders",
+   "group": "My orders",
+   "text": "Your sales are your items' value after discounts and refunds, before Setu Store's commission."
+  },
+  {
+   "key": "orders.what_to_ship_setu_store_vendor_portal",
+   "section": "orders",
+   "group": "What to ship",
+   "text": "What to ship · Setu Store vendor portal"
+  },
+  {
+   "key": "orders.across_oldest_order_first",
+   "section": "orders",
+   "group": "What to ship",
+   "text": "{units} across {orders}, oldest order first."
+  },
+  {
+   "key": "orders.nothing_is_waiting_to_ship",
+   "section": "orders",
+   "group": "What to ship",
+   "text": "Nothing is waiting to ship."
+  },
+  {
+   "key": "orders.print_pick_list",
+   "section": "orders",
+   "group": "What to ship",
+   "text": "Print pick list"
+  },
+  {
+   "key": "orders.youre_all_caught_up",
+   "section": "orders",
+   "group": "What to ship",
+   "text": "You're all caught up"
+  },
+  {
+   "key": "orders.new_orders_with_your_products_will_appear",
+   "section": "orders",
+   "group": "What to ship",
+   "text": "New orders with your products will appear here as soon as they come in."
+  },
+  {
+   "key": "orders.tick_items_as_you_pack_them_ticks",
+   "section": "orders",
+   "group": "What to ship",
+   "text": "Tick items as you pack them. Ticks stay on this screen only; they don't mark anything as shipped."
+  },
+  {
+   "key": "orders.placed",
+   "section": "orders",
+   "group": "What to ship",
+   "text": "Placed {createdAt}"
+  },
+  {
+   "key": "orders.packed",
+   "section": "orders",
+   "group": "What to ship",
+   "text": "Packed {toShip} × {title}"
+  },
+  {
+   "key": "products.save_submit_for_approval",
+   "section": "products",
+   "group": "Product form",
+   "text": "Save & submit for approval"
+  },
+  {
+   "key": "products.save_as_draft_take_off_sale",
+   "section": "products",
+   "group": "Product form",
+   "text": "Save as draft (take off sale)"
+  },
+  {
+   "key": "products.save_as_draft_withdraw",
+   "section": "products",
+   "group": "Product form",
+   "text": "Save as draft (withdraw)"
+  },
+  {
+   "key": "products.save_as_draft",
+   "section": "products",
+   "group": "Product form",
+   "text": "Save as draft"
+  },
+  {
+   "key": "products.add_a_product",
+   "section": "products",
+   "group": "Product form",
+   "text": "Add a product"
+  },
+  {
+   "key": "products.title_and_description",
+   "section": "products",
+   "group": "Product form",
+   "text": "Title and description"
+  },
+  {
+   "key": "products.title",
+   "section": "products",
+   "group": "Product form",
+   "text": "Title"
+  },
+  {
+   "key": "products.brass_diya_set_of_4",
+   "section": "products",
+   "group": "Product form",
+   "text": "Brass Diya, set of 4"
+  },
+  {
+   "key": "products.pictures_and_video",
+   "section": "products",
+   "group": "Product form",
+   "text": "Pictures and video"
+  },
+  {
+   "key": "products.the_first_picture_is_the_one_buyers",
+   "section": "products",
+   "group": "Product form",
+   "text": "The first picture is the one buyers see in lists. PNG, JPG or WebP, up to 10 MB each."
+  },
+  {
+   "key": "products.prices_and_variants",
+   "section": "products",
+   "group": "Product form",
+   "text": "Prices and variants"
+  },
+  {
+   "key": "products.price_by_order_quantity",
+   "section": "products",
+   "group": "Product form",
+   "text": "Price by order quantity"
+  },
+  {
+   "key": "products.adds_the_tiers_buyers_choose_from_on",
+   "section": "products",
+   "group": "Product form",
+   "text": "Adds the “{tierOption}” tiers buyers choose from on Setu Store, each with its own price."
+  },
+  {
+   "key": "products.quantity_tiers",
+   "section": "products",
+   "group": "Product form",
+   "text": "Quantity tiers"
+  },
+  {
+   "key": "products.option",
+   "section": "products",
+   "group": "Product form",
+   "text": "Option {number}"
+  },
+  {
+   "key": "products.size_colour_finish",
+   "section": "products",
+   "group": "Product form",
+   "text": "Size, Colour, Finish…"
+  },
+  {
+   "key": "products.remove_option",
+   "section": "products",
+   "group": "Product form",
+   "text": "Remove option"
+  },
+  {
+   "key": "products.values_of",
+   "section": "products",
+   "group": "Product form",
+   "text": "Values of {option}"
+  },
+  {
+   "key": "products.option_2",
+   "section": "products",
+   "group": "Product form",
+   "text": "option {number}"
+  },
+  {
+   "key": "products.value",
+   "section": "products",
+   "group": "Product form",
+   "text": "Value {number}"
+  },
+  {
+   "key": "products.remove",
+   "section": "products",
+   "group": "Product form",
+   "text": "Remove {value}"
+  },
+  {
+   "key": "products.250_units",
+   "section": "products",
+   "group": "Product form",
+   "text": "250+ units"
+  },
+  {
+   "key": "products.add_a_value",
+   "section": "products",
+   "group": "Product form",
+   "text": "Add a value"
+  },
+  {
+   "key": "products.add_an_option_like_size_or_colour",
+   "section": "products",
+   "group": "Product form",
+   "text": "Add an option like size or colour"
+  },
+  {
+   "key": "products.these_options_make_more_than",
+   "section": "products",
+   "group": "Product form",
+   "text": "These options make more than"
+  },
+  {
+   "key": "products.variants_remove_some_values",
+   "section": "products",
+   "group": "Product form",
+   "text": "variants. Remove some values."
+  },
+  {
+   "key": "products.price_stock_and_codes_of_each_variant",
+   "section": "products",
+   "group": "Product form",
+   "text": "Price, stock and codes of each variant"
+  },
+  {
+   "key": "products.variant",
+   "section": "products",
+   "group": "Product form",
+   "text": "Variant"
+  },
+  {
+   "key": "products.weight",
+   "section": "products",
+   "group": "Product form",
+   "text": "Weight"
+  },
+  {
+   "key": "products.picture",
+   "section": "products",
+   "group": "Product form",
+   "text": "Picture"
+  },
+  {
+   "key": "products.this_product",
+   "section": "products",
+   "group": "Product form",
+   "text": "This product"
+  },
+  {
+   "key": "products.of",
+   "section": "products",
+   "group": "Product form",
+   "text": "{field} of {variant}"
+  },
+  {
+   "key": "products.msrp",
+   "section": "products",
+   "group": "Product form",
+   "text": "MSRP"
+  },
+  {
+   "key": "products.stock_of",
+   "section": "products",
+   "group": "Product form",
+   "text": "Stock of {name}"
+  },
+  {
+   "key": "products.set_by_your_own_store_through_the",
+   "section": "products",
+   "group": "Product form",
+   "text": "Set by your own store through the stock connection"
+  },
+  {
+   "key": "products.picture_of",
+   "section": "products",
+   "group": "Product form",
+   "text": "Picture of {name}"
+  },
+  {
+   "key": "products.none",
+   "section": "products",
+   "group": "Product form",
+   "text": "None"
+  },
+  {
+   "key": "products.picture_2",
+   "section": "products",
+   "group": "Product form",
+   "text": "Picture {number}"
+  },
+  {
+   "key": "products.showing_the_first_300_of_variants_the",
+   "section": "products",
+   "group": "Product form",
+   "text": "Showing the first 300 of {total} variants. The rest keep their details."
+  },
+  {
+   "key": "products.stock_that_your_own_store_sets_through",
+   "section": "products",
+   "group": "Product form",
+   "text": "Stock that your own store sets through the stock connection cannot be changed here."
+  },
+  {
+   "key": "products.stock_shipping_and_tax",
+   "section": "products",
+   "group": "Product form",
+   "text": "Stock, shipping and tax"
+  },
+  {
+   "key": "products.these_answers_apply_to_every_variant_of",
+   "section": "products",
+   "group": "Product form",
+   "text": "These answers apply to every variant of the product."
+  },
+  {
+   "key": "products.track_stock",
+   "section": "products",
+   "group": "Product form",
+   "text": "Track stock"
+  },
+  {
+   "key": "products.setu_store_counts_stock_down_as_orders",
+   "section": "products",
+   "group": "Product form",
+   "text": "Setu Store counts stock down as orders come in."
+  },
+  {
+   "key": "products.keep_selling_when_out_of_stock",
+   "section": "products",
+   "group": "Product form",
+   "text": "Keep selling when out of stock"
+  },
+  {
+   "key": "products.this_is_a_physical_product",
+   "section": "products",
+   "group": "Product form",
+   "text": "This is a physical product"
+  },
+  {
+   "key": "products.it_is_packed_and_shipped",
+   "section": "products",
+   "group": "Product form",
+   "text": "It is packed and shipped."
+  },
+  {
+   "key": "products.charge_tax_on_this_product",
+   "section": "products",
+   "group": "Product form",
+   "text": "Charge tax on this product"
+  },
+  {
+   "key": "products.weight_is_in",
+   "section": "products",
+   "group": "Product form",
+   "text": "Weight is in"
+  },
+  {
+   "key": "products.how_it_is_organised",
+   "section": "products",
+   "group": "Product form",
+   "text": "How it is organised"
+  },
+  {
+   "key": "products.category",
+   "section": "products",
+   "group": "Product form",
+   "text": "Category"
+  },
+  {
+   "key": "products.choose_a_type",
+   "section": "products",
+   "group": "Product form",
+   "text": "Choose a type"
+  },
+  {
+   "key": "products.diya",
+   "section": "products",
+   "group": "Product form",
+   "text": "Diya"
+  },
+  {
+   "key": "products.brass_diwali_handmade",
+   "section": "products",
+   "group": "Product form",
+   "text": "Brass, Diwali, Handmade"
+  },
+  {
+   "key": "products.separate_tags_with_commas",
+   "section": "products",
+   "group": "Product form",
+   "text": "Separate tags with commas."
+  },
+  {
+   "key": "products.search_listing",
+   "section": "products",
+   "group": "Product form",
+   "text": "Search listing"
+  },
+  {
+   "key": "products.setustore_com_products",
+   "section": "products",
+   "group": "Product form",
+   "text": "setustore.com › products ›"
+  },
+  {
+   "key": "products.set_when_saved",
+   "section": "products",
+   "group": "Product form",
+   "text": "set-when-saved"
+  },
+  {
+   "key": "products.the_start_of_the_description_is_used",
+   "section": "products",
+   "group": "Product form",
+   "text": "The start of the description is used when this is left empty."
+  },
+  {
+   "key": "products.page_title",
+   "section": "products",
+   "group": "Product form",
+   "text": "Page title"
+  },
+  {
+   "key": "products.search_description",
+   "section": "products",
+   "group": "Product form",
+   "text": "Search description"
+  },
+  {
+   "key": "products.address_of_the_product_page",
+   "section": "products",
+   "group": "Product form",
+   "text": "Address of the product page"
+  },
+  {
+   "key": "products.made_from_the_title_when_left_empty",
+   "section": "products",
+   "group": "Product form",
+   "text": "Made from the title when left empty"
+  },
+  {
+   "key": "products.changing_the_address_breaks_links_to_the",
+   "section": "products",
+   "group": "Product form",
+   "text": "Changing the address breaks links to the old one."
+  },
+  {
+   "key": "products.a_new_title_price_msrp_or_stock",
+   "section": "products",
+   "group": "Product form",
+   "text": "A new title, price, MSRP or stock goes live at once. Any other change takes the product off sale until Setu Store approves it."
+  },
+  {
+   "key": "products.this_product_is_waiting_for_approval_setu",
+   "section": "products",
+   "group": "Product form",
+   "text": "This product is waiting for approval. Setu Store reviews the version you save."
+  },
+  {
+   "key": "products.setu_store_reviews_a_product_before_it",
+   "section": "products",
+   "group": "Product form",
+   "text": "Setu Store reviews a product before it goes on sale."
+  },
+  {
+   "key": "products.pictures_uploading",
+   "section": "products",
+   "group": "Product form",
+   "text": "Pictures uploading…"
+  },
+  {
+   "key": "products.leave_without_saving",
+   "section": "products",
+   "group": "Product form",
+   "text": "Leave without saving?"
+  },
+  {
+   "key": "products.your_entries_on_this_page_will_be",
+   "section": "products",
+   "group": "Product form",
+   "text": "Your entries on this page will be lost."
+  },
+  {
+   "key": "products.stay",
+   "section": "products",
+   "group": "Product form",
+   "text": "Stay"
+  },
+  {
+   "key": "products.leave",
+   "section": "products",
+   "group": "Product form",
+   "text": "Leave"
+  },
+  {
+   "key": "products.new_value",
+   "section": "products",
+   "group": "Product form",
+   "text": "New value"
+  },
+  {
+   "key": "products.formatting",
+   "section": "products",
+   "group": "Product form",
+   "text": "Formatting"
+  },
+  {
+   "key": "products.heading",
+   "section": "products",
+   "group": "Product form",
+   "text": "Heading"
+  },
+  {
+   "key": "products.normal_text",
+   "section": "products",
+   "group": "Product form",
+   "text": "Normal text"
+  },
+  {
+   "key": "products.bold",
+   "section": "products",
+   "group": "Product form",
+   "text": "Bold"
+  },
+  {
+   "key": "products.italic",
+   "section": "products",
+   "group": "Product form",
+   "text": "Italic"
+  },
+  {
+   "key": "products.bulleted_list",
+   "section": "products",
+   "group": "Product form",
+   "text": "Bulleted list"
+  },
+  {
+   "key": "products.list",
+   "section": "products",
+   "group": "Product form",
+   "text": "• List"
+  },
+  {
+   "key": "products.numbered_list",
+   "section": "products",
+   "group": "Product form",
+   "text": "Numbered list"
+  },
+  {
+   "key": "products.1_list",
+   "section": "products",
+   "group": "Product form",
+   "text": "1. List"
+  },
+  {
+   "key": "products.link",
+   "section": "products",
+   "group": "Product form",
+   "text": "Link"
+  },
+  {
+   "key": "products.remove_link",
+   "section": "products",
+   "group": "Product form",
+   "text": "Remove link"
+  },
+  {
+   "key": "products.unlink",
+   "section": "products",
+   "group": "Product form",
+   "text": "Unlink"
+  },
+  {
+   "key": "products.link_address",
+   "section": "products",
+   "group": "Product form",
+   "text": "Link address"
+  },
+  {
+   "key": "products.add_link",
+   "section": "products",
+   "group": "Product form",
+   "text": "Add link"
+  },
+  {
+   "key": "products.a_product_can_have_up_to_pictures",
+   "section": "products",
+   "group": "Product form",
+   "text": "A product can have up to {max} pictures and videos."
+  },
+  {
+   "key": "products.is_not_a_png_jpg_or_webp",
+   "section": "products",
+   "group": "Product form",
+   "text": "“{name}” is not a PNG, JPG or WebP image."
+  },
+  {
+   "key": "products.is_larger_than_10_mb",
+   "section": "products",
+   "group": "Product form",
+   "text": "“{name}” is larger than 10 MB."
+  },
+  {
+   "key": "products.the_picture_could_not_be_uploaded",
+   "section": "products",
+   "group": "Product form",
+   "text": "The picture could not be uploaded."
+  },
+  {
+   "key": "products.the_picture_could_not_be_uploaded_check",
+   "section": "products",
+   "group": "Product form",
+   "text": "The picture could not be uploaded. Check your connection and add it again."
+  },
+  {
+   "key": "products.video",
+   "section": "products",
+   "group": "Product form",
+   "text": "Video"
+  },
+  {
+   "key": "products.first",
+   "section": "products",
+   "group": "Product form",
+   "text": "First"
+  },
+  {
+   "key": "products.describe_the_picture",
+   "section": "products",
+   "group": "Product form",
+   "text": "Describe the picture"
+  },
+  {
+   "key": "products.description_of_picture",
+   "section": "products",
+   "group": "Product form",
+   "text": "Description of picture {number}"
+  },
+  {
+   "key": "products.move_picture_earlier",
+   "section": "products",
+   "group": "Product form",
+   "text": "Move picture {number} earlier"
+  },
+  {
+   "key": "products.earlier",
+   "section": "products",
+   "group": "Product form",
+   "text": "Earlier"
+  },
+  {
+   "key": "products.move_picture_later",
+   "section": "products",
+   "group": "Product form",
+   "text": "Move picture {number} later"
+  },
+  {
+   "key": "products.later",
+   "section": "products",
+   "group": "Product form",
+   "text": "Later"
+  },
+  {
+   "key": "products.remove_picture",
+   "section": "products",
+   "group": "Product form",
+   "text": "Remove picture {number}"
+  },
+  {
+   "key": "products.add_pictures",
+   "section": "products",
+   "group": "Product form",
+   "text": "Add pictures"
+  },
+  {
+   "key": "products.youtube_or_vimeo_link",
+   "section": "products",
+   "group": "Product form",
+   "text": "YouTube or Vimeo link"
+  },
+  {
+   "key": "products.video_link",
+   "section": "products",
+   "group": "Product form",
+   "text": "Video link"
+  },
+  {
+   "key": "products.add_video",
+   "section": "products",
+   "group": "Product form",
+   "text": "Add video"
+  },
+  {
+   "key": "products.categories_could_not_be_read_just_now",
+   "section": "products",
+   "group": "Product form",
+   "text": "Categories could not be read just now."
+  },
+  {
+   "key": "products.a_category_is_set",
+   "section": "products",
+   "group": "Product form",
+   "text": "A category is set"
+  },
+  {
+   "key": "products.change",
+   "section": "products",
+   "group": "Product form",
+   "text": "Change"
+  },
+  {
+   "key": "products.type_a_few_letters_for_example_candle",
+   "section": "products",
+   "group": "Product form",
+   "text": "Type a few letters, for example candle"
+  },
+  {
+   "key": "products.no_category_matches_try_another_word",
+   "section": "products",
+   "group": "Product form",
+   "text": "No category matches. Try another word."
+  },
+  {
+   "key": "products.setu_store_did_not_approve_this_product",
+   "section": "products",
+   "group": "Product form",
+   "text": "Setu Store did not approve this product"
+  },
+  {
+   "key": "products.no_reason_was_added_write_to_the",
+   "section": "products",
+   "group": "Product form",
+   "text": "No reason was added. Write to the team if you would like one."
+  },
+  {
+   "key": "products.make_your_changes_then_save_and_submit",
+   "section": "products",
+   "group": "Product form",
+   "text": "Make your changes, then save and submit again."
+  },
+  {
+   "key": "products.last_updated",
+   "section": "products",
+   "group": "Product list",
+   "text": "Last updated"
+  },
+  {
+   "key": "products.title_a_to_z",
+   "section": "products",
+   "group": "Product list",
+   "text": "Title, A to Z"
+  },
+  {
+   "key": "products.price_low_to_high",
+   "section": "products",
+   "group": "Product list",
+   "text": "Price, low to high"
+  },
+  {
+   "key": "products.price_high_to_low",
+   "section": "products",
+   "group": "Product list",
+   "text": "Price, high to low"
+  },
+  {
+   "key": "products.stock_low_to_high",
+   "section": "products",
+   "group": "Product list",
+   "text": "Stock, low to high"
+  },
+  {
+   "key": "products.stock_high_to_low",
+   "section": "products",
+   "group": "Product list",
+   "text": "Stock, high to low"
+  },
+  {
+   "key": "products.skus",
+   "section": "products",
+   "group": "Product list",
+   "text": "{count} SKUs"
+  },
+  {
+   "key": "products.the_last_change_did_not_reach_the",
+   "section": "products",
+   "group": "Product list",
+   "text": "The last change did not reach the store."
+  },
+  {
+   "key": "products.the_product_is_already",
+   "section": "products",
+   "group": "Statuses and status changes",
+   "text": "The product is already {status}."
+  },
+  {
+   "key": "products.this_product_was_archived_by_setu_store",
+   "section": "products",
+   "group": "Statuses and status changes",
+   "text": "This product was archived by Setu Store. Write to the team to bring it back."
+  },
+  {
+   "key": "products.only_setu_store_can_make_a_product",
+   "section": "products",
+   "group": "Statuses and status changes",
+   "text": "Only Setu Store can make a product Active. Submit it for approval instead."
+  },
+  {
+   "key": "products.only_setu_store_can_set_a_product",
+   "section": "products",
+   "group": "Statuses and status changes",
+   "text": "Only Setu Store can set a product to {status}."
+  },
+  {
+   "key": "products.only_an_active_product_can_be_made",
+   "section": "products",
+   "group": "Statuses and status changes",
+   "text": "Only an Active product can be made Unlisted."
+  },
+  {
+   "key": "products.this_product_has_changes_that_arent_approved",
+   "section": "products",
+   "group": "Statuses and status changes",
+   "text": "This product has changes that aren't approved yet, so it can't be Unlisted."
+  },
+  {
+   "key": "products.you_have_view_access_so_you_can",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "You have view access, so you can look at products but not change them. Ask your account owner for edit access."
+  },
+  {
+   "key": "products.this_product_is_no_longer_in_the",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "This product is no longer in the store."
+  },
+  {
+   "key": "products.this_product_changed_since_you_opened_it",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "This product changed since you opened it. Reload the page to see the latest version; your entries here are not saved."
+  },
+  {
+   "key": "products.enter_a_title",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Enter a title."
+  },
+  {
+   "key": "products.the_title_can_be_up_to_255",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "The title can be up to 255 characters."
+  },
+  {
+   "key": "products.the_description_is_too_long",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "The description is too long."
+  },
+  {
+   "key": "products.the_product_type_can_be_up_to",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "The product type can be up to 255 characters."
+  },
+  {
+   "key": "products.choose_a_product_type_from_the_list",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Choose a product type from the list."
+  },
+  {
+   "key": "products.choose_a_category_from_the_list",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Choose a category from the list."
+  },
+  {
+   "key": "products.a_product_can_have_up_to_tags",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "A product can have up to {max} tags."
+  },
+  {
+   "key": "products.a_tag_can_be_up_to_255",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "A tag can be up to 255 characters."
+  },
+  {
+   "key": "products.the_address_can_be_up_to_255",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "The address can be up to 255 characters."
+  },
+  {
+   "key": "products.the_page_title_can_be_up_to",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "The page title can be up to 255 characters."
+  },
+  {
+   "key": "products.the_search_description_can_be_up_to",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "The search description can be up to 1,000 characters."
+  },
+  {
+   "key": "products.a_product_can_have_up_to_options",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "A product can have up to {max} options."
+  },
+  {
+   "key": "products.name_this_option_or_remove_it",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Name this option, or remove it."
+  },
+  {
+   "key": "products.an_option_name_can_be_up_to",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "An option name can be up to 255 characters."
+  },
+  {
+   "key": "products.two_options_have_the_same_name",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Two options have the same name."
+  },
+  {
+   "key": "products.add_at_least_one_value_or_remove",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Add at least one value, or remove this option."
+  },
+  {
+   "key": "products.an_option_value_is_empty",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "An option value is empty."
+  },
+  {
+   "key": "products.an_option_value_can_be_up_to",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "An option value can be up to 255 characters."
+  },
+  {
+   "key": "products.two_values_of_this_option_are_the",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Two values of this option are the same."
+  },
+  {
+   "key": "products.the_description_of_a_picture_can_be",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "The description of a picture can be up to 512 characters."
+  },
+  {
+   "key": "products.this_picture_is_not_one_of_this",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "This picture is not one of this product's. Remove it and add it again."
+  },
+  {
+   "key": "products.paste_the_address_of_a_youtube_or",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Paste the address of a YouTube or Vimeo video."
+  },
+  {
+   "key": "products.a_pictures_address_must_start_with_https",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "A picture's address must start with https:// and be a full web address."
+  },
+  {
+   "key": "products.this_picture_did_not_finish_uploading_remove",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "This picture did not finish uploading. Remove it and add it again."
+  },
+  {
+   "key": "products.a_product_needs_at_least_one_price",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "A product needs at least one price."
+  },
+  {
+   "key": "products.a_product_can_have_up_to_variants",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "A product can have up to {max} variants. Remove some option values."
+  },
+  {
+   "key": "products.an_hs_code_is_6_to_13",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "An HS code is 6 to 13 digits."
+  },
+  {
+   "key": "products.choose_a_country_from_the_list",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Choose a country from the list."
+  },
+  {
+   "key": "products.this_variant_is_not_one_of_this",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "This variant is not one of this product's. Reload the page."
+  },
+  {
+   "key": "products.this_variant_does_not_match_the_options",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "This variant does not match the options above."
+  },
+  {
+   "key": "products.two_variants_have_the_same_options",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Two variants have the same options."
+  },
+  {
+   "key": "products.enter_a_price_like_325_or_325",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Enter a price like 325 or 325.50."
+  },
+  {
+   "key": "products.enter_a_price",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Enter a price."
+  },
+  {
+   "key": "products.enter_an_msrp_like_400_or_400",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Enter an MSRP like 400 or 400.50, or leave it empty."
+  },
+  {
+   "key": "products.a_sku_can_be_up_to_255",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "A SKU can be up to 255 characters."
+  },
+  {
+   "key": "products.a_barcode_can_be_up_to_255",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "A barcode can be up to 255 characters."
+  },
+  {
+   "key": "products.enter_stock_as_a_whole_number_0",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Enter stock as a whole number, 0 or more."
+  },
+  {
+   "key": "products.enter_a_weight_like_250_or_0",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Enter a weight like 250 or 0.25."
+  },
+  {
+   "key": "products.choose_a_picture_that_is_saved_on",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Choose a picture that is saved on this product."
+  },
+  {
+   "key": "products.no_variant_uses_remove_the_value_or",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "No variant uses “{unused}”. Remove the value or add its variant."
+  },
+  {
+   "key": "products.your_last_save_did_not_reach_the",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Your last save did not reach the store."
+  },
+  {
+   "key": "products.shopifys_daily_limit_for_new_variants_on",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Shopify's daily limit for new variants on this store has been reached, so this product was not saved. Try again tomorrow."
+  },
+  {
+   "key": "products.shopify_did_not_accept_the_product",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Shopify did not accept the product: {reasons}"
+  },
+  {
+   "key": "products.the_form_did_not_arrive_whole_reload",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "The form did not arrive whole. Reload the page and try again."
+  },
+  {
+   "key": "products.some_entries_need_a_second_look_they",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Some entries need a second look. They are marked below."
+  },
+  {
+   "key": "products.nothing_was_changed",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Nothing was changed."
+  },
+  {
+   "key": "products.your_last_save_reached_the_store_but",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Your last save reached the store but was not recorded here."
+  },
+  {
+   "key": "products.the_product_was_saved_in_the_store",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "The product was saved in the store, but Setu Store could not record it. Reload the page, check the product and save again."
+  },
+  {
+   "key": "products.saved_and_sent_to_setu_store_for",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Saved and sent to Setu Store for approval. The product is off sale until it is approved."
+  },
+  {
+   "key": "products.saved_setu_store_will_review_this_version",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Saved. Setu Store will review this version."
+  },
+  {
+   "key": "products.saved_and_sent_to_setu_store_for_2",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Saved and sent to Setu Store for approval."
+  },
+  {
+   "key": "products.saved_your_changes_are_live",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Saved. Your changes are live."
+  },
+  {
+   "key": "products.saved_as_a_draft_the_product_is",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Saved as a draft. The product is off sale."
+  },
+  {
+   "key": "products.saved_as_a_draft_it_is_no",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Saved as a draft. It is no longer waiting for approval."
+  },
+  {
+   "key": "products.saved_as_a_draft",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Saved as a draft."
+  },
+  {
+   "key": "products.save_this_product_first",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Save this product first."
+  },
+  {
+   "key": "products.shopify_did_not_confirm_the_change_nothing",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Shopify did not confirm the change. Nothing was changed here."
+  },
+  {
+   "key": "products.sent_to_setu_store_for_approval",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Sent to Setu Store for approval."
+  },
+  {
+   "key": "products.the_product_is_now_unlisted_buyers_can",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "The product is now Unlisted: buyers can open it by its link, but it is not shown in the shop."
+  },
+  {
+   "key": "products.withdrawn_the_product_is_a_draft_again",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Withdrawn. The product is a draft again."
+  },
+  {
+   "key": "products.the_product_is_now_a_draft_and",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "The product is now a draft, and off sale."
+  },
+  {
+   "key": "products.this_product_was_archived_by_setu_store_2",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "This product was archived by Setu Store. Write to the team about it."
+  },
+  {
+   "key": "products.shopify_did_not_confirm_the_change_nothing_2",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Shopify did not confirm the change. Nothing was deleted."
+  },
+  {
+   "key": "products.was_deleted",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "“{title}” was deleted."
+  },
+  {
+   "key": "products.was_deleted_it_is_off_sale_and",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "“{title}” was deleted. It is off sale and no longer in your list."
+  },
+  {
+   "key": "products.submit_for_approval",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Submit for approval"
+  },
+  {
+   "key": "products.ask_to_make_active",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Ask to make Active"
+  },
+  {
+   "key": "products.make_unlisted",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Make Unlisted"
+  },
+  {
+   "key": "products.move_to_draft",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Move to Draft"
+  },
+  {
+   "key": "products.withdraw",
+   "section": "products",
+   "group": "Messages when saving a product",
+   "text": "Withdraw"
+  },
+  {
+   "key": "products.this_product_was_not_found",
+   "section": "products",
+   "group": "Product page",
+   "text": "This product was not found."
+  },
+  {
+   "key": "products.setu_store_could_not_read_this_product",
+   "section": "products",
+   "group": "Product page",
+   "text": "Setu Store could not read this product just now. Try again in a few minutes."
+  },
+  {
+   "key": "products.this_is_a_read_only_team_view",
+   "section": "products",
+   "group": "Product page",
+   "text": "This is a read-only team view. Nothing can be changed from it."
+  },
+  {
+   "key": "products.you_have_view_access_so_you_can_2",
+   "section": "products",
+   "group": "Product page",
+   "text": "You have view access, so you can look at this product but not change it."
+  },
+  {
+   "key": "products.new_product",
+   "section": "products",
+   "group": "Product page",
+   "text": "New product"
+  },
+  {
+   "key": "products.sent_again",
+   "section": "products",
+   "group": "Product page",
+   "text": "Sent again"
+  },
+  {
+   "key": "products.asked_to_make_active",
+   "section": "products",
+   "group": "Product page",
+   "text": "Asked to make Active"
+  },
+  {
+   "key": "products.waiting_for_setu_store",
+   "section": "products",
+   "group": "Product page",
+   "text": "Waiting for Setu Store"
+  },
+  {
+   "key": "products.approved",
+   "section": "products",
+   "group": "Product page",
+   "text": "Approved"
+  },
+  {
+   "key": "products.withdrawn",
+   "section": "products",
+   "group": "Product page",
+   "text": "Withdrawn"
+  },
+  {
+   "key": "products.what_you_entered_is_still_here_check",
+   "section": "products",
+   "group": "Product page",
+   "text": "{notSaved} What you entered is still here: check it and save again."
+  },
+  {
+   "key": "products.without_changing_the_product",
+   "section": "products",
+   "group": "Product page",
+   "text": "Without changing the product:"
+  },
+  {
+   "key": "products.review_history",
+   "section": "products",
+   "group": "Product page",
+   "text": "Review history"
+  },
+  {
+   "key": "products.sent",
+   "section": "products",
+   "group": "Product page",
+   "text": ", sent"
+  },
+  {
+   "key": "products.on",
+   "section": "products",
+   "group": "Product page",
+   "text": "on {date}"
+  },
+  {
+   "key": "products.changed",
+   "section": "products",
+   "group": "Product page",
+   "text": "Changed:"
+  },
+  {
+   "key": "products.delete_this_product",
+   "section": "products",
+   "group": "Product page",
+   "text": "Delete this product"
+  },
+  {
+   "key": "products.delete",
+   "section": "products",
+   "group": "Product page",
+   "text": "Delete “{title}”"
+  },
+  {
+   "key": "products.this_product_has_been_on_sale_so",
+   "section": "products",
+   "group": "Product page",
+   "text": "This product has been on sale, so it is taken off sale and removed from your list. Past orders and reviews keep their links to it. Setu Store can bring it back."
+  },
+  {
+   "key": "products.this_product_has_never_been_on_sale",
+   "section": "products",
+   "group": "Product page",
+   "text": "This product has never been on sale, so it is deleted for good. This cannot be undone."
+  },
+  {
+   "key": "products.yes_delete_it",
+   "section": "products",
+   "group": "Product page",
+   "text": "Yes, delete it"
+  },
+  {
+   "key": "products.this_product_was_not_found_2",
+   "section": "products",
+   "group": "Product page",
+   "text": "This product was not found"
+  },
+  {
+   "key": "products.this_product_could_not_be_opened_just",
+   "section": "products",
+   "group": "Product page",
+   "text": "This product could not be opened just now"
+  },
+  {
+   "key": "products.it_may_have_been_deleted_or_the",
+   "section": "products",
+   "group": "Product page",
+   "text": "It may have been deleted, or the link is not one of your products."
+  },
+  {
+   "key": "products.setu_store_could_not_read_it_from",
+   "section": "products",
+   "group": "Product page",
+   "text": "Setu Store could not read it from the store. Try again in a few minutes."
+  },
+  {
+   "key": "products.sent_for_approval",
+   "section": "products",
+   "group": "Product list",
+   "text": "sent for approval"
+  },
+  {
+   "key": "products.moved_to_draft",
+   "section": "products",
+   "group": "Product list",
+   "text": "moved to Draft"
+  },
+  {
+   "key": "products.made_unlisted",
+   "section": "products",
+   "group": "Product list",
+   "text": "made Unlisted"
+  },
+  {
+   "key": "products.tick_the_products_first",
+   "section": "products",
+   "group": "Product list",
+   "text": "Tick the products first."
+  },
+  {
+   "key": "products.deleted",
+   "section": "products",
+   "group": "Product list",
+   "text": "{done} deleted."
+  },
+  {
+   "key": "products.withdraw_to_draft",
+   "section": "products",
+   "group": "Product list",
+   "text": "Withdraw to Draft"
+  },
+  {
+   "key": "products.to",
+   "section": "products",
+   "group": "Product list",
+   "text": "{min} to {max}"
+  },
+  {
+   "key": "products.selected",
+   "section": "products",
+   "group": "Product list",
+   "text": "{count} selected"
+  },
+  {
+   "key": "products.in_this_list",
+   "section": "products",
+   "group": "Product list",
+   "text": "in this list"
+  },
+  {
+   "key": "products.export_selected",
+   "section": "products",
+   "group": "Product list",
+   "text": "Export selected"
+  },
+  {
+   "key": "products.edit_selected",
+   "section": "products",
+   "group": "Product list",
+   "text": "Edit selected"
+  },
+  {
+   "key": "products.change_the_ticked_products",
+   "section": "products",
+   "group": "Product list",
+   "text": "Change the ticked products"
+  },
+  {
+   "key": "products.delete_2",
+   "section": "products",
+   "group": "Product list",
+   "text": "Delete…"
+  },
+  {
+   "key": "products.apply",
+   "section": "products",
+   "group": "Product list",
+   "text": "Apply"
+  },
+  {
+   "key": "products.export_this_list",
+   "section": "products",
+   "group": "Product list",
+   "text": "Export this list ({total})"
+  },
+  {
+   "key": "products.export_all_as_csv",
+   "section": "products",
+   "group": "Product list",
+   "text": "Export all as CSV"
+  },
+  {
+   "key": "products.add_several",
+   "section": "products",
+   "group": "Product list",
+   "text": "Add several"
+  },
+  {
+   "key": "products.add_product",
+   "section": "products",
+   "group": "Product list",
+   "text": "Add product"
+  },
+  {
+   "key": "products.the_product_was_deleted",
+   "section": "products",
+   "group": "Product list",
+   "text": "The product was deleted."
+  },
+  {
+   "key": "products.product_was",
+   "section": "products",
+   "group": "Product list",
+   "text": "product was"
+  },
+  {
+   "key": "products.products_were",
+   "section": "products",
+   "group": "Product list",
+   "text": "products were"
+  },
+  {
+   "key": "products.left_as",
+   "section": "products",
+   "group": "Product list",
+   "text": "left as"
+  },
+  {
+   "key": "products.it_is",
+   "section": "products",
+   "group": "Product list",
+   "text": "it is"
+  },
+  {
+   "key": "products.they_are",
+   "section": "products",
+   "group": "Product list",
+   "text": "they are"
+  },
+  {
+   "key": "products.those_products_are_no_longer_in_your",
+   "section": "products",
+   "group": "Product list",
+   "text": "Those products are no longer in your list."
+  },
+  {
+   "key": "products.delete_3",
+   "section": "products",
+   "group": "Product list",
+   "text": "Delete {products}?"
+  },
+  {
+   "key": "products.a_product_that_was_never_approved_is",
+   "section": "products",
+   "group": "Product list",
+   "text": "A product that was never approved is removed for good. One that has been on sale is taken off sale and out of your list; Setu Store keeps a record of it."
+  },
+  {
+   "key": "products.deleting",
+   "section": "products",
+   "group": "Product list",
+   "text": "Deleting…"
+  },
+  {
+   "key": "products.delete_4",
+   "section": "products",
+   "group": "Product list",
+   "text": "Delete {products}"
+  },
+  {
+   "key": "products.keep_them",
+   "section": "products",
+   "group": "Product list",
+   "text": "Keep them"
+  },
+  {
+   "key": "products.reading_your_products_from_setu_store_large",
+   "section": "products",
+   "group": "Product list",
+   "text": "Reading your products from Setu Store. Large catalogues take a few minutes; this page fills in as they arrive."
+  },
+  {
+   "key": "products.filter_products_by_status",
+   "section": "products",
+   "group": "Product list",
+   "text": "Filter products by status"
+  },
+  {
+   "key": "products.search_your_products_by_title_sku_or",
+   "section": "products",
+   "group": "Product list",
+   "text": "Search your products by title, SKU or barcode"
+  },
+  {
+   "key": "products.search_title_sku_or_barcode",
+   "section": "products",
+   "group": "Product list",
+   "text": "Search title, SKU or barcode"
+  },
+  {
+   "key": "products.sort_by",
+   "section": "products",
+   "group": "Product list",
+   "text": "Sort by"
+  },
+  {
+   "key": "products.products_to_a_page",
+   "section": "products",
+   "group": "Product list",
+   "text": "Products to a page"
+  },
+  {
+   "key": "products.a_page",
+   "section": "products",
+   "group": "Product list",
+   "text": "{n} a page"
+  },
+  {
+   "key": "products.search",
+   "section": "products",
+   "group": "Product list",
+   "text": "Search"
+  },
+  {
+   "key": "products.no_product_matches",
+   "section": "products",
+   "group": "Product list",
+   "text": "No product matches “{q}”"
+  },
+  {
+   "key": "products.clear_the_search",
+   "section": "products",
+   "group": "Product list",
+   "text": "Clear the search"
+  },
+  {
+   "key": "products.show_all_products",
+   "section": "products",
+   "group": "Product list",
+   "text": "Show all products"
+  },
+  {
+   "key": "products.your_products_are_on_their_way",
+   "section": "products",
+   "group": "Product list",
+   "text": "Your products are on their way"
+  },
+  {
+   "key": "products.no_products_yet",
+   "section": "products",
+   "group": "Product list",
+   "text": "No products yet"
+  },
+  {
+   "key": "products.add_your_first_product",
+   "section": "products",
+   "group": "Product list",
+   "text": "Add your first product"
+  },
+  {
+   "key": "products.products_listed_under_your_brand_on_setu",
+   "section": "products",
+   "group": "Product list",
+   "text": "Products listed under your brand on Setu Store appear here."
+  },
+  {
+   "key": "products.your_products_on_setu_store",
+   "section": "products",
+   "group": "Product list",
+   "text": "Your products on Setu Store"
+  },
+  {
+   "key": "products.select_every_product_on_this_page",
+   "section": "products",
+   "group": "Product list",
+   "text": "Select every product on this page"
+  },
+  {
+   "key": "products.actions",
+   "section": "products",
+   "group": "Product list",
+   "text": "Actions"
+  },
+  {
+   "key": "products.select",
+   "section": "products",
+   "group": "Product list",
+   "text": "Select {title}"
+  },
+  {
+   "key": "products.no_sku",
+   "section": "products",
+   "group": "Product list",
+   "text": "No SKU"
+  },
+  {
+   "key": "products.variants",
+   "section": "products",
+   "group": "Product list",
+   "text": "variants"
+  },
+  {
+   "key": "products.actions_for",
+   "section": "products",
+   "group": "Product list",
+   "text": "Actions for {title}"
+  },
+  {
+   "key": "products.open",
+   "section": "products",
+   "group": "Product list",
+   "text": "Open"
+  },
+  {
+   "key": "products.in_stock",
+   "section": "products",
+   "group": "Product list",
+   "text": ", {stock} in stock"
+  },
+  {
+   "key": "products.why_this_product_was_disapproved",
+   "section": "products",
+   "group": "Product list",
+   "text": "Why this product was disapproved"
+  },
+  {
+   "key": "products.why_it_was_disapproved",
+   "section": "products",
+   "group": "Product list",
+   "text": "Why it was disapproved"
+  },
+  {
+   "key": "products.setu_store_did_not_add_a_reason",
+   "section": "products",
+   "group": "Product list",
+   "text": "Setu Store did not add a reason. Write to the team if you would like one."
+  },
+  {
+   "key": "products.you_have_view_access_so_you_cant",
+   "section": "products",
+   "group": "Pictures",
+   "text": "You have view access, so you can't add pictures."
+  },
+  {
+   "key": "products.the_picture_is_too_large_the_limit",
+   "section": "products",
+   "group": "Pictures",
+   "text": "The picture is too large. The limit is 10 MB."
+  },
+  {
+   "key": "products.the_picture_did_not_arrive_whole_try",
+   "section": "products",
+   "group": "Pictures",
+   "text": "The picture did not arrive whole. Try again."
+  },
+  {
+   "key": "products.choose_a_picture",
+   "section": "products",
+   "group": "Pictures",
+   "text": "Choose a picture."
+  },
+  {
+   "key": "products.a_picture_must_be_a_png_jpg",
+   "section": "products",
+   "group": "Pictures",
+   "text": "A picture must be a PNG, JPG or WebP image."
+  },
+  {
+   "key": "products.the_picture_could_not_be_sent_to",
+   "section": "products",
+   "group": "Pictures",
+   "text": "The picture could not be sent to Setu Store just now. Try again in a minute."
+  },
+  {
+   "key": "bulk.you_have_view_access_so_you_cant",
+   "section": "bulk",
+   "group": "Messages",
+   "text": "You have view access, so you can't change products. Ask your account owner for edit access."
+  },
+  {
+   "key": "bulk.something_went_wrong_with_this_product_it",
+   "section": "bulk",
+   "group": "Messages",
+   "text": "Something went wrong with this product. It was left as it is."
+  },
+  {
+   "key": "bulk.a_product_that_is_no_longer_in",
+   "section": "bulk",
+   "group": "Messages",
+   "text": "A product that is no longer in your list"
+  },
+  {
+   "key": "bulk.not_saved_to_the_store_yet_open",
+   "section": "bulk",
+   "group": "Messages",
+   "text": "Not saved to the store yet. Open the product to finish it."
+  },
+  {
+   "key": "bulk.its_last_save_did_not_reach_the",
+   "section": "bulk",
+   "group": "Messages",
+   "text": "Its last save did not reach the store. Open the product to save it again."
+  },
+  {
+   "key": "bulk.archived_products_cant_be_edited",
+   "section": "bulk",
+   "group": "Messages",
+   "text": "Archived products can't be edited."
+  },
+  {
+   "key": "bulk.something_went_wrong_with_this_product_it_2",
+   "section": "bulk",
+   "group": "Messages",
+   "text": "Something went wrong with this product. It was not saved."
+  },
+  {
+   "key": "bulk.saved",
+   "section": "bulk",
+   "group": "Messages",
+   "text": "Saved"
+  },
+  {
+   "key": "bulk.this_line_did_not_arrive_whole_reload",
+   "section": "bulk",
+   "group": "Messages",
+   "text": "This line did not arrive whole. Reload the page and try again."
+  },
+  {
+   "key": "bulk.something_went_wrong_with_this_line_nothing",
+   "section": "bulk",
+   "group": "Messages",
+   "text": "Something went wrong with this line. Nothing was made from it."
+  },
+  {
+   "key": "bulk.separated_by_commas",
+   "section": "bulk",
+   "group": "Bulk editor columns",
+   "text": "separated by commas"
+  },
+  {
+   "key": "bulk.two_letters_e_g_in",
+   "section": "bulk",
+   "group": "Bulk editor columns",
+   "text": "two letters, e.g. IN"
+  },
+  {
+   "key": "bulk.track_quantity",
+   "section": "bulk",
+   "group": "Bulk editor columns",
+   "text": "Track quantity"
+  },
+  {
+   "key": "bulk.continue_selling_when_out_of_stock",
+   "section": "bulk",
+   "group": "Bulk editor columns",
+   "text": "Continue selling when out of stock"
+  },
+  {
+   "key": "bulk.charge_tax",
+   "section": "bulk",
+   "group": "Bulk editor columns",
+   "text": "Charge tax"
+  },
+  {
+   "key": "bulk.physical_product",
+   "section": "bulk",
+   "group": "Bulk editor columns",
+   "text": "Physical product"
+  },
+  {
+   "key": "bulk.a_figure_or_10_5",
+   "section": "bulk",
+   "group": "Bulk editor columns",
+   "text": "a figure, or +10% / -5%"
+  },
+  {
+   "key": "bulk.add_several_products",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "Add several products"
+  },
+  {
+   "key": "bulk.one_line_makes_one_product_fill_in",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "One line makes one product. Fill in as many lines as you need and leave the rest empty. Each product is saved as a draft, or sent to Setu Store for approval, with the buttons below. Add pictures, the description and options such as sizes on each product's page afterwards. For many products at once,"
+  },
+  {
+   "key": "bulk.import_a_file",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "import a file"
+  },
+  {
+   "key": "bulk.every_line_is_empty_so_nothing_was",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "Every line is empty, so nothing was saved."
+  },
+  {
+   "key": "bulk.saved_2",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "{products} saved."
+  },
+  {
+   "key": "bulk.not_saved_the_reason_is_beside_each",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "{lines} not saved; the reason is beside each."
+  },
+  {
+   "key": "bulk.line_was",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "line was"
+  },
+  {
+   "key": "bulk.lines_were",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "lines were"
+  },
+  {
+   "key": "bulk.new_products_one_to_a_line",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "New products, one to a line"
+  },
+  {
+   "key": "bulk.line",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "Line"
+  },
+  {
+   "key": "bulk.product_name",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "Product name"
+  },
+  {
+   "key": "bulk.open_it_to_add_pictures_and_details",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "Open it to add pictures and details"
+  },
+  {
+   "key": "bulk.line_product_name",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "Line {line}: product name"
+  },
+  {
+   "key": "bulk.not_saved",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "Not saved. {message}"
+  },
+  {
+   "key": "bulk.line_product_type",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "Line {line}: product type"
+  },
+  {
+   "key": "bulk.choose",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "Choose…"
+  },
+  {
+   "key": "bulk.line_sku",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "Line {line}: SKU"
+  },
+  {
+   "key": "bulk.line_price",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "Line {line}: price"
+  },
+  {
+   "key": "bulk.line_msrp",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "Line {line}: MSRP"
+  },
+  {
+   "key": "bulk.line_stock",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "Line {line}: stock"
+  },
+  {
+   "key": "bulk.save_all_as_drafts",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "Save all as drafts"
+  },
+  {
+   "key": "bulk.save_submit_all_for_approval",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "Save & submit all for approval"
+  },
+  {
+   "key": "bulk.add_5_more_lines",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "Add 5 more lines"
+  },
+  {
+   "key": "bulk.up_to_lines_at_a_time",
+   "section": "bulk",
+   "group": "Add several products",
+   "text": "Up to {max} lines at a time."
+  },
+  {
+   "key": "bulk.setu_store_could_not_read_these_products",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Setu Store could not read these products just now. Try again in a few minutes."
+  },
+  {
+   "key": "bulk.enter_a_value_first",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Enter a value first."
+  },
+  {
+   "key": "bulk.applied_to",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Applied to {n}."
+  },
+  {
+   "key": "bulk.line_2",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "line"
+  },
+  {
+   "key": "bulk.lines",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "lines"
+  },
+  {
+   "key": "bulk.not_tracked",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Not tracked"
+  },
+  {
+   "key": "bulk.no_products_to_edit",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "No products to edit"
+  },
+  {
+   "key": "bulk.tick_products_in",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Tick products in"
+  },
+  {
+   "key": "bulk.your_list",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "your list"
+  },
+  {
+   "key": "bulk.and_choose_edit_selected",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "and choose “Edit selected”."
+  },
+  {
+   "key": "bulk.back_to_products",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Back to Products"
+  },
+  {
+   "key": "bulk.editing",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Editing {products}"
+  },
+  {
+   "key": "bulk.saved_3",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "{changed} saved"
+  },
+  {
+   "key": "bulk.not_saved_2",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "{count} not saved"
+  },
+  {
+   "key": "bulk.nothing_to_change",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Nothing to change"
+  },
+  {
+   "key": "bulk.could_not_be_opened",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "{missing} could not be opened"
+  },
+  {
+   "key": "bulk.columns",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Columns"
+  },
+  {
+   "key": "bulk.saved_at_once",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Saved at once"
+  },
+  {
+   "key": "bulk.needs_approval",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Needs approval"
+  },
+  {
+   "key": "bulk.same_value_for_every_line",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Same value for every line"
+  },
+  {
+   "key": "bulk.column",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Column"
+  },
+  {
+   "key": "bulk.value",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Value"
+  },
+  {
+   "key": "bulk.yes",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Yes"
+  },
+  {
+   "key": "bulk.no",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "No"
+  },
+  {
+   "key": "bulk.apply_to_all",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Apply to all"
+  },
+  {
+   "key": "bulk.the_ticked_products_a_line_for_each",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "The ticked products, a line for each product and for each of its variants"
+  },
+  {
+   "key": "bulk.inr",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "INR"
+  },
+  {
+   "key": "bulk.title_of",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Title of {title}"
+  },
+  {
+   "key": "bulk.hide_the_variants_of",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Hide the variants of {title}"
+  },
+  {
+   "key": "bulk.show_the_variants_of",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Show the variants of {title}"
+  },
+  {
+   "key": "bulk.open_the_product",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Open the product"
+  },
+  {
+   "key": "bulk.of",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "{column} of {product}"
+  },
+  {
+   "key": "bulk.default",
+   "section": "bulk",
+   "group": "Bulk editor",
+   "text": "Default"
+  },
+  {
+   "key": "import.the_file_is_larger_than_mb_split",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The file is larger than {max} MB. Split it into smaller files."
+  },
+  {
+   "key": "import.the_file_is_empty",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The file is empty."
+  },
+  {
+   "key": "import.the_file_has_more_than_rows_split",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The file has more than {max} rows. Split it into smaller files."
+  },
+  {
+   "key": "import.two_columns_mean_the_same_thing_and",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Two columns mean the same thing: “{first}” and “{second}”. Keep one of them."
+  },
+  {
+   "key": "import.this_does_not_look_like_a_product",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "This does not look like a product file: the first row has no “Title” or “URL handle” column. Start from your exported products or from the template. In an Excel workbook, the products must be on the first sheet."
+  },
+  {
+   "key": "import.the_vendor_column_is_not_read_every",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The Vendor column is not read. Every product in the file is yours."
+  },
+  {
+   "key": "import.the_published_column_is_not_read_a",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The Published column is not read. A product goes on sale when Setu Store approves it."
+  },
+  {
+   "key": "import.the_cost_per_item_column_is_not",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The Cost per item column is not read."
+  },
+  {
+   "key": "import.this_column_is_not_read",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "This column is not read: {columns}."
+  },
+  {
+   "key": "import.these_columns_are_not_read",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "These columns are not read: {columns}."
+  },
+  {
+   "key": "import.this_row_has_no_url_handle_and",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "This row has no URL handle and no Title, so it is not clear which product it belongs to."
+  },
+  {
+   "key": "import.the_product_already_appears_on_row_keep",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The product “{handle}” already appears on row {row}. Keep all rows of a product together, and each product once."
+  },
+  {
+   "key": "import.the_file_has_a_header_row_but",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The file has a header row but no products."
+  },
+  {
+   "key": "import.the_file_has_products_one_file_can",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The file has {count} products. One file can hold up to {max}; split it into smaller files."
+  },
+  {
+   "key": "import.enter_true_or_false",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Enter true or false."
+  },
+  {
+   "key": "import.the_file_says_the_vendor_is_the",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The file says the Vendor is “{vendor}”. The product is saved as yours."
+  },
+  {
+   "key": "import.this_is_not_one_of_shopifys_product",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "This is not one of Shopify's product categories. Copy the full name from an exported file, for example “Home & Garden > Decor > Candles”, or leave the cell empty."
+  },
+  {
+   "key": "import.you_already_have_a_product_at_the",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "You already have a product at the address “{handle}”. This one is added as a second product with a similar address."
+  },
+  {
+   "key": "import.a_product_of_yours_already_has_this",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "A product of yours already has this address in the store, but it is not in your list yet. Open Products once so it is read, then upload the file again."
+  },
+  {
+   "key": "import.the_address_is_already_in_use_on",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The address “{handle}” is already in use on Setu Store, so this product gets a similar one."
+  },
+  {
+   "key": "import.enter_active_or_draft",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Enter active or draft."
+  },
+  {
+   "key": "import.archived_is_a_status_only_setu_store",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Archived is a status only Setu Store can set, so this product is saved as a draft."
+  },
+  {
+   "key": "import.the_file_says_draft_so_this_product",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The file says draft, so this product is taken off sale."
+  },
+  {
+   "key": "import.fill_the_options_in_order_option1_before",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Fill the options in order: Option1 before Option2, Option2 before Option3."
+  },
+  {
+   "key": "import.this_product_has_several_variant_rows_but",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "This product has several variant rows but no option values to tell them apart."
+  },
+  {
+   "key": "import.enter_g_kg_lb_or_oz",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Enter g, kg, lb or oz."
+  },
+  {
+   "key": "import.enter_shopify_to_track_stock_or_leave",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Enter shopify to track stock, or leave the cell empty."
+  },
+  {
+   "key": "import.enter_continue_or_deny",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Enter continue or deny."
+  },
+  {
+   "key": "import.the_spreadsheet_turned_this_number_into_a",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The spreadsheet turned this number into a shortened form. Format the column as Text and enter the number again."
+  },
+  {
+   "key": "import.a_variants_picture_can_be_set_once",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "A variant's picture can be set once the picture is saved on the product: import the file, export again, and set it then."
+  },
+  {
+   "key": "import.1_variant_is_not_in_the_file",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "1 variant is not in the file and will be removed: {variants}. Stock links to your own store follow the variant, so they go with it."
+  },
+  {
+   "key": "import.variants_are_not_in_the_file_and",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "{count} variants are not in the file and will be removed: {variants}. Stock links to your own store follow the variant, so they go with it."
+  },
+  {
+   "key": "import.the_only_variant",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "the only variant"
+  },
+  {
+   "key": "import.1_new_variant_is_added",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "1 new variant is added."
+  },
+  {
+   "key": "import.new_variants_are_added",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "{count} new variants are added."
+  },
+  {
+   "key": "import.the_picture_column_is_empty_so_this",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The picture column is empty, so this product's pictures are removed."
+  },
+  {
+   "key": "import.new_product_sent_for_approval",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "New product, sent for approval"
+  },
+  {
+   "key": "import.new_product_saved_as_a_draft",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "New product, saved as a draft"
+  },
+  {
+   "key": "import.update_off_sale_until_setu_store_approves",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Update, off sale until Setu Store approves it"
+  },
+  {
+   "key": "import.update_still_waiting_for_approval",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Update, still waiting for approval"
+  },
+  {
+   "key": "import.update_sent_for_approval",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Update, sent for approval"
+  },
+  {
+   "key": "import.update_live_at_once",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Update, live at once"
+  },
+  {
+   "key": "import.update_taken_off_sale_as_a_draft",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Update, taken off sale as a draft"
+  },
+  {
+   "key": "import.update_saved_as_a_draft",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Update, saved as a draft"
+  },
+  {
+   "key": "import.the_product_this_row_was_matched_to",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The product this row was matched to has been deleted since the file was checked. Upload the file again."
+  },
+  {
+   "key": "import.the_sku_is_on_more_than_one",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The SKU “{shared}” is on more than one of your products ({names}), so it can't say which one to overwrite. Put that product's URL handle in the file, or upload the file with “Add everything as new products”."
+  },
+  {
+   "key": "import.and_more",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "and more"
+  },
+  {
+   "key": "import.the_skus_of_this_product_are_spread",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The SKUs of this product are spread over more than one of your products ({names}). Put the URL handle of the product to overwrite in the file, or upload the file with “Add everything as new products”."
+  },
+  {
+   "key": "import.matched_to_your_product_by_the_sku",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Matched to your product “{title}” by the SKU “{sku}”."
+  },
+  {
+   "key": "import.matched_to_your_product_by_the_sku_2",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Matched to your product “{title}” by the SKU."
+  },
+  {
+   "key": "import.it_keeps_its_address",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "It keeps its address “{handle}”."
+  },
+  {
+   "key": "import.this_is_an_older_excel_file_xls",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "This is an older Excel file (.xls). In Excel choose Save As and pick “Excel Workbook (.xlsx)” or “CSV UTF-8”, then upload that file."
+  },
+  {
+   "key": "import.the_file_is_not_saved_as_utf",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The file is not saved as UTF-8, so some letters would be lost. Upload the Excel workbook itself (.xlsx), or in Excel choose Save As and pick “CSV UTF-8”."
+  },
+  {
+   "key": "import.this_is_not_a_csv_or_excel",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "This is not a CSV or Excel file."
+  },
+  {
+   "key": "import.you_have_view_access_so_you_cant",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "You have view access, so you can't import products. Ask your account owner for edit access."
+  },
+  {
+   "key": "import.choose_what_to_do_with_products_you",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Choose what to do with products you already have."
+  },
+  {
+   "key": "import.another_import_of_yours_is_still_running",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Another import of yours is still running. Wait for it to finish, or stop it, before you start a new one."
+  },
+  {
+   "key": "import.setu_store_could_not_be_reached_so",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Setu Store could not be reached, so the import stopped. Nothing is lost: start it again from this page."
+  },
+  {
+   "key": "import.the_person_who_uploaded_this_file_can",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The person who uploaded this file can no longer change products, so the import stopped."
+  },
+  {
+   "key": "import.row_of_this_file_already_overwrites_your",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Row {row} of this file already overwrites your product “{title}”, and this row matches the same product by the SKU “{sku}”. Keep one of the two rows, or give this product its own SKU."
+  },
+  {
+   "key": "import.row_of_this_file_already_overwrites_your_2",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Row {row} of this file already overwrites your product “{title}”, and this row matches the same product. Keep one of the two rows, or give this product its own SKU."
+  },
+  {
+   "key": "import.shopifys_daily_limit_for_new_variants_on",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Shopify's daily limit for new variants on this store has been reached. The products imported so far are saved; press “Carry on importing” tomorrow for the rest."
+  },
+  {
+   "key": "import.setu_store_lost_its_connection_to_shopify",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Setu Store lost its connection to Shopify while checking this file. Nothing is lost: the products done so far are kept, and “{button}” takes up the rest."
+  },
+  {
+   "key": "import.setu_store_lost_its_connection_to_shopify_2",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Setu Store lost its connection to Shopify while importing this file. Nothing is lost: the products done so far are kept, and “{button}” takes up the rest."
+  },
+  {
+   "key": "import.check_the_file_again",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Check the file again"
+  },
+  {
+   "key": "import.carry_on_importing",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Carry on importing"
+  },
+  {
+   "key": "import.shopify_did_not_answer_for_this_product",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Shopify did not answer for this product after three tries. It was not checked. Use the error report to upload it again."
+  },
+  {
+   "key": "import.shopify_did_not_answer_for_this_product_2",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Shopify did not answer for this product after three tries. It was not imported. Use the error report to upload it again."
+  },
+  {
+   "key": "import.this_import_was_not_found",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "This import was not found."
+  },
+  {
+   "key": "import.the_file_is_still_being_checked",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The file is still being checked."
+  },
+  {
+   "key": "import.this_import_has_already_been_started_or",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "This import has already been started or stopped."
+  },
+  {
+   "key": "import.this_import_has_already_been_started",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "This import has already been started."
+  },
+  {
+   "key": "import.you_stopped_this_import",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "You stopped this import."
+  },
+  {
+   "key": "import.this_import_is_not_running",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "This import is not running."
+  },
+  {
+   "key": "import.this_import_is_not_stopped",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "This import is not stopped."
+  },
+  {
+   "key": "import.is_not_a_field_a_column_can",
+   "section": "import",
+   "group": "Messages when matching columns",
+   "text": "“{field}” is not a field a column can be matched to."
+  },
+  {
+   "key": "import.the_text_to_add_is_longer_than",
+   "section": "import",
+   "group": "Messages when matching columns",
+   "text": "“{source}”: the text to add is longer than {max} characters."
+  },
+  {
+   "key": "import.enter_a_percentage_between_and_for_example",
+   "section": "import",
+   "group": "Messages when matching columns",
+   "text": "“{source}”: enter a percentage between {min} and {max}, for example 10 or -5."
+  },
+  {
+   "key": "import.enter_the_stock_for_yes_as_a",
+   "section": "import",
+   "group": "Messages when matching columns",
+   "text": "“{source}”: enter the stock for “Yes” as a whole number."
+  },
+  {
+   "key": "import.this_upload_is_not_waiting_for_its",
+   "section": "import",
+   "group": "Messages when matching columns",
+   "text": "This upload is not waiting for its columns to be matched."
+  },
+  {
+   "key": "import.the_name_for_the_saved_matching_is",
+   "section": "import",
+   "group": "Messages when matching columns",
+   "text": "The name for the saved matching is longer than {max} characters."
+  },
+  {
+   "key": "import.you_have_saved_matchings_already_delete_one",
+   "section": "import",
+   "group": "Messages when matching columns",
+   "text": "You have {max} saved matchings already. Delete one you no longer use, or save over one by using its name."
+  },
+  {
+   "key": "import.another_import_of_yours_is_still_running_2",
+   "section": "import",
+   "group": "Messages when matching columns",
+   "text": "Another import of yours is still running. Wait for it to finish, or stop it, before you start this one."
+  },
+  {
+   "key": "import.you_matched_this_files_columns_yourself_row",
+   "section": "import",
+   "group": "Messages when matching columns",
+   "text": "You matched this file's columns yourself. Row numbers are the rows of your file; column names in messages are Setu Store's field names."
+  },
+  {
+   "key": "import.this_column_of_your_file_is_not",
+   "section": "import",
+   "group": "Messages when matching columns",
+   "text": "This column of your file is not imported: {columns}."
+  },
+  {
+   "key": "import.these_columns_of_your_file_are_not",
+   "section": "import",
+   "group": "Messages when matching columns",
+   "text": "These columns of your file are not imported: {columns}."
+  },
+  {
+   "key": "import.this_upload_is_already_being_checked",
+   "section": "import",
+   "group": "Messages when matching columns",
+   "text": "This upload is already being checked."
+  },
+  {
+   "key": "import.the_uploaded_file_is_no_longer_kept",
+   "section": "import",
+   "group": "Messages when matching columns",
+   "text": "The uploaded file is no longer kept, so its columns can't be matched again. Upload the file again."
+  },
+  {
+   "key": "import.this_import_has_already_started_so_its",
+   "section": "import",
+   "group": "Messages when matching columns",
+   "text": "This import has already started, so its columns can't be matched again."
+  },
+  {
+   "key": "import.that_saved_matching_was_not_found",
+   "section": "import",
+   "group": "Messages when matching columns",
+   "text": "That saved matching was not found."
+  },
+  {
+   "key": "import.title_product_name",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Title (product name)"
+  },
+  {
+   "key": "import.url_handle_web_address",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "URL handle (web address)"
+  },
+  {
+   "key": "import.tags_separated_by_commas",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Tags (separated by commas)"
+  },
+  {
+   "key": "import.shopify_category_full_name",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Shopify category (full name)"
+  },
+  {
+   "key": "import.status_active_or_draft",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Status (active or draft)"
+  },
+  {
+   "key": "import.msrp_compare_at_price",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "MSRP (compare-at price)"
+  },
+  {
+   "key": "import.stock_quantity",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Stock quantity"
+  },
+  {
+   "key": "import.option_1_values_sizes_colours",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Option 1 values (sizes, colours…)"
+  },
+  {
+   "key": "import.option_2_values",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Option 2 values"
+  },
+  {
+   "key": "import.option_3_values",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Option 3 values"
+  },
+  {
+   "key": "import.option_1_name",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Option 1 name"
+  },
+  {
+   "key": "import.option_2_name",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Option 2 name"
+  },
+  {
+   "key": "import.option_3_name",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Option 3 name"
+  },
+  {
+   "key": "import.picture_web_address",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Picture (web address)"
+  },
+  {
+   "key": "import.picture_description",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Picture description"
+  },
+  {
+   "key": "import.weight_in_grams",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Weight in grams"
+  },
+  {
+   "key": "import.country_of_origin_two_letters",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Country of origin (two letters)"
+  },
+  {
+   "key": "import.charge_tax_true_or_false",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Charge tax (true or false)"
+  },
+  {
+   "key": "import.requires_shipping_true_or_false",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Requires shipping (true or false)"
+  },
+  {
+   "key": "import.variants_and_stock",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Variants and stock"
+  },
+  {
+   "key": "import.pictures",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Pictures"
+  },
+  {
+   "key": "import.shipping_and_tax",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Shipping and tax"
+  },
+  {
+   "key": "import.this_is_not_a_number",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "This is not a number."
+  },
+  {
+   "key": "import.this_is_a_word_not_a_quantity",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "This is a word, not a quantity. Fill in “Yes means” to turn it into stock."
+  },
+  {
+   "key": "import.this_is_not_a_whole_number",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "This is not a whole number."
+  },
+  {
+   "key": "import.a_picture_must_be_a_web_address",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "A picture must be a web address starting with https://."
+  },
+  {
+   "key": "import.are_both_matched_to_keep_one_and",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "{columns} are both matched to {label}. Keep one, and set the other to “Don't import”."
+  },
+  {
+   "key": "import.and",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "and"
+  },
+  {
+   "key": "import.no_column_is_matched_to_title_choose",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "No column is matched to Title. Choose the column that holds the product name."
+  },
+  {
+   "key": "import.no_column_is_matched_to_title_so",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "No column is matched to Title, so this file can only update products you already have (found by their URL handle)."
+  },
+  {
+   "key": "import.a_column_is_matched_to_option_values",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "A column is matched to Option {option} values but none to Option {before} values. Use the options in order."
+  },
+  {
+   "key": "import.a_column_is_matched_to_option_name",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "A column is matched to Option {option} name but none to Option {option} values."
+  },
+  {
+   "key": "import.no_column_is_matched_to_price_new",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "No column is matched to Price. New products are added without a price; products you already have keep theirs."
+  },
+  {
+   "key": "import.no_column_is_matched_to_sku_or",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "No column is matched to SKU or URL handle, so products you already have are found by their name only."
+  },
+  {
+   "key": "import.setu_store_could_not_read_your_products",
+   "section": "import",
+   "group": "Export",
+   "text": "Setu Store could not read your products just now. Try again in a few minutes."
+  },
+  {
+   "key": "import.that_did_not_work",
+   "section": "import",
+   "group": "An import's page",
+   "text": "That did not work."
+  },
+  {
+   "key": "import.ready_to_import",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Ready to import"
+  },
+  {
+   "key": "import.left_out",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Left out"
+  },
+  {
+   "key": "import.waiting",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Waiting"
+  },
+  {
+   "key": "import.added",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Added"
+  },
+  {
+   "key": "import.not_imported",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Not imported"
+  },
+  {
+   "key": "import.problems",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Problems"
+  },
+  {
+   "key": "import.new",
+   "section": "import",
+   "group": "An import's page",
+   "text": "New"
+  },
+  {
+   "key": "import.updates",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Updates"
+  },
+  {
+   "key": "import.uploaded_with_add_everything_as_new_products",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Uploaded with “Add everything as new products”: every product in this file is added as a new product, even where you already have one with the same URL handle or SKU."
+  },
+  {
+   "key": "import.uploaded_with_overwrite_my_matching_products_a",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Uploaded with “Overwrite my matching products”: a product with the same URL handle or SKU as one of yours updates that product; the rest are added as new."
+  },
+  {
+   "key": "import.checking_the_file_of_products",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Checking the file: {checked} of {total} products"
+  },
+  {
+   "key": "import.products_checked",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Products checked"
+  },
+  {
+   "key": "import.nothing_is_changed_while_the_file_is",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Nothing is changed while the file is checked. You can leave this page and come back."
+  },
+  {
+   "key": "import.stop",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Stop"
+  },
+  {
+   "key": "import.the_file_is_checked_nothing_has_been",
+   "section": "import",
+   "group": "An import's page",
+   "text": "The file is checked. Nothing has been changed yet."
+  },
+  {
+   "key": "import.new_products",
+   "section": "import",
+   "group": "An import's page",
+   "text": "New products"
+  },
+  {
+   "key": "import.1_product_has_a_problem_and_is",
+   "section": "import",
+   "group": "An import's page",
+   "text": "1 product has a problem and is left out. You can import the rest now and fix it with the error report afterwards."
+  },
+  {
+   "key": "import.products_have_problems_and_are_left_out",
+   "section": "import",
+   "group": "An import's page",
+   "text": "{count} products have problems and are left out. You can import the rest now and fix them with the error report afterwards."
+  },
+  {
+   "key": "import.import_1_product",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Import 1 product"
+  },
+  {
+   "key": "import.import_products",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Import {count} products"
+  },
+  {
+   "key": "import.change_the_column_matching",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Change the column matching"
+  },
+  {
+   "key": "import.match_the_columns_yourself",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Match the columns yourself"
+  },
+  {
+   "key": "import.error_report",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Error report"
+  },
+  {
+   "key": "import.importing_of_products",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Importing: {imported} of {toImport} products"
+  },
+  {
+   "key": "import.products_imported",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Products imported"
+  },
+  {
+   "key": "import.this_carries_on_if_you_leave_the",
+   "section": "import",
+   "group": "An import's page",
+   "text": "This carries on if you leave the page. Products already imported stay imported if you stop."
+  },
+  {
+   "key": "import.the_import_is_finished",
+   "section": "import",
+   "group": "An import's page",
+   "text": "The import is finished."
+  },
+  {
+   "key": "import.nothing_could_be_imported_from_this_file",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Nothing could be imported from this file."
+  },
+  {
+   "key": "import.nothing_in_this_file_differs_from_your",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Nothing in this file differs from your products."
+  },
+  {
+   "key": "import.error_report_2",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Error report ("
+  },
+  {
+   "key": "import.the_error_report_is_the_rows_that",
+   "section": "import",
+   "group": "An import's page",
+   "text": "The error report is the rows that were not imported, with an Error column. Fix them in that file and upload it."
+  },
+  {
+   "key": "import.this_import_stopped",
+   "section": "import",
+   "group": "An import's page",
+   "text": "This import stopped."
+  },
+  {
+   "key": "import.products_in_the_file",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Products in the file"
+  },
+  {
+   "key": "import.still_checking",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Still checking."
+  },
+  {
+   "key": "import.none",
+   "section": "import",
+   "group": "An import's page",
+   "text": "None."
+  },
+  {
+   "key": "import.row",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Row"
+  },
+  {
+   "key": "import.what_happens",
+   "section": "import",
+   "group": "An import's page",
+   "text": "What happens"
+  },
+  {
+   "key": "import.changes",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Changes:"
+  },
+  {
+   "key": "import.match_the_columns_of",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Match the columns of {fileName}"
+  },
+  {
+   "key": "import.your_file_has_and_columns",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Your file has {rows} and {columns} columns."
+  },
+  {
+   "key": "import.row_2",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "row"
+  },
+  {
+   "key": "import.rows",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "rows"
+  },
+  {
+   "key": "import.for_each_column_choose_the_product_field",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "For each column, choose the product field it holds, or leave it at “Don't import”. The last column shows what will be imported from your first rows. Nothing is changed in the store here: after this the file is checked and you see every product before you import."
+  },
+  {
+   "key": "import.filled_in_from_your_saved_matching_check",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Filled in from your saved matching “{filledFrom}”. Check it against the examples."
+  },
+  {
+   "key": "import.saved_matchings",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Saved matchings"
+  },
+  {
+   "key": "import.use_it",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Use it"
+  },
+  {
+   "key": "import.delete_it",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Delete it"
+  },
+  {
+   "key": "import.column_in_your_file",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Column in your file"
+  },
+  {
+   "key": "import.product_field",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Product field"
+  },
+  {
+   "key": "import.change_the_value",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Change the value"
+  },
+  {
+   "key": "import.what_will_be_imported",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "What will be imported"
+  },
+  {
+   "key": "import.column_no_name",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "(column {number}, no name)"
+  },
+  {
+   "key": "import.empty_in_the_first_rows",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "empty in the first rows"
+  },
+  {
+   "key": "import.product_field_for_the_column",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Product field for the column {column}"
+  },
+  {
+   "key": "import.dont_import",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Don't import"
+  },
+  {
+   "key": "import.another_column_is_matched_to_this_field",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Another column is matched to this field too."
+  },
+  {
+   "key": "import.add_before",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Add before"
+  },
+  {
+   "key": "import.e_g_sup1",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "e.g. SUP1-"
+  },
+  {
+   "key": "import.add_after",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Add after"
+  },
+  {
+   "key": "import.raise_or_lower_by",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Raise or lower by %"
+  },
+  {
+   "key": "import.e_g_10_or_5",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "e.g. 10 or -5"
+  },
+  {
+   "key": "import.yes_means_this_many_in_stock",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "“Yes” means this many in stock"
+  },
+  {
+   "key": "import.e_g_25_no_becomes_0",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "e.g. 25 (“No” becomes 0)"
+  },
+  {
+   "key": "import.the_option_is_named",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "The option is named “{source}”."
+  },
+  {
+   "key": "import.written_as_a_web_address_small_letters",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Written as a web address: small letters and hyphens."
+  },
+  {
+   "key": "import.imported_as_it_is",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Imported as it is."
+  },
+  {
+   "key": "import.empty",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "(empty)"
+  },
+  {
+   "key": "import.nothing_in_the_first_rows",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Nothing in the first rows."
+  },
+  {
+   "key": "import.fix_this_before_the_file_can_be",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Fix this before the file can be checked"
+  },
+  {
+   "key": "import.worth_a_look",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Worth a look"
+  },
+  {
+   "key": "import.of_columns_are_matched_products_are_always",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "{matched} of {total} columns are matched. Products are always saved under your own brand, so a Vendor or Brand column is not needed."
+  },
+  {
+   "key": "import.save_this_matching_for_next_time",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Save this matching for next time"
+  },
+  {
+   "key": "import.e_g_supplier_price_list",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "e.g. Supplier price list"
+  },
+  {
+   "key": "import.give_it_a_name_and_it_is",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Give it a name and it is filled in by itself the next time you upload a file with the same columns. Using a name again saves over it."
+  },
+  {
+   "key": "import.working",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Working…"
+  },
+  {
+   "key": "import.check_the_file",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Check the file"
+  },
+  {
+   "key": "import.cancel_this_upload",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "Cancel this upload"
+  },
+  {
+   "key": "import.you_have_view_access_so_you_can",
+   "section": "import",
+   "group": "Matching columns",
+   "text": "You have view access, so you can look at this matching but not use it."
+  },
+  {
+   "key": "import.the_file_did_not_arrive_whole_try",
+   "section": "import",
+   "group": "Import page",
+   "text": "The file did not arrive whole. Try again."
+  },
+  {
+   "key": "import.choose_a_csv_or_excel_file_first",
+   "section": "import",
+   "group": "Import page",
+   "text": "Choose a CSV or Excel file first."
+  },
+  {
+   "key": "import.waiting_for_you_to_match_the_columns",
+   "section": "import",
+   "group": "Import page",
+   "text": "Waiting for you to match the columns"
+  },
+  {
+   "key": "import.being_checked",
+   "section": "import",
+   "group": "Import page",
+   "text": "Being checked"
+  },
+  {
+   "key": "import.checked_waiting_for_you",
+   "section": "import",
+   "group": "Import page",
+   "text": "Checked, waiting for you"
+  },
+  {
+   "key": "import.importing",
+   "section": "import",
+   "group": "Import page",
+   "text": "Importing"
+  },
+  {
+   "key": "import.finished",
+   "section": "import",
+   "group": "Import page",
+   "text": "Finished"
+  },
+  {
+   "key": "import.stopped",
+   "section": "import",
+   "group": "Import page",
+   "text": "Stopped"
+  },
+  {
+   "key": "import.import_products_from_a_csv_or_excel",
+   "section": "import",
+   "group": "Import page",
+   "text": "Import products from a CSV or Excel file"
+  },
+  {
+   "key": "import.start_from_a_file",
+   "section": "import",
+   "group": "Import page",
+   "text": "Start from a file."
+  },
+  {
+   "key": "import.use_your_own_products_as_exported_from",
+   "section": "import",
+   "group": "Import page",
+   "text": "Use your own products as exported from here, a template, or a file you already have, whatever its columns are called."
+  },
+  {
+   "key": "import.upload_it",
+   "section": "import",
+   "group": "Import page",
+   "text": "Upload it."
+  },
+  {
+   "key": "import.if_the_columns_are_named_your_own",
+   "section": "import",
+   "group": "Import page",
+   "text": "If the columns are named your own way (a supplier's price list, say), you first match them to product fields; a matching can be saved and used again. Then the file is checked and you see what would be added, changed or left out, row by row. Nothing changes yet."
+  },
+  {
+   "key": "import.confirm",
+   "section": "import",
+   "group": "Import page",
+   "text": "Confirm."
+  },
+  {
+   "key": "import.the_products_are_imported_new_ones_and",
+   "section": "import",
+   "group": "Import page",
+   "text": "The products are imported. New ones and changes that need it go to Setu Store for approval, as they do from the form."
+  },
+  {
+   "key": "import.your_products_as_csv",
+   "section": "import",
+   "group": "Import page",
+   "text": "Your products as CSV"
+  },
+  {
+   "key": "import.template_for_excel",
+   "section": "import",
+   "group": "Import page",
+   "text": "Template for Excel"
+  },
+  {
+   "key": "import.template_as_csv",
+   "section": "import",
+   "group": "Import page",
+   "text": "Template as CSV"
+  },
+  {
+   "key": "import.csv_or_excel_file",
+   "section": "import",
+   "group": "Import page",
+   "text": "CSV or Excel file"
+  },
+  {
+   "key": "import.up_to",
+   "section": "import",
+   "group": "Import page",
+   "text": "Up to"
+  },
+  {
+   "key": "import.products_and",
+   "section": "import",
+   "group": "Import page",
+   "text": "products and"
+  },
+  {
+   "key": "import.mb_in_one_file_a_csv_file",
+   "section": "import",
+   "group": "Import page",
+   "text": "MB in one file. A CSV file, or an Excel workbook (.xlsx), whose first sheet is read."
+  },
+  {
+   "key": "import.products_in_the_file_that_you_already",
+   "section": "import",
+   "group": "Import page",
+   "text": "Products in the file that you already have"
+  },
+  {
+   "key": "import.overwrite_my_matching_products",
+   "section": "import",
+   "group": "Import page",
+   "text": "Overwrite my matching products"
+  },
+  {
+   "key": "import.a_product_in_the_file_with_the",
+   "section": "import",
+   "group": "Import page",
+   "text": "A product in the file with the same URL handle as one of yours, or the same SKU, replaces that product's details. No duplicate is made. The rest of the file is added as new products."
+  },
+  {
+   "key": "import.add_everything_as_new_products",
+   "section": "import",
+   "group": "Import page",
+   "text": "Add everything as new products"
+  },
+  {
+   "key": "import.every_product_in_the_file_becomes_a",
+   "section": "import",
+   "group": "Import page",
+   "text": "Every product in the file becomes a new product, even where you already have one with the same URL handle or SKU. Choose this only for products you don't have yet."
+  },
+  {
+   "key": "import.upload_and_check",
+   "section": "import",
+   "group": "Import page",
+   "text": "Upload and check"
+  },
+  {
+   "key": "import.you_have_view_access_so_you_can_2",
+   "section": "import",
+   "group": "Import page",
+   "text": "You have view access, so you can see imports but not start one."
+  },
+  {
+   "key": "import.how_the_file_is_read",
+   "section": "import",
+   "group": "Import page",
+   "text": "How the file is read"
+  },
+  {
+   "key": "import.with_overwrite_my_matching_products_a_product",
+   "section": "import",
+   "group": "Import page",
+   "text": "With “Overwrite my matching products”, a product is matched to one of yours by its"
+  },
+  {
+   "key": "import.url_handle",
+   "section": "import",
+   "group": "Import page",
+   "text": "URL handle"
+  },
+  {
+   "key": "import.if_no_product_of_yours_has_that",
+   "section": "import",
+   "group": "Import page",
+   "text": ". If no product of yours has that handle, it is matched by"
+  },
+  {
+   "key": "import.a_match_is_updated_and_keeps_its",
+   "section": "import",
+   "group": "Import page",
+   "text": ". A match is updated and keeps its address; anything else is added as new. Only your own products are ever matched."
+  },
+  {
+   "key": "import.a_sku_that_is_on_more_than",
+   "section": "import",
+   "group": "Import page",
+   "text": "A SKU that is on more than one of your products can't say which one to overwrite, so that row is left out with the reason. Two rows of one file can't overwrite the same product."
+  },
+  {
+   "key": "import.with_add_everything_as_new_products_nothing",
+   "section": "import",
+   "group": "Import page",
+   "text": "With “Add everything as new products”, nothing of yours is changed and every row becomes a new product."
+  },
+  {
+   "key": "import.draft_saves_a_draft_any_other_value",
+   "section": "import",
+   "group": "Import page",
+   "text": ": draft saves a draft. Any other value sends the product for approval. Nothing is imported straight to Active."
+  },
+  {
+   "key": "import.a_new_title_price_msrp_or_stock",
+   "section": "import",
+   "group": "Import page",
+   "text": "A new title, price, MSRP or stock on a product that is on sale goes live at once. Any other change takes it off sale until it is approved."
+  },
+  {
+   "key": "import.a_column_that_is_not_in_the",
+   "section": "import",
+   "group": "Import page",
+   "text": "A column that is not in the file leaves that data as it is. An empty cell in a column that is there clears the value."
+  },
+  {
+   "key": "import.pictures_are_given_as_web_addresses_starting",
+   "section": "import",
+   "group": "Import page",
+   "text": "Pictures are given as web addresses starting with https://. Setu Store fetches them. A picture whose file name is already on the product counts as the same picture, so give a replacement a new file name."
+  },
+  {
+   "key": "import.the_vendor_published_and_cost_per_item",
+   "section": "import",
+   "group": "Import page",
+   "text": "The Vendor, Published and Cost per item columns are not read."
+  },
+  {
+   "key": "import.in_an_excel_workbook_the_first_sheet",
+   "section": "import",
+   "group": "Import page",
+   "text": "In an Excel workbook the first sheet is read. Format SKU and barcode columns as Text if they start with a zero."
+  },
+  {
+   "key": "import.your_uploads",
+   "section": "import",
+   "group": "Import page",
+   "text": "Your uploads"
+  },
+  {
+   "key": "import.no_file_has_been_uploaded_yet",
+   "section": "import",
+   "group": "Import page",
+   "text": "No file has been uploaded yet."
+  },
+  {
+   "key": "import.file",
+   "section": "import",
+   "group": "Import page",
+   "text": "File"
+  },
+  {
+   "key": "import.uploaded",
+   "section": "import",
+   "group": "Import page",
+   "text": "Uploaded"
+  },
+  {
+   "key": "import.result",
+   "section": "import",
+   "group": "Import page",
+   "text": "Result"
+  },
+  {
+   "key": "import.added_as_new_products",
+   "section": "import",
+   "group": "Import page",
+   "text": "Added as new products"
+  },
+  {
+   "key": "import.added_updated_unchanged",
+   "section": "import",
+   "group": "Import page",
+   "text": "{created} added, {updated} updated, {unchanged} unchanged"
+  },
+  {
+   "key": "import.not_imported_2",
+   "section": "import",
+   "group": "Import page",
+   "text": ", {count} not imported"
+  },
+  {
+   "key": "earnings.earnings_setu_store_vendor_portal",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "Earnings · Setu Store vendor portal"
+  },
+  {
+   "key": "earnings.what_you_earn_from_your_setu_store",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "What you earn from your Setu Store sales after Setu Store's commission."
+  },
+  {
+   "key": "earnings.your_commission",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "Your commission"
+  },
+  {
+   "key": "earnings.setu_store_takes",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "Setu Store takes"
+  },
+  {
+   "key": "earnings.of_your_sales_after_discounts_and_refunds",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "of your sales after discounts and refunds."
+  },
+  {
+   "key": "earnings.on_orders_placed_before",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "on orders placed before {until}"
+  },
+  {
+   "key": "earnings.on_all_orders",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "on all orders"
+  },
+  {
+   "key": "earnings.on_orders_placed_from_to",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "on orders placed from {from} to {until}"
+  },
+  {
+   "key": "earnings.on_orders_placed_from_onwards",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "on orders placed from {from} onwards"
+  },
+  {
+   "key": "earnings.a_change_of_rate_applies_only_to",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "A change of rate applies only to orders placed after it. Questions about your rate? Contact the Setu Store team."
+  },
+  {
+   "key": "earnings.your_commission_rate_hasnt_been_set_yet",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "Your commission rate hasn't been set yet. Once the Setu Store team sets it, your earnings will show here."
+  },
+  {
+   "key": "earnings.setu_store_commission",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "Setu Store commission"
+  },
+  {
+   "key": "earnings.worked_out_order_by_order",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "Worked out order by order"
+  },
+  {
+   "key": "earnings.before_shipping_and_taxes",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "Before shipping and taxes"
+  },
+  {
+   "key": "earnings.order_has",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "order has"
+  },
+  {
+   "key": "earnings.orders_have",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "orders have"
+  },
+  {
+   "key": "earnings.no_commission_rate_yet_so",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "no commission rate yet, so"
+  },
+  {
+   "key": "earnings.it_isnt",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "it isn't"
+  },
+  {
+   "key": "earnings.they_arent",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "they aren't"
+  },
+  {
+   "key": "earnings.in_you_earn",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "in “You earn”."
+  },
+  {
+   "key": "earnings.by_order",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "By order"
+  },
+  {
+   "key": "earnings.rate",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "Rate"
+  },
+  {
+   "key": "earnings.commission",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "Commission"
+  },
+  {
+   "key": "earnings.total",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "Total"
+  },
+  {
+   "key": "earnings.earnings_by_order",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "Earnings by order"
+  },
+  {
+   "key": "earnings.sales",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "sales {sales} − {commission} ({rate})"
+  },
+  {
+   "key": "earnings.sales_2",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "sales {sales}"
+  },
+  {
+   "key": "earnings.no_orders",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "No orders {period}."
+  },
+  {
+   "key": "earnings.commission_is_worked_out_on_each_orders",
+   "section": "earnings",
+   "group": "Earnings page",
+   "text": "Commission is worked out on each order's sales after discounts and refunds, rounded to the paisa. Cancelled orders have no commission. Shipping, taxes and payouts aren't shown here."
+  },
+  {
+   "key": "reviews.out_of_5_stars",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "{rating} out of 5 stars"
+  },
+  {
+   "key": "reviews.reviews_setu_store_vendor_portal",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "Reviews · Setu Store vendor portal"
+  },
+  {
+   "key": "reviews.what_buyers_say_about_your_brand_only",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "What buyers say about your brand. Only buyers who have received an order from you can leave a review."
+  },
+  {
+   "key": "reviews.no_reviews_yet",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "No reviews yet"
+  },
+  {
+   "key": "reviews.after_an_order_from_you_has_shipped",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "After an order from you has shipped, the buyer can rate your brand. Their reviews will show here."
+  },
+  {
+   "key": "reviews.your_rating",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "Your rating"
+  },
+  {
+   "key": "reviews.out_of_5",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "out of 5"
+  },
+  {
+   "key": "reviews.from",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "From {count}"
+  },
+  {
+   "key": "reviews.no_rating_yet",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "No rating yet"
+  },
+  {
+   "key": "reviews.reviews_by_number_of_stars",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "Reviews by number of stars"
+  },
+  {
+   "key": "reviews.star",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "star"
+  },
+  {
+   "key": "reviews.stars",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "stars"
+  },
+  {
+   "key": "reviews.hidden_by_setu_store_not_counted_in",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "{hidden} hidden by Setu Store, not counted in your rating"
+  },
+  {
+   "key": "reviews.hidden_by_setu_store",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "Hidden by Setu Store"
+  },
+  {
+   "key": "reviews.no_written_review",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "No written review."
+  },
+  {
+   "key": "reviews.about",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "About:"
+  },
+  {
+   "key": "reviews.edited",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "(edited)"
+  },
+  {
+   "key": "reviews.buyers_cant_see_this_review_and_it",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "Buyers can't see this review and it isn't counted in your rating."
+  },
+  {
+   "key": "reviews.reason",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "Reason: {reason}"
+  },
+  {
+   "key": "reviews.newer_reviews",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "Newer reviews"
+  },
+  {
+   "key": "reviews.older_reviews",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "Older reviews"
+  },
+  {
+   "key": "reviews.reviews_cant_be_edited_or_removed_from",
+   "section": "reviews",
+   "group": "Reviews page",
+   "text": "Reviews can't be edited or removed from here. If one breaks the rules or isn't about your order, contact the Setu Store team."
+  },
+  {
+   "key": "account.is_too_large_the_limit_is_mb",
+   "section": "account",
+   "group": "Documents and pictures",
+   "text": "{label} is too large – the limit is {max} MB."
+  },
+  {
+   "key": "account.must_be",
+   "section": "account",
+   "group": "Documents and pictures",
+   "text": "{label} must be {accepts}."
+  },
+  {
+   "key": "account.a_pdf_jpg_or_png",
+   "section": "account",
+   "group": "Documents and pictures",
+   "text": "a PDF, JPG or PNG"
+  },
+  {
+   "key": "account.a_png_jpg_or_webp_image",
+   "section": "account",
+   "group": "Documents and pictures",
+   "text": "a PNG, JPG or WebP image"
+  },
+  {
+   "key": "account.gst_certificate",
+   "section": "account",
+   "group": "Documents and pictures",
+   "text": "GST certificate"
+  },
+  {
+   "key": "account.pdf_jpg_or_png_up_to_5",
+   "section": "account",
+   "group": "Documents and pictures",
+   "text": "PDF, JPG or PNG, up to 5 MB."
+  },
+  {
+   "key": "account.iec_certificate",
+   "section": "account",
+   "group": "Documents and pictures",
+   "text": "IEC certificate"
+  },
+  {
+   "key": "account.import_export_code_certificate_pdf_jpg_or",
+   "section": "account",
+   "group": "Documents and pictures",
+   "text": "Import Export Code certificate. PDF, JPG or PNG, up to 5 MB."
+  },
+  {
+   "key": "account.ad_code_letter",
+   "section": "account",
+   "group": "Documents and pictures",
+   "text": "AD code letter"
+  },
+  {
+   "key": "account.authorised_dealer_code_letter_from_your_bank",
+   "section": "account",
+   "group": "Documents and pictures",
+   "text": "Authorised Dealer code letter from your bank. PDF, JPG or PNG, up to 5 MB."
+  },
+  {
+   "key": "account.brand_logo",
+   "section": "account",
+   "group": "Documents and pictures",
+   "text": "Brand logo"
+  },
+  {
+   "key": "account.shown_as_a_small_circle_beside_your",
+   "section": "account",
+   "group": "Documents and pictures",
+   "text": "Shown as a small circle beside your name on your product pages, so use your symbol rather than the full name and tagline. Square, at least 512 × 512 px. PNG, JPG or WebP, up to 2 MB."
+  },
+  {
+   "key": "account.brand_banner",
+   "section": "account",
+   "group": "Documents and pictures",
+   "text": "Brand banner"
+  },
+  {
+   "key": "account.wide_image_about_1600_500_px_png",
+   "section": "account",
+   "group": "Documents and pictures",
+   "text": "Wide image, about 1600 × 500 px. PNG, JPG or WebP, up to 5 MB."
+  },
+  {
+   "key": "account.company_name",
+   "section": "account",
+   "group": "Field names",
+   "text": "Company name"
+  },
+  {
+   "key": "account.street_address",
+   "section": "account",
+   "group": "Field names",
+   "text": "Street address"
+  },
+  {
+   "key": "account.city",
+   "section": "account",
+   "group": "Field names",
+   "text": "City"
+  },
+  {
+   "key": "account.pin_code",
+   "section": "account",
+   "group": "Field names",
+   "text": "PIN code"
+  },
+  {
+   "key": "account.short_description",
+   "section": "account",
+   "group": "Field names",
+   "text": "Short description"
+  },
+  {
+   "key": "account.minimum_order_value",
+   "section": "account",
+   "group": "Field names",
+   "text": "Minimum order value"
+  },
+  {
+   "key": "account.shopify_store",
+   "section": "account",
+   "group": "Field names",
+   "text": "Shopify store"
+  },
+  {
+   "key": "account.company_name_2",
+   "section": "account",
+   "group": "Field names",
+   "text": "company name"
+  },
+  {
+   "key": "account.business_address",
+   "section": "account",
+   "group": "Field names",
+   "text": "business address"
+  },
+  {
+   "key": "account.minimum_order_value_2",
+   "section": "account",
+   "group": "Field names",
+   "text": "minimum order value"
+  },
+  {
+   "key": "account.processing_time",
+   "section": "account",
+   "group": "Field names",
+   "text": "processing time"
+  },
+  {
+   "key": "account.enter_the_myshopify_com_address_e_g",
+   "section": "account",
+   "group": "Field names",
+   "text": "Enter the .myshopify.com address, e.g. setu-store-20.myshopify.com — not a custom domain. It's shown in your Shopify admin under Settings → Domains."
+  },
+  {
+   "key": "account.enter_both_numbers_for_the_e_g",
+   "section": "account",
+   "group": "Messages",
+   "text": "Enter both numbers for the {what}, e.g. 10 and 15."
+  },
+  {
+   "key": "account.enter_whole_numbers_of_days_e_g",
+   "section": "account",
+   "group": "Messages",
+   "text": "Enter whole numbers of days, e.g. 10 and 15."
+  },
+  {
+   "key": "account.the_second_number_cant_be_smaller_than",
+   "section": "account",
+   "group": "Messages",
+   "text": "The second number can't be smaller than the first."
+  },
+  {
+   "key": "account.keep_it_to_days_or_fewer",
+   "section": "account",
+   "group": "Messages",
+   "text": "Keep it to {max} days or fewer."
+  },
+  {
+   "key": "account.enter_at_least_1_day",
+   "section": "account",
+   "group": "Messages",
+   "text": "Enter at least 1 day."
+  },
+  {
+   "key": "account.1_day",
+   "section": "account",
+   "group": "Messages",
+   "text": "1 day"
+  },
+  {
+   "key": "account.days",
+   "section": "account",
+   "group": "Messages",
+   "text": "{days} days"
+  },
+  {
+   "key": "account.days_2",
+   "section": "account",
+   "group": "Messages",
+   "text": "{min}–{max} days"
+  },
+  {
+   "key": "account.your_access_doesnt_allow_this_ask_your",
+   "section": "account",
+   "group": "Messages",
+   "text": "Your access doesn't allow this. Ask your account owner."
+  },
+  {
+   "key": "account.keep_it_to_characters",
+   "section": "account",
+   "group": "Messages",
+   "text": "Keep it to {max} characters."
+  },
+  {
+   "key": "account.enter_your_minimum_order_value_in_rupees",
+   "section": "account",
+   "group": "Messages",
+   "text": "Enter your minimum order value in rupees."
+  },
+  {
+   "key": "account.enter_an_amount_in_rupees_e_g",
+   "section": "account",
+   "group": "Messages",
+   "text": "Enter an amount in rupees, e.g. 5000."
+  },
+  {
+   "key": "account.enter_how_many_days_you_need_to",
+   "section": "account",
+   "group": "Messages",
+   "text": "Enter how many days you need to make or ready an order, e.g. 10 and 15."
+  },
+  {
+   "key": "account.enter_your_registered_company_name",
+   "section": "account",
+   "group": "Messages",
+   "text": "Enter your registered company name."
+  },
+  {
+   "key": "account.enter_your_street_address",
+   "section": "account",
+   "group": "Messages",
+   "text": "Enter your street address."
+  },
+  {
+   "key": "account.enter_your_city",
+   "section": "account",
+   "group": "Messages",
+   "text": "Enter your city."
+  },
+  {
+   "key": "account.enter_your_state",
+   "section": "account",
+   "group": "Messages",
+   "text": "Enter your state."
+  },
+  {
+   "key": "account.enter_your_pin_code",
+   "section": "account",
+   "group": "Messages",
+   "text": "Enter your PIN code."
+  },
+  {
+   "key": "account.a_pin_code_has_6_digits_e",
+   "section": "account",
+   "group": "Messages",
+   "text": "A PIN code has 6 digits, e.g. 141001."
+  },
+  {
+   "key": "account.check_the_highlighted_fields",
+   "section": "account",
+   "group": "Messages",
+   "text": "Check the highlighted fields."
+  },
+  {
+   "key": "account.nothing_has_changed_from_your_current_details",
+   "section": "account",
+   "group": "Messages",
+   "text": "Nothing has changed from your current details."
+  },
+  {
+   "key": "account.theres_no_change_waiting_for_approval",
+   "section": "account",
+   "group": "Messages",
+   "text": "There's no change waiting for approval."
+  },
+  {
+   "key": "account.is_already_on_your_team",
+   "section": "account",
+   "group": "Messages",
+   "text": "{email} is already on your team."
+  },
+  {
+   "key": "account.already_has_a_setu_store_vendor_account",
+   "section": "account",
+   "group": "Messages",
+   "text": "{email} already has a Setu Store vendor account. Each email can belong to one vendor only."
+  },
+  {
+   "key": "account.that_person_isnt_on_your_staff",
+   "section": "account",
+   "group": "Messages",
+   "text": "That person isn't on your staff."
+  },
+  {
+   "key": "account.only_the_setu_store_team_can_activate",
+   "section": "account",
+   "group": "Messages",
+   "text": "Only the Setu Store team can activate this person."
+  },
+  {
+   "key": "account.nothing_to_change",
+   "section": "account",
+   "group": "Messages",
+   "text": "Nothing to change."
+  },
+  {
+   "key": "account.keep_each_one_to_characters_or_fewer",
+   "section": "account",
+   "group": "Messages",
+   "text": "Keep each one to {max} characters or fewer. “{value}” is too long."
+  },
+  {
+   "key": "account.use_plain_words_only_without_links_or",
+   "section": "account",
+   "group": "Messages",
+   "text": "Use plain words only, without links or symbols. Check “{odd}”."
+  },
+  {
+   "key": "account.choose_up_to_you_have",
+   "section": "account",
+   "group": "Messages",
+   "text": "Choose up to {max}. You have {count}."
+  },
+  {
+   "key": "account.those_files_are_too_large_together_keep",
+   "section": "account",
+   "group": "My brand",
+   "text": "Those files are too large together – keep the total under {max} MB."
+  },
+  {
+   "key": "account.my_brand_setu_store_vendor_portal",
+   "section": "account",
+   "group": "My brand",
+   "text": "My brand · Setu Store vendor portal"
+  },
+  {
+   "key": "account.your_details_are_saved",
+   "section": "account",
+   "group": "My brand",
+   "text": "Your details are saved."
+  },
+  {
+   "key": "account.brand_details_saved",
+   "section": "account",
+   "group": "My brand",
+   "text": "Brand details saved."
+  },
+  {
+   "key": "account.sent_to_the_setu_store_team_your",
+   "section": "account",
+   "group": "My brand",
+   "text": "Sent to the Setu Store team. Your current details stay in place until they approve the change."
+  },
+  {
+   "key": "account.change_request_withdrawn_your_details_are_as",
+   "section": "account",
+   "group": "My brand",
+   "text": "Change request withdrawn. Your details are as before."
+  },
+  {
+   "key": "account.required_not_added_yet",
+   "section": "account",
+   "group": "My brand",
+   "text": "Required – not added yet"
+  },
+  {
+   "key": "account.not_added_yet",
+   "section": "account",
+   "group": "My brand",
+   "text": "Not added yet"
+  },
+  {
+   "key": "account.the_vendors_seller_business_and_brand_details",
+   "section": "account",
+   "group": "My brand",
+   "text": "The vendor's seller, business and brand details, as they see them."
+  },
+  {
+   "key": "account.your_seller_business_and_brand_details_business",
+   "section": "account",
+   "group": "My brand",
+   "text": "Your seller, business and brand details. Business details are checked by the Setu Store team before they change."
+  },
+  {
+   "key": "account.you_have_view_only_access_to_the",
+   "section": "account",
+   "group": "My brand",
+   "text": "You have view-only access to the business and brand details. Ask your account owner if something needs changing."
+  },
+  {
+   "key": "account.manage_your_team",
+   "section": "account",
+   "group": "My brand",
+   "text": "Manage your team"
+  },
+  {
+   "key": "account.to_complete_your_profile_add_your",
+   "section": "account",
+   "group": "My brand",
+   "text": "To complete your profile, add your"
+  },
+  {
+   "key": "account.details_waiting_for_approval_count_once_theyre",
+   "section": "account",
+   "group": "My brand",
+   "text": "(Details waiting for approval count once they're approved.)"
+  },
+  {
+   "key": "account.seller_details",
+   "section": "account",
+   "group": "My brand",
+   "text": "Seller details"
+  },
+  {
+   "key": "account.your_own_details_everyone_on_your_team",
+   "section": "account",
+   "group": "My brand",
+   "text": "Your own details. Everyone on your team has their own."
+  },
+  {
+   "key": "account.your_own_name_as_the_person_who",
+   "section": "account",
+   "group": "My brand",
+   "text": "Your own name, as the person who runs this account."
+  },
+  {
+   "key": "account.cant_be_changed",
+   "section": "account",
+   "group": "My brand",
+   "text": "· can't be changed"
+  },
+  {
+   "key": "account.change_password",
+   "section": "account",
+   "group": "My brand",
+   "text": "Change password"
+  },
+  {
+   "key": "account.role",
+   "section": "account",
+   "group": "My brand",
+   "text": "Role"
+  },
+  {
+   "key": "account.owner_full_access",
+   "section": "account",
+   "group": "My brand",
+   "text": "Owner – full access"
+  },
+  {
+   "key": "account.staff_view_and_edit",
+   "section": "account",
+   "group": "My brand",
+   "text": "Staff – view and edit"
+  },
+  {
+   "key": "account.staff_view_only",
+   "section": "account",
+   "group": "My brand",
+   "text": "Staff – view only"
+  },
+  {
+   "key": "account.changes_need_approval_from_the_setu_store",
+   "section": "account",
+   "group": "My brand",
+   "text": "Changes need approval from the Setu Store team."
+  },
+  {
+   "key": "account.edit_request",
+   "section": "account",
+   "group": "My brand",
+   "text": "Edit request"
+  },
+  {
+   "key": "account.request_a_change",
+   "section": "account",
+   "group": "My brand",
+   "text": "Request a change"
+  },
+  {
+   "key": "account.add_details",
+   "section": "account",
+   "group": "My brand",
+   "text": "Add details"
+  },
+  {
+   "key": "account.by",
+   "section": "account",
+   "group": "My brand",
+   "text": "by {person}"
+  },
+  {
+   "key": "account.detail",
+   "section": "account",
+   "group": "My brand",
+   "text": "Detail"
+  },
+  {
+   "key": "account.now",
+   "section": "account",
+   "group": "My brand",
+   "text": "Now"
+  },
+  {
+   "key": "account.requested",
+   "section": "account",
+   "group": "My brand",
+   "text": "Requested"
+  },
+  {
+   "key": "account.withdraw_request",
+   "section": "account",
+   "group": "My brand",
+   "text": "Withdraw request"
+  },
+  {
+   "key": "account.your_change_from",
+   "section": "account",
+   "group": "My brand",
+   "text": "Your change from"
+  },
+  {
+   "key": "account.wasnt_approved",
+   "section": "account",
+   "group": "My brand",
+   "text": "wasn't approved"
+  },
+  {
+   "key": "account.your_current_details_stay_in_place_until",
+   "section": "account",
+   "group": "My brand",
+   "text": "Your current details stay in place until the Setu Store team approves."
+  },
+  {
+   "key": "account.sending_this_replaces_your_earlier_request_files",
+   "section": "account",
+   "group": "My brand",
+   "text": "Sending this replaces your earlier request; files you sent with it are kept unless you choose new ones."
+  },
+  {
+   "key": "account.the_name_customers_see_on_setu_store",
+   "section": "account",
+   "group": "My brand",
+   "text": "The name customers see on Setu Store."
+  },
+  {
+   "key": "account.your_registered_company_name_as_on_your",
+   "section": "account",
+   "group": "My brand",
+   "text": "Your registered company name, as on your GST certificate. It can be the same as your brand name."
+  },
+  {
+   "key": "account.address",
+   "section": "account",
+   "group": "My brand",
+   "text": "Address"
+  },
+  {
+   "key": "account.send_for_approval",
+   "section": "account",
+   "group": "My brand",
+   "text": "Send for approval"
+  },
+  {
+   "key": "account.brand_details",
+   "section": "account",
+   "group": "My brand",
+   "text": "Brand details"
+  },
+  {
+   "key": "account.how_retailers_see_your_brand_on_setu",
+   "section": "account",
+   "group": "My brand",
+   "text": "How retailers see your brand on Setu Store. Changes show straight away."
+  },
+  {
+   "key": "account.one_line_about_your_brand_product_pages",
+   "section": "account",
+   "group": "My brand",
+   "text": "One line about your brand. Product pages show it in the \"about the seller\" part when you have no full description. Up to {max} characters."
+  },
+  {
+   "key": "account.brand_values",
+   "section": "account",
+   "group": "My brand",
+   "text": "Brand values"
+  },
+  {
+   "key": "account.up_to_short_tags_that_say_what",
+   "section": "account",
+   "group": "My brand",
+   "text": "Up to {max} short tags that say what your brand stands for, shown under your name on your seller page. Tap to choose, or type your own, separated by commas."
+  },
+  {
+   "key": "account.a_few_sentences_what_you_make_how",
+   "section": "account",
+   "group": "My brand",
+   "text": "A few sentences: what you make, how, and what makes it yours. Shown under Brand details on your product pages."
+  },
+  {
+   "key": "account.minimum_order_value_3",
+   "section": "account",
+   "group": "My brand",
+   "text": "Minimum order value (₹)"
+  },
+  {
+   "key": "account.the_smallest_order_a_retailer_can_place",
+   "section": "account",
+   "group": "My brand",
+   "text": "The smallest order a retailer can place with you, in rupees. Shown as “Min” beside your name and applied in the cart."
+  },
+  {
+   "key": "account.how_many_days_you_need_to_make",
+   "section": "account",
+   "group": "My brand",
+   "text": "How many days you need to make or ready an order before it ships, as a range, e.g. 10 to 15. Your seller page uses it, with the delivery time, to show buyers the dates their order will arrive."
+  },
+  {
+   "key": "account.your_shopify_store_if_you_have_one",
+   "section": "account",
+   "group": "My brand",
+   "text": "Your Shopify store (if you have one)"
+  },
+  {
+   "key": "account.your_own_stores_myshopify_com_address_its",
+   "section": "account",
+   "group": "My brand",
+   "text": "Your own store's .myshopify.com address — it's in your Shopify admin under Settings → Domains. Setu Store uses it to keep your stock here in step with your store, so you never update quantities twice. Never shown to buyers."
+  },
+  {
+   "key": "account.save_brand_details",
+   "section": "account",
+   "group": "My brand",
+   "text": "Save brand details"
+  },
+  {
+   "key": "account.banner",
+   "section": "account",
+   "group": "My brand",
+   "text": "{displayName} banner"
+  },
+  {
+   "key": "account.logo",
+   "section": "account",
+   "group": "My brand",
+   "text": "{displayName} logo"
+  },
+  {
+   "key": "account.your_shopify_store",
+   "section": "account",
+   "group": "My brand",
+   "text": "Your Shopify store"
+  },
+  {
+   "key": "account.invite_sent_to",
+   "section": "account",
+   "group": "Team",
+   "text": "Invite sent to {email}."
+  },
+  {
+   "key": "account.was_added_but_the_invite_email_couldnt",
+   "section": "account",
+   "group": "Team",
+   "text": "{email} was added, but the invite email couldn't be sent. They can use “Forgot password” on the sign-in page to set a password."
+  },
+  {
+   "key": "account.access_updated",
+   "section": "account",
+   "group": "Team",
+   "text": "Access updated."
+  },
+  {
+   "key": "account.deactivated_theyve_been_signed_out",
+   "section": "account",
+   "group": "Team",
+   "text": "Deactivated – they've been signed out."
+  },
+  {
+   "key": "account.reactivated",
+   "section": "account",
+   "group": "Team",
+   "text": "Reactivated."
+  },
+  {
+   "key": "account.removed_from_your_team",
+   "section": "account",
+   "group": "Team",
+   "text": "Removed from your team."
+  },
+  {
+   "key": "account.team_setu_store_vendor_portal",
+   "section": "account",
+   "group": "Team",
+   "text": "Team · Setu Store vendor portal"
+  },
+  {
+   "key": "account.invited",
+   "section": "account",
+   "group": "Team",
+   "text": "Invited"
+  },
+  {
+   "key": "account.deactivated",
+   "section": "account",
+   "group": "Team",
+   "text": "Deactivated"
+  },
+  {
+   "key": "account.declined",
+   "section": "account",
+   "group": "Team",
+   "text": "Declined"
+  },
+  {
+   "key": "account.never",
+   "section": "account",
+   "group": "Team",
+   "text": "Never"
+  },
+  {
+   "key": "account.people_who_can_sign_in_for_staff",
+   "section": "account",
+   "group": "Team",
+   "text": "People who can sign in for {brand}. Staff never manage other people; only owners can."
+  },
+  {
+   "key": "account.people",
+   "section": "account",
+   "group": "Team",
+   "text": "People"
+  },
+  {
+   "key": "account.you",
+   "section": "account",
+   "group": "Team",
+   "text": "(you)"
+  },
+  {
+   "key": "account.last_signed_in",
+   "section": "account",
+   "group": "Team",
+   "text": "Last signed in: {when}"
+  },
+  {
+   "key": "account.owner",
+   "section": "account",
+   "group": "Team",
+   "text": "Owner"
+  },
+  {
+   "key": "account.full_access",
+   "section": "account",
+   "group": "Team",
+   "text": "Full access"
+  },
+  {
+   "key": "account.staff_access",
+   "section": "account",
+   "group": "Team",
+   "text": "Staff access"
+  },
+  {
+   "key": "account.view_only",
+   "section": "account",
+   "group": "Team",
+   "text": "View only"
+  },
+  {
+   "key": "account.view_and_edit",
+   "section": "account",
+   "group": "Team",
+   "text": "View and edit"
+  },
+  {
+   "key": "account.reactivate",
+   "section": "account",
+   "group": "Team",
+   "text": "Reactivate"
+  },
+  {
+   "key": "account.deactivate",
+   "section": "account",
+   "group": "Team",
+   "text": "Deactivate"
+  },
+  {
+   "key": "account.remove_from_your_team",
+   "section": "account",
+   "group": "Team",
+   "text": "Remove {email} from your team?"
+  },
+  {
+   "key": "account.add_a_staff_member",
+   "section": "account",
+   "group": "Team",
+   "text": "Add a staff member"
+  },
+  {
+   "key": "account.well_email_them_a_link_to_set",
+   "section": "account",
+   "group": "Team",
+   "text": "We'll email them a link to set their password."
+  },
+  {
+   "key": "account.name",
+   "section": "account",
+   "group": "Team",
+   "text": "Name"
+  },
+  {
+   "key": "account.access",
+   "section": "account",
+   "group": "Team",
+   "text": "Access"
+  },
+  {
+   "key": "account.sees_orders_the_pick_list_and_brand",
+   "section": "account",
+   "group": "Team",
+   "text": "Sees orders, the pick list and brand details. Can't change anything."
+  },
+  {
+   "key": "account.can_also_edit_brand_details_and_send",
+   "section": "account",
+   "group": "Team",
+   "text": "Can also edit brand details and send business changes for approval."
+  },
+  {
+   "key": "account.adding",
+   "section": "account",
+   "group": "Team",
+   "text": "Adding…"
+  },
+  {
+   "key": "account.add_and_send_invite",
+   "section": "account",
+   "group": "Team",
+   "text": "Add and send invite"
+  },
+  {
+   "key": "signin.use_at_least_characters",
+   "section": "signin",
+   "group": "Messages",
+   "text": "Use at least {min} characters."
+  },
+  {
+   "key": "signin.that_password_is_too_long",
+   "section": "signin",
+   "group": "Messages",
+   "text": "That password is too long."
+  },
+  {
+   "key": "signin.use_letters_as_well_as_numbers",
+   "section": "signin",
+   "group": "Messages",
+   "text": "Use letters as well as numbers."
+  },
+  {
+   "key": "signin.that_password_is_too_easy_to_guess",
+   "section": "signin",
+   "group": "Messages",
+   "text": "That password is too easy to guess."
+  },
+  {
+   "key": "signin.dont_use_your_email_name_in_the",
+   "section": "signin",
+   "group": "Messages",
+   "text": "Don't use your email name in the password."
+  },
+  {
+   "key": "signin.the_seller_terms_and_conditions_were_updated",
+   "section": "signin",
+   "group": "Messages",
+   "text": "The Seller Terms and Conditions were updated while you were filling this in. Please read the new version and accept it."
+  },
+  {
+   "key": "signin.please_read_and_accept_the_seller_terms",
+   "section": "signin",
+   "group": "Messages",
+   "text": "Please read and accept the Seller Terms and Conditions to create your account."
+  },
+  {
+   "key": "signin.too_many_sign_ups_from_this_network",
+   "section": "signin",
+   "group": "Messages",
+   "text": "Too many sign-ups from this network. Please try again later."
+  },
+  {
+   "key": "signin.an_account_with_this_email_already_exists",
+   "section": "signin",
+   "group": "Messages",
+   "text": "An account with this email already exists. Sign in, or use “Forgot password”."
+  },
+  {
+   "key": "signin.this_link_has_expired_or_was_already",
+   "section": "signin",
+   "group": "Messages",
+   "text": "This link has expired or was already used. Ask for a new one."
+  },
+  {
+   "key": "signin.please_tick_im_not_a_robot_and",
+   "section": "signin",
+   "group": "Messages",
+   "text": "Please tick \"I'm not a robot\" and try again."
+  },
+  {
+   "key": "signin.we_couldnt_confirm_youre_not_a_robot",
+   "section": "signin",
+   "group": "Messages",
+   "text": "We couldn't confirm you're not a robot. Please reload the page and try again."
+  },
+  {
+   "key": "signin.reset_password_setu_store_vendor_portal",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "Reset password · Setu Store vendor portal"
+  },
+  {
+   "key": "signin.the_email_couldnt_be_sent_just_now",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "The email couldn't be sent just now. Try again in a few minutes."
+  },
+  {
+   "key": "signin.check_your_email",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "Check your email"
+  },
+  {
+   "key": "signin.if",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "If"
+  },
+  {
+   "key": "signin.has_an_account_a_link_to_choose",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "has an account, a link to choose a new password is on its way. It works once and expires in 30 minutes."
+  },
+  {
+   "key": "signin.no_email_after_a_few_minutes_check",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "No email after a few minutes? Check your spam folder, or"
+  },
+  {
+   "key": "signin.ask_for_another_link",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "ask for another link"
+  },
+  {
+   "key": "signin.back_to_sign_in",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "Back to sign in"
+  },
+  {
+   "key": "signin.forgot_your_password",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "Forgot your password?"
+  },
+  {
+   "key": "signin.enter_the_email_you_sign_in_with",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "Enter the email you sign in with and we'll send you a link to choose a new one."
+  },
+  {
+   "key": "signin.send_reset_link",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "Send reset link"
+  },
+  {
+   "key": "signin.sign_in_setu_store_vendor_portal",
+   "section": "signin",
+   "group": "Sign in",
+   "text": "Sign in · Setu Store vendor portal"
+  },
+  {
+   "key": "signin.too_many_tries_wait_15_minutes_or",
+   "section": "signin",
+   "group": "Sign in",
+   "text": "Too many tries. Wait 15 minutes, or reset your password."
+  },
+  {
+   "key": "signin.that_email_and_password_dont_match_an",
+   "section": "signin",
+   "group": "Sign in",
+   "text": "That email and password don't match an account."
+  },
+  {
+   "key": "signin.your_password_is_set_sign_in_to",
+   "section": "signin",
+   "group": "Sign in",
+   "text": "Your password is set. Sign in to get started."
+  },
+  {
+   "key": "signin.your_password_has_been_changed_sign_in",
+   "section": "signin",
+   "group": "Sign in",
+   "text": "Your password has been changed. Sign in with the new one."
+  },
+  {
+   "key": "signin.forgot_password",
+   "section": "signin",
+   "group": "Sign in",
+   "text": "Forgot password?"
+  },
+  {
+   "key": "signin.signing_in",
+   "section": "signin",
+   "group": "Sign in",
+   "text": "Signing in…"
+  },
+  {
+   "key": "signin.sign_in",
+   "section": "signin",
+   "group": "Sign in",
+   "text": "Sign in"
+  },
+  {
+   "key": "signin.new_to_setu_store_or_invited_by",
+   "section": "signin",
+   "group": "Sign in",
+   "text": "New to Setu Store, or invited by the Setu Store team?"
+  },
+  {
+   "key": "signin.create_your_account",
+   "section": "signin",
+   "group": "Sign in",
+   "text": "Create your account"
+  },
+  {
+   "key": "signin.account_under_review_setu_store_vendor_portal",
+   "section": "signin",
+   "group": "Account under review",
+   "text": "Account under review · Setu Store vendor portal"
+  },
+  {
+   "key": "signin.s_account_is_under_review",
+   "section": "signin",
+   "group": "Account under review",
+   "text": "{brand}'s account is under review"
+  },
+  {
+   "key": "signin.the_setu_store_team_is_reviewing_s",
+   "section": "signin",
+   "group": "Account under review",
+   "text": "The Setu Store team is reviewing {brand}'s seller account. Your orders and brand details will be back here as soon as they approve it."
+  },
+  {
+   "key": "signin.signed_in_as",
+   "section": "signin",
+   "group": "Account under review",
+   "text": "Signed in as"
+  },
+  {
+   "key": "signin.under_review",
+   "section": "signin",
+   "group": "Account under review",
+   "text": "Under review"
+  },
+  {
+   "key": "signin.you_dont_need_to_do_anything_questions",
+   "section": "signin",
+   "group": "Account under review",
+   "text": "You don't need to do anything. Questions? Contact the Setu Store team."
+  },
+  {
+   "key": "signin.thanks_were_reviewing_your_account",
+   "section": "signin",
+   "group": "Account under review",
+   "text": "Thanks, {name}. We're reviewing your account."
+  },
+  {
+   "key": "signin.were_reviewing_your_account",
+   "section": "signin",
+   "group": "Account under review",
+   "text": "We're reviewing your account."
+  },
+  {
+   "key": "signin.the_setu_store_team_is_checking_your",
+   "section": "signin",
+   "group": "Account under review",
+   "text": "The Setu Store team is checking your account. Once they approve it and link it to your products, your orders will appear here, and you can add your business and brand details on My brand."
+  },
+  {
+   "key": "signin.you_dont_need_to_do_anything_else",
+   "section": "signin",
+   "group": "Account under review",
+   "text": "You don't need to do anything else. Questions? Contact the Setu Store team."
+  },
+  {
+   "key": "signin.choose_a_new_password_setu_store_vendor",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "Choose a new password · Setu Store vendor portal"
+  },
+  {
+   "key": "signin.the_two_passwords_dont_match",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "The two passwords don't match."
+  },
+  {
+   "key": "signin.this_link_has_expired",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "This link has expired"
+  },
+  {
+   "key": "signin.links_work_once_reset_links_expire_after",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "Links work once. Reset links expire after 30 minutes, invite links after 7 days. Ask for a new one with the email you were invited with."
+  },
+  {
+   "key": "signin.send_a_new_link",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "Send a new link"
+  },
+  {
+   "key": "signin.welcome_choose_your_password",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "Welcome – choose your password"
+  },
+  {
+   "key": "signin.choose_a_new_password",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "Choose a new password"
+  },
+  {
+   "key": "signin.youll_sign_in_as",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "You'll sign in as"
+  },
+  {
+   "key": "signin.once_your_password_is_set_sign_in",
+   "section": "signin",
+   "group": "Passwords",
+   "text": ". Once your password is set, sign in to see your team's orders."
+  },
+  {
+   "key": "signin.youll_be_signed_out_on_every_device",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "You'll be signed out on every device, then you can sign in with the new password."
+  },
+  {
+   "key": "signin.new_password",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "New password"
+  },
+  {
+   "key": "signin.at_least_characters_with_letters_as_well",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "At least {min} characters, with letters as well as numbers."
+  },
+  {
+   "key": "signin.confirm_new_password",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "Confirm new password"
+  },
+  {
+   "key": "signin.set_password",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "Set password"
+  },
+  {
+   "key": "signin.save_new_password",
+   "section": "signin",
+   "group": "Passwords",
+   "text": "Save new password"
+  },
+  {
+   "key": "signin.create_your_account_setu_store_vendor_portal",
+   "section": "signin",
+   "group": "Registration",
+   "text": "Create your account · Setu Store vendor portal"
+  },
+  {
+   "key": "signin.please_check_the_highlighted_fields",
+   "section": "signin",
+   "group": "Registration",
+   "text": "Please check the highlighted fields."
+  },
+  {
+   "key": "signin.your_own_full_name",
+   "section": "signin",
+   "group": "Registration",
+   "text": "Your own full name."
+  },
+  {
+   "key": "signin.the_name_customers_will_see_it_can",
+   "section": "signin",
+   "group": "Registration",
+   "text": "The name customers will see. It can be the same as your registered company name."
+  },
+  {
+   "key": "signin.creating_your_account",
+   "section": "signin",
+   "group": "Registration",
+   "text": "Creating your account…"
+  },
+  {
+   "key": "signin.create_account",
+   "section": "signin",
+   "group": "Registration",
+   "text": "Create account"
+  },
+  {
+   "key": "signin.if_the_setu_store_team_invited_your",
+   "section": "signin",
+   "group": "Registration",
+   "text": "If the Setu Store team invited your email, you'll go straight to your orders. Otherwise the team will review your account first."
+  },
+  {
+   "key": "signin.already_have_an_account",
+   "section": "signin",
+   "group": "Registration",
+   "text": "Already have an account?"
+  },
+  {
+   "key": "signin.setu_store",
+   "section": "signin",
+   "group": "Seller terms",
+   "text": "{title} · Setu Store"
+  },
+  {
+   "key": "signin.seller_terms",
+   "section": "signin",
+   "group": "Seller terms",
+   "text": "Seller terms"
+  },
+  {
+   "key": "signin.seller_terms_and_conditions",
+   "section": "signin",
+   "group": "Seller terms",
+   "text": "Seller Terms and Conditions"
+  },
+  {
+   "key": "signin.setu_store_hasnt_published_its_seller_terms",
+   "section": "signin",
+   "group": "Seller terms",
+   "text": "Setu Store hasn't published its seller terms yet."
+  },
+  {
+   "key": "signin.go_to_sign_in",
+   "section": "signin",
+   "group": "Seller terms",
+   "text": "Go to sign in"
+  },
+  {
+   "key": "signin.seller_terms_setu_store_vendor_portal",
+   "section": "signin",
+   "group": "Seller terms",
+   "text": "Seller terms · Setu Store vendor portal"
+  },
+  {
+   "key": "signin.tick_the_box_to_accept_the_terms",
+   "section": "signin",
+   "group": "Seller terms",
+   "text": "Tick the box to accept the terms."
+  },
+  {
+   "key": "signin.the_terms_were_updated_a_moment_ago",
+   "section": "signin",
+   "group": "Seller terms",
+   "text": "The terms were updated a moment ago. Please read this version and accept it."
+  },
+  {
+   "key": "signin.setu_store_has_updated_its_seller_terms",
+   "section": "signin",
+   "group": "Seller terms",
+   "text": "Setu Store has updated its seller terms. Please read the new version and accept it to carry on."
+  },
+  {
+   "key": "signin.please_read_setu_stores_seller_terms_and",
+   "section": "signin",
+   "group": "Seller terms",
+   "text": "Please read Setu Store's seller terms and accept them to carry on."
+  },
+  {
+   "key": "signin.i_have_read_and_accept_these_terms",
+   "section": "signin",
+   "group": "Seller terms",
+   "text": "I have read and accept these terms"
+  },
+  {
+   "key": "signin.accept_and_continue",
+   "section": "signin",
+   "group": "Seller terms",
+   "text": "Accept and continue"
+  },
+  {
+   "key": "signin.team_view_setu_store_vendor_portal",
+   "section": "signin",
+   "group": "Team view link",
+   "text": "Team view · Setu Store vendor portal"
+  },
+  {
+   "key": "signin.this_team_view_link_has_expired",
+   "section": "signin",
+   "group": "Team view link",
+   "text": "This team-view link has expired"
+  },
+  {
+   "key": "signin.links_from_shopify_admin_work_once_for",
+   "section": "signin",
+   "group": "Team view link",
+   "text": "Links from Shopify admin work once, for 60 seconds. Go back to the vendor's page in the Setu Store Seller Panel app and choose “View portal as this vendor” again."
+  },
+  {
+   "key": "signin.vendors_sign_in_on_the",
+   "section": "signin",
+   "group": "Team view link",
+   "text": "Vendors sign in on the"
+  },
+  {
+   "key": "signin.sign_in_page",
+   "section": "signin",
+   "group": "Team view link",
+   "text": "sign-in page"
+  },
+  {
+   "key": "shared.enter_your_name",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Enter your name."
+  },
+  {
+   "key": "shared.enter_a_valid_email_address",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Enter a valid email address."
+  },
+  {
+   "key": "shared.enter_a_phone_number_with_at_least",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Enter a phone number with at least 8 digits."
+  },
+  {
+   "key": "shared.enter_your_brand_name",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Enter your brand name."
+  },
+  {
+   "key": "shared.order",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "order"
+  },
+  {
+   "key": "shared.orders",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "orders"
+  },
+  {
+   "key": "shared.period",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Period"
+  },
+  {
+   "key": "shared.orders_2",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Orders"
+  },
+  {
+   "key": "shared.sales",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Sales"
+  },
+  {
+   "key": "shared.setu_store",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "Setu Store"
+  },
+  {
+   "key": "shared.vendor_portal",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "Vendor portal"
+  },
+  {
+   "key": "shared.version_in_effect_from",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "Version {version}, in effect from {termsDate}"
+  },
+  {
+   "key": "shared.sections_of_these_terms",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "Sections of these terms"
+  },
+  {
+   "key": "shared.in_these_terms",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "In these terms"
+  },
+  {
+   "key": "shared.i_have_read_and_accept_the",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "I have read and accept the"
+  },
+  {
+   "key": "shared.close_the_terms",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "Close the terms"
+  },
+  {
+   "key": "shared.the_terms",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "The terms"
+  },
+  {
+   "key": "shared.open_on_its_own_page",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "Open on its own page"
+  },
+  {
+   "key": "shared.close",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "Close"
+  },
+  {
+   "key": "shared.i_accept_these_terms",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "I accept these terms"
+  },
+  {
+   "key": "shared.optional",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "(optional)"
+  },
+  {
+   "key": "shared.hide",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "Hide"
+  },
+  {
+   "key": "shared.show",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Show"
+  },
+  {
+   "key": "shared.from_in_days",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "from, in days"
+  },
+  {
+   "key": "shared.to",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "to"
+  },
+  {
+   "key": "shared.to_in_days",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "to, in days"
+  },
+  {
+   "key": "shared.days",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "days"
+  },
+  {
+   "key": "shared.e_g_women_owned_eco_friendly",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "e.g. Women owned, Eco-friendly"
+  },
+  {
+   "key": "shared.common_tap_to_add_or_remove",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "Common {label}: tap to add or remove"
+  },
+  {
+   "key": "shared.of_chosen",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "{count} of {max} chosen."
+  },
+  {
+   "key": "shared.testing_only",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "Testing only. {text}"
+  },
+  {
+   "key": "shared.testing_only_2",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "Testing only."
+  },
+  {
+   "key": "shared.here_is_the_mail_that_would_have",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "Here is the mail that would have been sent (“"
+  },
+  {
+   "key": "shared.open_the_link_from_the_mail",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "Open the link from the mail"
+  },
+  {
+   "key": "shared.to_ship",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "To ship"
+  },
+  {
+   "key": "shared.partly_shipped",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "Partly shipped"
+  },
+  {
+   "key": "shared.shipped",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Shipped"
+  },
+  {
+   "key": "shared.refunded",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Refunded"
+  },
+  {
+   "key": "shared.cancelled",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Cancelled"
+  },
+  {
+   "key": "shared.active",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Active"
+  },
+  {
+   "key": "shared.draft",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Draft"
+  },
+  {
+   "key": "shared.unlisted",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Unlisted"
+  },
+  {
+   "key": "shared.requires_approval",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Requires approval"
+  },
+  {
+   "key": "shared.disapproved",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Disapproved"
+  },
+  {
+   "key": "shared.archived",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Archived"
+  },
+  {
+   "key": "shared.current",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "Current:"
+  },
+  {
+   "key": "shared.remove",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Remove"
+  },
+  {
+   "key": "shared.choose_a_file_only_if_you_want",
+   "section": "shared",
+   "group": "Form parts and statuses",
+   "text": "Choose a file only if you want to replace it."
+  },
+  {
+   "key": "shared.no_change",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "No change"
+  },
+  {
+   "key": "shared.save",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Save"
+  },
+  {
+   "key": "shared.products",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Products"
+  },
+  {
+   "key": "shared.product",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Product"
+  },
+  {
+   "key": "shared.description",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Description"
+  },
+  {
+   "key": "shared.price",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Price (₹)"
+  },
+  {
+   "key": "shared.msrp",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "MSRP (₹)"
+  },
+  {
+   "key": "shared.sku",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "SKU"
+  },
+  {
+   "key": "shared.barcode",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Barcode"
+  },
+  {
+   "key": "shared.stock",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Stock"
+  },
+  {
+   "key": "shared.price_2",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Price"
+  },
+  {
+   "key": "shared.country_of_origin",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Country of origin"
+  },
+  {
+   "key": "shared.not_set",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Not set"
+  },
+  {
+   "key": "shared.hs_code",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "HS code"
+  },
+  {
+   "key": "shared.product_type",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Product type"
+  },
+  {
+   "key": "shared.vendor",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Vendor"
+  },
+  {
+   "key": "shared.tags",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Tags"
+  },
+  {
+   "key": "shared.product_title",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Product title"
+  },
+  {
+   "key": "shared.saving",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Saving…"
+  },
+  {
+   "key": "shared.add",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Add"
+  },
+  {
+   "key": "shared.uploading",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Uploading…"
+  },
+  {
+   "key": "shared.seo_title",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "SEO title"
+  },
+  {
+   "key": "shared.seo_description",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "SEO description"
+  },
+  {
+   "key": "shared.and_more",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": ", and {count} more"
+  },
+  {
+   "key": "shared.use_small_letters_numbers_and_hyphens_only",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Use small letters, numbers and hyphens only, for example brass-diya-set."
+  },
+  {
+   "key": "shared.setu_store_could_not_be_reached_just",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Setu Store could not be reached just now. Nothing was changed. Try again in a few minutes."
+  },
+  {
+   "key": "shared.brand_name",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Brand name"
+  },
+  {
+   "key": "shared.state",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "State"
+  },
+  {
+   "key": "shared.my_brand",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "My brand"
+  },
+  {
+   "key": "shared.open_pick_list",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Open pick list"
+  },
+  {
+   "key": "shared.unit",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "unit"
+  },
+  {
+   "key": "shared.units",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "units"
+  },
+  {
+   "key": "shared.processing_time",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Processing time"
+  },
+  {
+   "key": "shared.product_2",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "product"
+  },
+  {
+   "key": "shared.products_2",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "products"
+  },
+  {
+   "key": "shared.see_your_products",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "See your products"
+  },
+  {
+   "key": "shared.reviews",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Reviews"
+  },
+  {
+   "key": "shared.review",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "review"
+  },
+  {
+   "key": "shared.reviews_2",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "reviews"
+  },
+  {
+   "key": "shared.business_details",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Business details"
+  },
+  {
+   "key": "shared.waiting_for_approval",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Waiting for approval"
+  },
+  {
+   "key": "shared.team",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Team"
+  },
+  {
+   "key": "shared.earnings",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Earnings"
+  },
+  {
+   "key": "shared.sales_after_refunds",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Sales after refunds"
+  },
+  {
+   "key": "shared.you_earn",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "You earn"
+  },
+  {
+   "key": "shared.see_all_orders",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "See all orders"
+  },
+  {
+   "key": "shared.order_2",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Order"
+  },
+  {
+   "key": "shared.placed",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Placed"
+  },
+  {
+   "key": "shared.your_sales",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Your sales"
+  },
+  {
+   "key": "shared.status",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Status"
+  },
+  {
+   "key": "shared.order_3",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Order {orderName}"
+  },
+  {
+   "key": "shared.all",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "All"
+  },
+  {
+   "key": "shared.my_orders",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "My orders"
+  },
+  {
+   "key": "shared.nothing_in_this_list",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Nothing in this list"
+  },
+  {
+   "key": "shared.page_of",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Page {page} of {pages}"
+  },
+  {
+   "key": "shared.edit",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Edit"
+  },
+  {
+   "key": "shared.not_approved",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Not approved"
+  },
+  {
+   "key": "shared.import",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Import"
+  },
+  {
+   "key": "shared.updated",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Updated"
+  },
+  {
+   "key": "shared.previous",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Previous"
+  },
+  {
+   "key": "shared.next",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Next"
+  },
+  {
+   "key": "shared.setu_store_could_not_be_reached_just_2",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Setu Store could not be reached just now. Nothing was saved. Try again in a few minutes."
+  },
+  {
+   "key": "shared.cancel",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Cancel"
+  },
+  {
+   "key": "shared.seller_name",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Seller name"
+  },
+  {
+   "key": "shared.email",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Email"
+  },
+  {
+   "key": "shared.phone",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Phone"
+  },
+  {
+   "key": "shared.add_the_country_code_if_youre_outside",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Add the country code if you're outside India, e.g. +91 98765 43210."
+  },
+  {
+   "key": "shared.password",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Password"
+  },
+  {
+   "key": "shared.sent",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Sent"
+  },
+  {
+   "key": "shared.sending",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Sending…"
+  },
+  {
+   "key": "shared.what_to_ship",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "What to ship"
+  },
+  {
+   "key": "shared.sign_out",
+   "section": "shared",
+   "group": "Used in more than one place",
+   "text": "Sign out"
+  }
+ ]
+}

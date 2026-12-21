@@ -1,3 +1,4 @@
+import { tr } from "../i18n/t";
 /** Vendor detail fields and their labels. Safe to use in the browser. */
 
 /**
@@ -30,11 +31,11 @@ export const FILE_FIELD_KIND = {
 export const fileInputName = (f: FileField) => f.replace(/Id$/, "");
 
 export const FIELD_LABEL: Record<BusinessField | BrandField, string> = {
-  displayName: "Brand name", companyName: "Company name", addressLine: "Street address", city: "City", state: "State", postalCode: "PIN code",
-  gstFileId: "GST certificate", iecFileId: "IEC certificate", adCodeFileId: "AD code letter",
-  description: "Description", shortDescription: "Short description", minimumOrderValue: "Minimum order value",
-  myshopifyDomain: "Shopify store",
-  logoFileId: "Brand logo", bannerFileId: "Brand banner",
+  get displayName() { return tr("Brand name"); }, get companyName() { return tr("Company name"); }, get addressLine() { return tr("Street address"); }, get city() { return tr("City"); }, get state() { return tr("State"); }, get postalCode() { return tr("PIN code"); },
+  get gstFileId() { return tr("GST certificate"); }, get iecFileId() { return tr("IEC certificate"); }, get adCodeFileId() { return tr("AD code letter"); },
+  get description() { return tr("Description"); }, get shortDescription() { return tr("Short description"); }, get minimumOrderValue() { return tr("Minimum order value"); },
+  get myshopifyDomain() { return tr("Shopify store"); },
+  get logoFileId() { return tr("Brand logo"); }, get bannerFileId() { return tr("Brand banner"); },
 };
 
 export const SHORT_DESCRIPTION_MAX = 160;
@@ -47,10 +48,10 @@ export function missingDetails(v: {
   processingDaysMin?: number | null;
 }): string[] {
   const out: string[] = [];
-  if (!v.companyName) out.push("company name");
-  if (!v.addressLine || !v.city || !v.state || !v.postalCode) out.push("business address");
-  if (!v.minimumOrderValue) out.push("minimum order value");
-  if (v.processingDaysMin === null) out.push("processing time");
+  if (!v.companyName) out.push(tr("company name"));
+  if (!v.addressLine || !v.city || !v.state || !v.postalCode) out.push(tr("business address"));
+  if (!v.minimumOrderValue) out.push(tr("minimum order value"));
+  if (v.processingDaysMin === null) out.push(tr("processing time"));
   return out;
 }
 
@@ -71,7 +72,7 @@ export function cleanShopifyDomain(input: string): { value: string; error?: stri
   if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(s)) {
     return {
       value: "",
-      error: "Enter the .myshopify.com address, e.g. setu-store-20.myshopify.com — not a custom domain. It's shown in your Shopify admin under Settings → Domains.",
+      error: tr("Enter the .myshopify.com address, e.g. setu-store-20.myshopify.com — not a custom domain. It's shown in your Shopify admin under Settings → Domains."),
     };
   }
   return { value: s };

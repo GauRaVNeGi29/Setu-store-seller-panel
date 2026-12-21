@@ -27,6 +27,7 @@ const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const KEYLEN = 32;
 
 import { MAX_PASSWORD, MIN_PASSWORD } from "./rules";
+import { tr } from "../i18n/t";
 export { MAX_PASSWORD, MIN_PASSWORD };
 export const LOCK_FAILS = 5;
 export const LOCK_WINDOW_MS = 15 * 60 * 1000;
@@ -51,12 +52,12 @@ export const COOKIE_NAME = "__Host-vp_session";
 // ---------------------------------------------------------------------------
 
 export function passwordProblem(pw: string, email?: string): string | null {
-  if (pw.length < MIN_PASSWORD) return `Use at least ${MIN_PASSWORD} characters.`;
-  if (pw.length > MAX_PASSWORD) return "That password is too long.";
-  if (/^\d+$/.test(pw)) return "Use letters as well as numbers.";
-  if (new Set(pw).size < 4) return "That password is too easy to guess.";
+  if (pw.length < MIN_PASSWORD) return tr("Use at least {min} characters.", { min: MIN_PASSWORD });
+  if (pw.length > MAX_PASSWORD) return tr("That password is too long.");
+  if (/^\d+$/.test(pw)) return tr("Use letters as well as numbers.");
+  if (new Set(pw).size < 4) return tr("That password is too easy to guess.");
   if (email && pw.toLowerCase().includes(email.split("@")[0].toLowerCase()) && email.split("@")[0].length >= 4) {
-    return "Don't use your email name in the password.";
+    return tr("Don't use your email name in the password.");
   }
   return null;
 }
@@ -117,9 +118,9 @@ export function validateSignup(raw: SignupInput) {
     phone: clip(raw.phone, 20),
   };
   const errors: Record<string, string> = {};
-  if (!v.name) errors.name = "Enter your name.";
-  if (!isValidEmail(v.email)) errors.email = "Enter a valid email address.";
-  if (!PHONE.test(v.phone)) errors.phone = "Enter a phone number with at least 8 digits.";
+  if (!v.name) errors.name = tr("Enter your name.");
+  if (!isValidEmail(v.email)) errors.email = tr("Enter a valid email address.");
+  if (!PHONE.test(v.phone)) errors.phone = tr("Enter a phone number with at least 8 digits.");
   const pw = passwordProblem(raw.password ?? "", v.email);
   if (pw) errors.password = pw;
   return { v, errors };
@@ -136,27 +137,27 @@ export async function signUp(db: PrismaClient, raw: SignupInput, ctx: SignupCtx)
   const terms = await currentTerms(db, ctx.shop);
   if (terms && Number(raw.termsVersion) !== terms.version) {
     errors.terms = raw.termsVersion
-      ? "The Seller Terms and Conditions were updated while you were filling this in. Please read the new version and accept it."
-      : "Please read and accept the Seller Terms and Conditions to create your account.";
+      ? tr("The Seller Terms and Conditions were updated while you were filling this in. Please read the new version and accept it.")
+      : tr("Please read and accept the Seller Terms and Conditions to create your account.");
   }
   // A new applicant says which brand they sell under. Someone the team invited to a vendor already has one.
   if (ctx.brandRequired && !v.brandName) {
     const invited = isValidEmail(v.email)
       ? await db.vendorUser.findUnique({ where: { shop_email: { shop: ctx.shop, email: v.email } }, select: { status: true, vendorId: true } })
       : null;
-    if (!(invited && invited.status === "invited" && invited.vendorId)) errors.brandName = "Enter your brand name.";
+    if (!(invited && invited.status === "invited" && invited.vendorId)) errors.brandName = tr("Enter your brand name.");
   }
   if (Object.keys(errors).length) return { ok: false, errors };
   const now = ctx.now ?? new Date();
 
   if (ctx.ip) {
     const recent = await db.auditLog.count({ where: { action: "signup.created", at: { gte: new Date(now.getTime() - HOUR) }, detail: { path: ["ip"], equals: ctx.ip } } });
-    if (recent >= SIGNUPS_PER_IP_PER_HOUR) return { ok: false, errors: { form: "Too many sign-ups from this network. Please try again later." } };
+    if (recent >= SIGNUPS_PER_IP_PER_HOUR) return { ok: false, errors: { form: tr("Too many sign-ups from this network. Please try again later.") } };
   }
 
   const existing = await db.vendorUser.findUnique({ where: { shop_email: { shop: ctx.shop, email: v.email } }, include: { vendor: true } });
   if (existing && existing.status !== "invited") {
-    return { ok: false, errors: { email: "An account with this email already exists. Sign in, or use “Forgot password”." } };
+    return { ok: false, errors: { email: tr("An account with this email already exists. Sign in, or use “Forgot password”.") } };
   }
 
   // The brand name is kept with the application: the team reads it when it links the person to a vendor.
@@ -346,12 +347,12 @@ export type ResetResult = { ok: true } | { ok: false; error: string };
 export async function resetPassword(db: PrismaClient, token: string, password: string, ctx: Ctx): Promise<ResetResult> {
   const now = ctx.now ?? new Date();
   const r = token && token.length <= 100 ? await db.passwordReset.findUnique({ where: { tokenHash: hashToken(token) }, include: { vendorUser: true } }) : null;
-  if (!r || r.usedAt || r.expiresAt <= now || r.vendorUser.shop !== ctx.shop) return { ok: false, error: "This link has expired or was already used. Ask for a new one." };
+  if (!r || r.usedAt || r.expiresAt <= now || r.vendorUser.shop !== ctx.shop) return { ok: false, error: tr("This link has expired or was already used. Ask for a new one.") };
   const problem = passwordProblem(password ?? "", r.vendorUser.email);
   if (problem) return { ok: false, error: problem };
 
   const claimed = await db.passwordReset.updateMany({ where: { id: r.id, usedAt: null }, data: { usedAt: now } });
-  if (claimed.count !== 1) return { ok: false, error: "This link has expired or was already used. Ask for a new one." };
+  if (claimed.count !== 1) return { ok: false, error: tr("This link has expired or was already used. Ask for a new one.") };
   await db.$transaction([
     db.vendorUser.update({
       where: { id: r.vendorUserId },
