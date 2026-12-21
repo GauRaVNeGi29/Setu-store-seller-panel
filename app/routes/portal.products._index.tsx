@@ -7,7 +7,7 @@ import { day, inr } from "../lib/portal/format";
 import { IconDownload, IconInfo, IconMore, IconSearch } from "../lib/portal/icons";
 import { plural, Status } from "../lib/portal/ui";
 import { bulkDelete, bulkMove, cleanIds } from "../lib/products/bulk.server";
-import { ensureVendorIndexed, isProductSort, isProductTab, listMyProducts, MAX_SEARCH, PRODUCT_SORTS, PRODUCT_TABS, productAdmin } from "../lib/products/portal.server";
+import { ensureVendorIndexed, isProductSort, isProductTab, listMyProducts, MAX_SEARCH, pageSizeOf, PRODUCT_PAGE_SIZES, PRODUCT_SORTS, PRODUCT_TABS, productAdmin } from "../lib/products/portal.server";
 import { isMoveTo } from "../lib/products/vendor.server";
 import { MARKET_STATUS_LABEL } from "../lib/products/rules";
 import { canEdit } from "../lib/vendors/team.server";
@@ -30,6 +30,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     sort: isProductSort(sort) ? sort : "updated",
     q: url.searchParams.get("q") ?? "",
     page: Number(url.searchParams.get("page") ?? 1),
+    // Products to a page: what the address says, else what this person last chose, else 25.
+    per: pageSizeOf(url.searchParams.get("per") ?? /(?:^|;\s*)vp_per=(\d+)/.exec(request.headers.get("Cookie") ?? "")?.[1]),
   });
   // Nothing listed yet: read this vendor's products from the store once, in the background.
   const reading = !list.q && ensureVendorIndexed(db, scope, list.counts.all);
@@ -38,6 +40,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     ...list, reading, maxSearch: MAX_SEARCH, canAdd: canEdit(me), deleted: url.searchParams.get("done") === "deleted",
     tabs: PRODUCT_TABS.map((t) => ({ value: t, label: t === "all" ? "All" : MARKET_STATUS_LABEL[t] })),
     sorts: Object.entries(PRODUCT_SORTS).map(([value, s]) => ({ value, label: s.label })),
+    pageSizes: [...PRODUCT_PAGE_SIZES], defaultPageSize: PRODUCT_PAGE_SIZES[0],
   };
 };
 
@@ -112,6 +115,7 @@ export default function MyProducts() {
     if (status !== "all") p.set("status", status);
     if (search) p.set("q", search);
     if (d.sort !== "updated") p.set("sort", d.sort);
+    if (d.pageSize !== d.defaultPageSize) p.set("per", String(d.pageSize));
     if ((over.page ?? 1) > 1) p.set("page", String(over.page));
     return p;
   };
@@ -224,6 +228,15 @@ export default function MyProducts() {
             <span className="vp-sr">Sort by</span>
             <select className="vp-input" name="sort" defaultValue={d.sort} key={d.sort} onChange={(e) => submit(e.currentTarget.form)}>
               {d.sorts.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+            </select>
+          </label>
+          <label>
+            <span className="vp-sr">Products to a page</span>
+            <select
+              className="vp-input" name="per" defaultValue={d.pageSize} key={d.pageSize}
+              onChange={(e) => { document.cookie = `vp_per=${e.currentTarget.value}; path=/portal; max-age=31536000; samesite=lax`; submit(e.currentTarget.form); }}
+            >
+              {d.pageSizes.map((n) => <option key={n} value={n}>{n} a page</option>)}
             </select>
           </label>
           <button className="vp-btn vp-btn--quiet" type="submit">Search</button>

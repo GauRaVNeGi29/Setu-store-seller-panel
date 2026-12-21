@@ -18,7 +18,7 @@ import { deleteMyProduct, loadMyProduct, moveMyProduct, productTypesOf, saveMyPr
  * can't be done is left as it is and named with the reason; the others go on.
  */
 
-export const BULK_MAX = 50, ADD_ROWS_MAX = 30, SIDE_BY_SIDE = 3;
+export const BULK_MAX = 100, ADD_ROWS_MAX = 30, SIDE_BY_SIDE = 3;
 const DENIED = "You have view access, so you can't change products. Ask your account owner for edit access.";
 
 /** The ids as posted: text only, each once, no more than the limit. */
@@ -53,14 +53,18 @@ export const bulkDelete = (db: PrismaClient, graphql: AdminGraphql, me: Me, ids:
 // Edit selected: names, prices, MSRP and stock in one grid
 // --------------------------------------------------------------------------
 
-export type GridVariant = { id: string; name: string; sku: string; price: string; compareAtPrice: string; quantity: string };
-export type GridProduct = { id: string; version: number; title: string; status: MarketStatus; tracked: boolean; locked: string | null; variants: GridVariant[] };
+export type GridVariant = { id: string; name: string; sku: string; barcode: string; price: string; compareAtPrice: string; quantity: string };
+export type GridProduct = {
+  id: string; version: number; title: string; status: MarketStatus; tracked: boolean; locked: string | null;
+  productType: string; tags: string; hsCode: string; countryOfOrigin: string; variants: GridVariant[];
+};
 
 /**
  * The ticked products as the grid shows them, read from the store now. Only
- * the seller's own are found. The grid holds the four things a seller may
- * change without approval (name, price, MSRP, stock), so saving it never
- * takes a live product off sale.
+ * the seller's own are found. The grid starts with the four things a seller
+ * may change without approval (name, price, MSRP, stock); the seller can add
+ * further columns (grid.ts), and a change in one of those is handled by the
+ * save exactly as on the product's page: a live product goes for approval.
  */
 export async function loadGrid(db: PrismaClient, graphql: AdminGraphql, me: Me, ids: string[]): Promise<GridProduct[]> {
   const rows = await each(ids, async (id): Promise<GridProduct | null> => {
@@ -71,7 +75,8 @@ export async function loadGrid(db: PrismaClient, graphql: AdminGraphql, me: Me, 
         : !p.canEdit ? (p.status === "archived" ? "Archived products can't be edited." : DENIED) : null;
       return {
         id: p.id, version: p.version, title: p.form.title, status: p.status, tracked: p.form.tracked, locked,
-        variants: p.form.variants.filter((v) => v.id).map((v) => ({ id: v.id as string, name: v.options.join(" / "), sku: v.sku, price: v.price, compareAtPrice: v.compareAtPrice, quantity: v.quantity })),
+        productType: p.form.productType, tags: p.form.tags.join(", "), hsCode: p.form.hsCode, countryOfOrigin: p.form.countryOfOrigin,
+        variants: p.form.variants.filter((v) => v.id).map((v) => ({ id: v.id as string, name: v.options.join(" / "), sku: v.sku, barcode: v.barcode, price: v.price, compareAtPrice: v.compareAtPrice, quantity: v.quantity })),
       };
     } catch {
       return null; // not this seller's, deleted meanwhile, or the store gave no answer for it
@@ -82,21 +87,27 @@ export async function loadGrid(db: PrismaClient, graphql: AdminGraphql, me: Me, 
 
 export type GridSaved = { id: string; title: string; ok: boolean; unchanged?: boolean; message: string };
 
-/** What the grid posted for one product. Field names: `id`, then `title.<id>`, `v.<id>` (variant ids), `price.<variant>`, `mrp.<variant>`, `qty.<variant>`. */
+/**
+ * What the grid posted for one product. Field names: `id`, then for the product `title.<id>`, `type.<id>`, `tags.<id>`,
+ * `hs.<id>`, `country.<id>`, and `v.<id>` (its variant ids) with `sku.<variant>`, `barcode.<variant>`, `price.<variant>`,
+ * `mrp.<variant>`, `qty.<variant>`. A column that is not on the page posts nothing, and what is not posted is left alone.
+ */
 function gridRow(form: FormData, id: string) {
   const variants = form.getAll(`v.${id}`).filter((v): v is string => typeof v === "string").slice(0, 200);
   const text = (name: string, max: number) => { const v = form.get(name); return typeof v === "string" ? v.trim().slice(0, max) : null; };
   return {
     version: Number(form.get(`version.${id}`)), title: text(`title.${id}`, 600),
-    variants: new Map(variants.map((v) => [v, { price: text(`price.${v}`, 30), compareAtPrice: text(`mrp.${v}`, 30), quantity: text(`qty.${v}`, 30) }])),
+    productType: text(`type.${id}`, 300), tags: text(`tags.${id}`, 6000), hsCode: text(`hs.${id}`, 40), countryOfOrigin: text(`country.${id}`, 10),
+    variants: new Map(variants.map((v) => [v, { sku: text(`sku.${v}`, 300), barcode: text(`barcode.${v}`, 300), price: text(`price.${v}`, 30), compareAtPrice: text(`mrp.${v}`, 30), quantity: text(`qty.${v}`, 30) }])),
   };
 }
 
 /**
  * Saves the grid, product by product, through the product page's own save.
  * A Draft or Disapproved product stays what it is; any other is saved the
- * way "Save & Submit" does, which for these four fields means: applied at
- * once, and a live product stays live.
+ * way "Save & Submit" does: a change to name, price, MSRP or stock alone is
+ * applied at once and a live product stays live; a change in any other
+ * column sends a live product for approval.
  */
 export async function saveGrid(db: PrismaClient, graphql: AdminGraphql, me: Me, form: FormData): Promise<GridSaved[]> {
   const ids = cleanIds(form.getAll("id"));
@@ -106,7 +117,7 @@ export async function saveGrid(db: PrismaClient, graphql: AdminGraphql, me: Me, 
   return each(ids.filter((id) => known.has(id)), async (id): Promise<GridSaved> => {
     const row = known.get(id)!, posted = gridRow(form, id);
     // Nothing was posted for it (its line was locked on the page): it is left alone.
-    if (posted.title === null && [...posted.variants.values()].every((v) => v.price === null && v.compareAtPrice === null && v.quantity === null)) {
+    if ([posted.title, posted.productType, posted.tags, posted.hsCode, posted.countryOfOrigin].every((v) => v === null) && [...posted.variants.values()].every((v) => Object.values(v).every((x) => x === null))) {
       return { id, title: row.title, ok: true, unchanged: true, message: "No change" };
     }
     const intent: SaveIntent = row.status === "draft" || row.status === "disapproved" ? "draft" : "submit";
@@ -119,9 +130,15 @@ export async function saveGrid(db: PrismaClient, graphql: AdminGraphql, me: Me, 
           if (!before) return null;
           const f = formFromContent(before, before.descriptionHtml);
           if (posted.title !== null) f.title = posted.title;
+          if (posted.productType !== null) f.productType = posted.productType;
+          if (posted.tags !== null) f.tags = [...new Set(posted.tags.split(",").map((t) => t.trim()).filter(Boolean))];
+          if (posted.hsCode !== null) f.hsCode = posted.hsCode;
+          if (posted.countryOfOrigin !== null) f.countryOfOrigin = posted.countryOfOrigin.toUpperCase();
           for (const v of f.variants) {
             const typed = v.id ? posted.variants.get(v.id) : undefined;
             if (!typed) continue;
+            if (typed.sku !== null) v.sku = typed.sku;
+            if (typed.barcode !== null) v.barcode = typed.barcode;
             if (typed.price !== null) v.price = typed.price;
             if (typed.compareAtPrice !== null) v.compareAtPrice = typed.compareAtPrice;
             if (typed.quantity !== null && f.tracked) v.quantity = typed.quantity;
@@ -132,7 +149,7 @@ export async function saveGrid(db: PrismaClient, graphql: AdminGraphql, me: Me, 
     } catch {
       r = { ok: false, error: "Something went wrong with this product. It was not saved." };
     }
-    if (r.ok) return { id, title: posted.title || row.title, ok: true, unchanged: r.unchanged, message: r.unchanged ? "No change" : "Saved" };
+    if (r.ok) return { id, title: posted.title || row.title, ok: true, unchanged: r.unchanged, message: r.unchanged ? "No change" : r.message || "Saved" };
     const details = Object.values(r.errors ?? {}).slice(0, 3);
     return { id, title: row.title, ok: false, message: details.length ? details.join(" ") : r.error };
   });

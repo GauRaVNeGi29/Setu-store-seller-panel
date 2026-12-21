@@ -6,6 +6,8 @@ import { COOKIE_NAME, getIdentity, signUp } from "../app/lib/portal/auth.server"
 import { addVendorUser, enableVendor } from "../app/lib/vendors/vendors.server";
 import { ADD_ROWS_MAX, BULK_MAX, addSeveral, addTokens, bulkDelete, bulkMove, cleanIds, loadGrid, saveGrid } from "../app/lib/products/bulk.server";
 import { blankForm } from "../app/lib/products/form";
+import { GRID_DEFAULT, filled, gridColumns } from "../app/lib/products/grid";
+import { listMyProducts } from "../app/lib/products/portal.server";
 import { fillIndex } from "../app/lib/products/index.server";
 import { configureProductAdmin, resetVendorReads } from "../app/lib/products/portal.server";
 import { configureProductCalls, resetChannelCache } from "../app/lib/products/shopify.server";
@@ -103,7 +105,8 @@ describe("the ticked rows: status and delete", () => {
     expect(await statusOf(two)).toBe("requires_approval");
 
     expect(cleanIds(["abc123", "abc123", "../etc", 7, "x".repeat(70), "ok_id-9"])).toEqual(["abc123", "ok_id-9"]);
-    expect(cleanIds(Array.from({ length: 80 }, (_, i) => `product${i}`))).toHaveLength(BULK_MAX);
+    expect(cleanIds(Array.from({ length: 180 }, (_, i) => `product${i}`))).toHaveLength(BULK_MAX);
+    expect(BULK_MAX).toBe(100); // a whole page of the list at its largest
   });
 
   it("deletes the ticked products: a never-approved one is gone, one that was on sale is archived and out of the list, another seller's is untouched", async () => {
@@ -140,7 +143,7 @@ describe("edit selected: the grid", () => {
       [`price.${s.id}`, "210"], [`mrp.${s.id}`, ""], [`qty.${s.id}`, "4"], [`price.${m.id}`, "220.00"], [`mrp.${m.id}`, ""], [`qty.${m.id}`, "0"],
       ["id", theirs], [`title.${theirs}`, "Taken over"],
     ]));
-    expect(saved).toEqual([{ id: cup, title: "Cup One, glazed", ok: true, unchanged: undefined, message: "Saved" }, { id: bell.id, title: "Bell", ok: true, unchanged: undefined, message: "Saved" }]);
+    expect(saved).toEqual([{ id: cup, title: "Cup One, glazed", ok: true, unchanged: undefined, message: "Saved as a draft." }, { id: bell.id, title: "Bell", ok: true, unchanged: undefined, message: "Saved. Your changes are live." }]);
     expect([await statusOf(cup), await statusOf(bell.id), await statusOf(theirs)]).toEqual(["draft", "active", "draft"]);
     expect(p.status).toBe("ACTIVE"); // still on sale
     expect(p.variants.map((v) => [v.price, v.quantity])).toEqual([["210.00", 4], ["220.00", 0]]);
@@ -159,6 +162,74 @@ describe("edit selected: the grid", () => {
     expect(second[1]).toMatchObject({ id: bell.id, ok: true, unchanged: true, message: "No change" });
     expect(store.calls.slice(writes).map((c) => c.op).filter((op) => /^SetuProductSet$|Update|Adjust|InventorySet|Publish|Delete/.test(op))).toEqual([]);
     expect(await saveGrid(db, store.graphql, viewer(a), form([["id", cup], [`title.${cup}`, "No"]]))).toEqual([{ id: "", title: "", ok: false, message: expect.stringContaining("view access") }]);
+  });
+});
+
+describe("edit selected: added columns, one value for a column, and the list's page size", () => {
+  it("an added column is saved like on the product's page: a draft stays a draft, a live product goes for approval; columns not on the page are left alone", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    const cup = await draft(a, "Cup One");
+    const { row: bell, p } = await live(a, "Bell");
+    const grid = await loadGrid(db, store.graphql, a.me, [cup, bell.id]);
+    expect(grid[1]).toMatchObject({ productType: "", tags: "", hsCode: "", countryOfOrigin: "" });
+    expect(grid[1].variants[0]).toMatchObject({ sku: "Bell-S", barcode: "" });
+    const c = grid[0].variants[0], [s, m] = grid[1].variants;
+
+    // The draft: tags, HS code, country, barcode. Only these columns are on the page; price and stock are not posted.
+    const first = await saveGrid(db, store.graphql, a.me, form([
+      ["id", cup], [`version.${cup}`, String(grid[0].version)], [`title.${cup}`, "Cup One"], [`tags.${cup}`, "clay, handmade , clay"], [`hs.${cup}`, "691200"], [`country.${cup}`, "in"],
+      [`v.${cup}`, c.id], [`barcode.${c.id}`, "8901234500011"],
+    ]));
+    expect(first).toMatchObject([{ id: cup, ok: true }]);
+    expect(first[0].unchanged).toBeFalsy();
+    const cupNow = [...store.products.values()].find((x) => x.title === "Cup One")!;
+    expect(cupNow.tags).toEqual(["clay", "handmade"]);
+    expect(cupNow.variants[0]).toMatchObject({ barcode: "8901234500011", price: "100.00", quantity: 5, item: { harmonizedSystemCode: "691200", countryCodeOfOrigin: "IN" } });
+    expect(await statusOf(cup)).toBe("draft");
+
+    // The live product: a new SKU on one variant. That needs approval, so it comes off sale and waits; the price beside it is saved too.
+    const second = await saveGrid(db, store.graphql, a.me, form([
+      ["id", bell.id], [`version.${bell.id}`, String(grid[1].version)], [`title.${bell.id}`, "Bell"], [`v.${bell.id}`, s.id], [`v.${bell.id}`, m.id],
+      [`sku.${s.id}`, "BELL-SMALL"], [`sku.${m.id}`, "Bell-M"], [`price.${s.id}`, "205"], [`price.${m.id}`, "220.00"],
+    ]));
+    expect(second).toMatchObject([{ id: bell.id, ok: true }]);
+    expect(await statusOf(bell.id)).toBe("requires_approval");
+    expect(p.status).toBe("DRAFT");
+    expect(p.variants.map((v) => [v.sku, v.price, v.quantity])).toEqual([["BELL-SMALL", "205.00", 4], ["Bell-M", "220.00", 6]]);
+    // A product type that is not on the team's list is refused for that product.
+    await db.portalSetting.upsert({ where: { shop }, create: { shop, productTypes: ["Decor", "Kitchen"] }, update: { productTypes: ["Decor", "Kitchen"] } });
+    const now = await loadGrid(db, store.graphql, a.me, [cup]);
+    const third = await saveGrid(db, store.graphql, a.me, form([["id", cup], [`version.${cup}`, String(now[0].version)], [`type.${cup}`, "Made up"]]));
+    expect(third).toMatchObject([{ id: cup, ok: false, message: expect.stringContaining("product type") }]);
+    expect(await saveGrid(db, store.graphql, a.me, form([["id", cup], [`version.${cup}`, String(now[0].version)], [`type.${cup}`, "Kitchen"]]))).toMatchObject([{ ok: true }]);
+    expect([...store.products.values()].find((x) => x.title === "Cup One")!.productType).toBe("Kitchen");
+    await db.portalSetting.deleteMany({ where: { shop } });
+  });
+
+  it("columns come from the list of known ones; one value fills a column, and a percentage moves prices", () => {
+    expect(gridColumns(null)).toEqual(GRID_DEFAULT);
+    expect(gridColumns("qty.sku.bogus.type")).toEqual(["type", "sku", "qty"]); // the grid's own order; unknown names dropped
+    expect(gridColumns("")).toEqual([]);
+    expect([filled("price", "200.00", "499"), filled("price", "200.00", "+10%"), filled("mrp", "99.50", "-5 %"), filled("price", "", "+10%"), filled("price", "call", "+10%")]).toEqual(["499", "220.00", "94.53", "", "call"]);
+    expect([filled("sku", "A-1", "+10%"), filled("tags", "old", "new, tags"), filled("qty", "4", "25")]).toEqual(["+10%", "new, tags", "25"]);
+  });
+
+  it("the list shows 25, 50 or 100 products to a page, as the seller chooses and the page remembers", async () => {
+    const a = await owner("Ashnur", "nusrat@ashnur.example");
+    await db.marketplaceProduct.createMany({ data: Array.from({ length: 120 }, (_, i) => ({ shop, vendorId: a.vendor.id, title: `Cup ${String(i + 1).padStart(3, "0")}`, status: "draft" as const })) });
+    const scope = { shop, vendorId: a.vendor.id };
+    expect((await listMyProducts(db, scope)).products).toHaveLength(25);
+    expect(await listMyProducts(db, scope, { per: 100 })).toMatchObject({ pageSize: 100, pages: 2, total: 120 });
+    expect((await listMyProducts(db, scope, { per: 100, page: 2 })).products).toHaveLength(20);
+    expect((await listMyProducts(db, scope, { per: 5000 })).pageSize).toBe(25); // anything but 25, 50 or 100 is the default
+    const get = async (path: string, cookie = "") => (listPage.loader as (x: unknown) => Promise<{ pageSize: number; products: unknown[] }>)({ request: new Request(`https://portal.test${path}`, { headers: { Cookie: `${a.cookie}${cookie}` } }), params: {}, context: {} });
+    expect((await get("/portal/products?per=50")).products).toHaveLength(50);
+    expect((await get("/portal/products", "; vp_per=100")).products).toHaveLength(100);
+    expect((await get("/portal/products?per=25", "; vp_per=100")).pageSize).toBe(25); // the address wins over what was remembered
+    who.data = await get("/portal/products", "; vp_per=100");
+    who.action = undefined;
+    const html = renderToStaticMarkup(createElement(listPage.default));
+    for (const part of ['name="per"', "100 a page", "Page 1 of 2", "per=100&amp;page=2"]) expect(html).toContain(part);
   });
 });
 
@@ -223,7 +294,15 @@ describe("the pages", () => {
     who.data = await get(editPage, `/portal/products/edit?id=${one}&id=nothing-of-mine`);
     who.action = { saved: [{ id: one, title: "Cup One", ok: false, message: "Enter a price." }] };
     html = renderToStaticMarkup(createElement(editPage.default));
-    for (const part of ["Edit 1 product", "need no approval", "1 product could not be opened", `name="title.${one}"`, "Price (₹)", "MSRP (₹)", "Save all", "Not saved. Enter a price.", "1 product was not saved"]) expect(html).toContain(part);
+    for (const part of ["Edit 1 product", "need no approval", "1 product could not be opened", `name="title.${one}"`, "Price (₹)", "MSRP (₹)", "Save all", "Not saved. Enter a price.", "1 product was not saved",
+      "Columns to edit", "Same value for every line", "Fill every line", "Country of origin", 'data-col="price"']) expect(html).toContain(part);
+    expect(html).not.toContain('data-col="sku"'); // not chosen, so not on the page and not saved
+    // With the columns this person chose before (remembered in a cookie), the page arrives with them and says what a change means.
+    who.data = await (editPage.loader as (x: unknown) => Promise<unknown>)({ request: new Request(`https://portal.test/portal/products/edit?id=${one}`, { headers: { Cookie: `${a.cookie}; vp_gridcols=sku.tags.price` } }), params: {}, context: {} });
+    who.action = undefined;
+    html = renderToStaticMarkup(createElement(editPage.default));
+    for (const part of ['data-col="sku"', 'data-col="tags"', 'data-col="price"', "You added a column marked *", "off sale until it is approved"]) expect(html).toContain(part);
+    expect(html).not.toContain('data-col="qty"');
 
     who.data = await get(severalPage, "/portal/products/add-several");
     who.action = { rows: [{ n: 0, ok: true, id: one, title: "Clay Lamp", message: "Saved as a draft." }, { n: 1, ok: false, title: "", message: "Enter a title." }] };
