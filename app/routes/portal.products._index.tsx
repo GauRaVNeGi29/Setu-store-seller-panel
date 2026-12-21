@@ -1,20 +1,23 @@
 import { useEffect, useState } from "react";
-import type { LoaderFunctionArgs } from "react-router";
-import { Form, Link, useLoaderData, useRevalidator, useSubmit } from "react-router";
+import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
+import { Form, Link, useActionData, useLoaderData, useNavigation, useRevalidator, useSubmit } from "react-router";
 import db from "../db.server";
 import { requireVendor } from "../lib/portal/context.server";
 import { day, inr } from "../lib/portal/format";
-import { IconDownload, IconInfo, IconSearch } from "../lib/portal/icons";
+import { IconDownload, IconInfo, IconMore, IconSearch } from "../lib/portal/icons";
 import { plural, Status } from "../lib/portal/ui";
-import { ensureVendorIndexed, isProductSort, isProductTab, listMyProducts, MAX_SEARCH, PRODUCT_SORTS, PRODUCT_TABS } from "../lib/products/portal.server";
+import { bulkDelete, bulkMove, cleanIds } from "../lib/products/bulk.server";
+import { ensureVendorIndexed, isProductSort, isProductTab, listMyProducts, MAX_SEARCH, PRODUCT_SORTS, PRODUCT_TABS, productAdmin } from "../lib/products/portal.server";
+import { isMoveTo } from "../lib/products/vendor.server";
 import { MARKET_STATUS_LABEL } from "../lib/products/rules";
 import { canEdit } from "../lib/vendors/team.server";
 
 /**
  * /portal/products – the signed-in vendor's products: tabs by status with
  * counts, search, sort, 25 to a page, and CSV export of everything, of the
- * list in view, or of the rows ticked. Reading only; adding and editing are
- * separate pages.
+ * list in view, or of the rows ticked. A row's menu and the bar for ticked
+ * rows change the status of products or delete them, through the same
+ * functions as the product page; adding and editing are separate pages.
  */
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -38,10 +41,56 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   };
 };
 
+const MOVED = { requires_approval: "sent for approval", draft: "moved to Draft", unlisted: "made Unlisted" } as const;
+
+/**
+ * POST: a status change or a delete, for one row (`one` = "<what>:<id>") or
+ * for the ticked rows (`intent` + `id`…). Deleting asks first: "delete-ask"
+ * only answers with what would be deleted. Who may do what is decided in the
+ * functions called, for each product, on the server.
+ */
+export const action = async ({ request }: ActionFunctionArgs) => {
+  const me = await requireVendor(request);
+  const form = await request.formData();
+  const one = String(form.get("one") ?? "");
+  const intent = one ? one.slice(0, one.indexOf(":")) : String(form.get("intent") ?? "");
+  const ids = cleanIds(one ? [one.slice(one.indexOf(":") + 1)] : form.getAll("id"));
+  if (ids.length === 0) return { notice: { ok: false, text: "Tick the products first.", left: [] as { title: string; reason: string }[] } };
+  if (intent === "delete-ask") {
+    const rows = await db.marketplaceProduct.findMany({ where: { shop: me.shop, vendorId: me.vendor.id, deletedAt: null, id: { in: ids } }, select: { id: true, title: true }, orderBy: { title: "asc" } });
+    return { ask: rows };
+  }
+  let graphql;
+  try {
+    graphql = await productAdmin(me.shop);
+  } catch {
+    return { notice: { ok: false, text: "Setu Store could not be reached just now. Nothing was changed. Try again in a few minutes.", left: [] } };
+  }
+  if (intent === "delete") {
+    const r = await bulkDelete(db, graphql, me, ids);
+    return { notice: { ok: r.done > 0, text: `${plural(r.done, "product", "products")} deleted.`, left: r.left } };
+  }
+  const to = intent.replace(/^move-/, "");
+  if (!intent.startsWith("move-") || !isMoveTo(to)) throw new Response("Unknown action.", { status: 400 });
+  const r = await bulkMove(db, graphql, me, ids, to);
+  return { notice: { ok: r.done > 0, text: `${plural(r.done, "product", "products")} ${MOVED[to]}.`, left: r.left } };
+};
+
+/** What a row's menu offers for a product in this status. The server decides again when one is chosen. */
+const ROW_MOVES: Record<string, { to: string; label: string }[]> = {
+  draft: [{ to: "requires_approval", label: "Submit for approval" }],
+  disapproved: [{ to: "requires_approval", label: "Submit for approval" }],
+  requires_approval: [{ to: "draft", label: "Withdraw to Draft" }],
+  active: [{ to: "unlisted", label: "Make Unlisted" }, { to: "draft", label: "Move to Draft" }],
+  unlisted: [{ to: "requires_approval", label: "Ask to make Active" }, { to: "draft", label: "Move to Draft" }],
+};
+
 const price = (min: string | null, max: string | null) => (min === null ? "–" : max === null || max === min ? inr(min) : `${inr(min)} to ${inr(max)}`);
 
 export default function MyProducts() {
   const d = useLoaderData<typeof loader>();
+  const a = useActionData<typeof action>();
+  const busy = useNavigation().state !== "idle";
   const submit = useSubmit();
   const revalidator = useRevalidator();
   // Ticks belong to the list in view: another tab, search or page starts with none.
@@ -84,7 +133,24 @@ export default function MyProducts() {
           {d.products.length > 0 && (
             <div className="vp-pickbar" aria-live="polite">
               <span>{pickedHere.length ? `${pickedHere.length} selected` : `${plural(d.total, "product", "products")}${filtered ? " in this list" : ""}`}</span>
-              {pickedHere.length > 0 && <button className="vp-btn vp-btn--text" type="submit" form="products-export"><IconDownload />Export selected</button>}
+              {pickedHere.length > 0 && (
+                <>
+                  <button className="vp-btn vp-btn--text" type="submit" form="products-export"><IconDownload />Export selected</button>
+                  {d.canAdd && (
+                    <>
+                      <button className="vp-btn vp-btn--text" type="submit" form="products-export" formAction="/portal/products/edit">Edit selected</button>
+                      <label className="vp-sr" htmlFor="bulk-what">Change the ticked products</label>
+                      <select className="vp-input vp-bulk-what" id="bulk-what" name="intent" form="products-bulk" defaultValue="move-requires_approval">
+                        <option value="move-requires_approval">Submit for approval</option>
+                        <option value="move-draft">Move to Draft</option>
+                        <option value="move-unlisted">Make Unlisted</option>
+                        <option value="delete-ask">Delete…</option>
+                      </select>
+                      <button className="vp-btn vp-btn--quiet" type="submit" form="products-bulk" disabled={busy}>Apply</button>
+                    </>
+                  )}
+                </>
+              )}
             </div>
           )}
         </div>
@@ -95,11 +161,45 @@ export default function MyProducts() {
             </a>
           )}
           <Link className="vp-btn vp-btn--quiet" to="/portal/products/import">Import</Link>
+          {d.canAdd && <Link className="vp-btn vp-btn--quiet" to="/portal/products/add-several">Add several</Link>}
           {d.canAdd && <Link className="vp-btn" to="/portal/products/new">Add product</Link>}
         </div>
       </div>
 
-      {d.deleted && <p className="vp-prodnote vp-prodnote--ok" role="status">The product was deleted.</p>}
+      {d.deleted && !a && <p className="vp-prodnote vp-prodnote--ok" role="status">The product was deleted.</p>}
+
+      {/* The ticked rows go with this form when "Apply" is pressed; a row's own menu posts through the second one. */}
+      <Form method="post" action={`${q({ page: d.page })}&index`} id="products-bulk" preventScrollReset>
+        {pickedHere.map((id) => <input key={id} type="hidden" name="id" value={id} />)}
+      </Form>
+      <Form method="post" action={`${q({ page: d.page })}&index`} id="products-row" preventScrollReset />
+
+      {a && "notice" in a && a.notice && (
+        <div className={a.notice.ok && a.notice.left.length === 0 ? "vp-prodnote vp-prodnote--ok" : "vp-prodnote"} role="status">
+          <p>{a.notice.text}</p>
+          {a.notice.left.length > 0 && (
+            <>
+              <p><b>{plural(a.notice.left.length, "product was", "products were")} left as {a.notice.left.length === 1 ? "it is" : "they are"}:</b></p>
+              <ul>{a.notice.left.slice(0, 12).map((l, i) => <li key={i}>{l.title ? <><b>{l.title}</b>: </> : null}{l.reason}</li>)}</ul>
+            </>
+          )}
+        </div>
+      )}
+      {a && "ask" in a && a.ask && (
+        <Form method="post" action={`${q({ page: d.page })}&index`} className="vp-prodnote vp-prodask" preventScrollReset>
+          {a.ask.length === 0 ? <p>Those products are no longer in your list.</p> : (
+            <>
+              <p><b>Delete {plural(a.ask.length, "product", "products")}?</b> A product that was never approved is removed for good. One that has been on sale is taken off sale and out of your list; Setu Store keeps a record of it.</p>
+              <p className="vp-small">{a.ask.slice(0, 8).map((p) => p.title).join(", ")}{a.ask.length > 8 ? `, and ${a.ask.length - 8} more` : ""}</p>
+              {a.ask.map((p) => <input key={p.id} type="hidden" name="id" value={p.id} />)}
+              <div className="vp-import-acts">
+                <button className="vp-btn vp-btn--danger" type="submit" name="intent" value="delete" disabled={busy}>{busy ? "Deleting…" : `Delete ${plural(a.ask.length, "product", "products")}`}</button>
+                <Link className="vp-btn vp-btn--quiet" to={q({ page: d.page })} preventScrollReset>Keep them</Link>
+              </div>
+            </>
+          )}
+        </Form>
+      )}
 
       {d.reading && (
         <p className="vp-prodnote" role="status">Reading your products from Setu Store. Large catalogues take a few minutes; this page fills in as they arrive.</p>
@@ -158,6 +258,7 @@ export default function MyProducts() {
                 <th scope="col" className="r vp-pricecol">Price</th>
                 <th scope="col" className="r vp-stockcol">Stock</th>
                 <th scope="col" className="vp-datecol">Updated</th>
+                {d.canAdd && <th scope="col" className="vp-actcol"><span className="vp-sr">Actions</span></th>}
               </tr>
             </thead>
             <tbody>
@@ -180,6 +281,18 @@ export default function MyProducts() {
                   <td className="r">{price(p.priceMin, p.priceMax)}</td>
                   <td className="r">{p.stock ?? "–"}</td>
                   <td className="vp-datecol">{day(p.updatedAt)}</td>
+                  {d.canAdd && (
+                    <td className="vp-actcol">
+                      <details className="vp-rowmenu">
+                        <summary aria-label={`Actions for ${p.title}`} title="Actions"><IconMore /></summary>
+                        <div>
+                          <Link to={`/portal/products/${p.id}`}>{p.status === "archived" ? "Open" : "Edit"}</Link>
+                          {(ROW_MOVES[p.status] ?? []).map((m) => <button key={m.to} type="submit" form="products-row" name="one" value={`move-${m.to}:${p.id}`}>{m.label}</button>)}
+                          {p.status !== "archived" && <button className="vp-rowmenu-danger" type="submit" form="products-row" name="one" value={`delete-ask:${p.id}`}>Delete…</button>}
+                        </div>
+                      </details>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

@@ -22,8 +22,8 @@ const who = vi.hoisted(() => ({ data: null as unknown }));
 vi.mock("react-router", async (original) => {
   const { createElement: h } = await import("react");
   const link = ({ to, children, ...rest }: { to: string; children?: ReactNode; preventScrollReset?: boolean }) => { delete rest.preventScrollReset; return h("a", { href: to, ...rest }, children); };
-  const form = ({ children, ...rest }: { children?: ReactNode }) => h("form", rest, children);
-  return { ...(await original<typeof import("react-router")>()), useLoaderData: () => who.data, useSubmit: () => () => {}, useRevalidator: () => ({ state: "idle", revalidate() {} }), Link: link, Form: form };
+  const form = ({ children, ...rest }: { children?: ReactNode; preventScrollReset?: boolean }) => { delete rest.preventScrollReset; return h("form", rest, children); };
+  return { ...(await original<typeof import("react-router")>()), useLoaderData: () => who.data, useActionData: () => undefined, useNavigation: () => ({ state: "idle" }), useSubmit: () => () => {}, useRevalidator: () => ({ state: "idle", revalidate() {} }), Link: link, Form: form };
 });
 const listPage = await import("../app/routes/portal.products._index");
 const exportPage = await import("../app/routes/portal.products.export");
