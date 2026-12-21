@@ -715,7 +715,7 @@ async def main():
         await rv.locator(".vp-table--products tbody input[type=checkbox]").nth(0).check()
         await rv.locator(".vp-table--products tbody input[type=checkbox]").nth(2).check()
         check("Products", "Ticking rows counts them and switches on Export selected",
-              "2 selected" in await rv.locator(".vp-pickbar").inner_text() and await rv.locator(".vp-pickbar button").is_enabled()
+              "2 selected" in await rv.locator(".vp-pickbar").inner_text() and await rv.locator(".vp-pickbar button", has_text="Export selected").is_enabled()
               and "URB-" in " ".join(await rv.locator(".vp-table--products td.vp-skucol").all_inner_texts())
               and (await rv.locator(".vp-table--products tbody tr").first.bounding_box())["height"] <= 48)
         await rv.locator(".vp-table--products thead input[type=checkbox]").check()
@@ -789,6 +789,46 @@ async def main():
         check("Product form", "Leaving with unsaved entries asks first; Stay keeps them, Leave goes", asked and stayed and rv.url.endswith("/portal/products"), rv.url)
         r = await rv.request.get(B + "/portal/products/doesnotexist")
         check("Product form", "A product id that is not the vendor's own is not found", r.status in (404, 503), str(r.status))
+
+        # ------------------------------------------------------------ many products in one go
+        await go(rv, "/portal/products")
+        first = rv.locator(".vp-table--products tbody tr").first
+        await first.locator(".vp-rowmenu summary").click()
+        items = await first.locator(".vp-rowmenu > div > *").all_inner_texts()
+        box = await first.locator(".vp-rowmenu > div").bounding_box()
+        check("Products in bulk", "A row's three dots open its menu: Edit, the status changes that fit, Delete",
+              items[0] == "Edit" and items[-1] == "Delete…" and len(items) >= 3 and box["x"] + box["width"] <= rv.viewport_size["width"], str(items))
+        await rv.locator(".vp-table--products tbody tr").last.locator(".vp-rowmenu summary").click()
+        last = await rv.locator(".vp-table--products tbody tr").last.locator(".vp-rowmenu > div").bounding_box()
+        row = await rv.locator(".vp-table--products tbody tr").last.bounding_box()
+        check("Products in bulk", "On the last rows the menu opens upwards, inside the list", last["y"] + last["height"] <= row["y"] + 4, str(last))
+        await rv.keyboard.press("Escape")
+        await go(rv, "/portal/products")
+        boxes = rv.locator(".vp-table--products tbody input[type=checkbox]")
+        await boxes.nth(0).check(); await boxes.nth(1).check()
+        bar = await rv.locator(".vp-pickbar").inner_text()
+        check("Products in bulk", "Ticked rows get Edit selected, a status change and Delete beside the count",
+              "2 selected" in bar and "Edit selected" in bar and await rv.locator("#bulk-what option").all_inner_texts() == ["Submit for approval", "Move to Draft", "Make Unlisted", "Delete…"]
+              and await rv.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), bar)
+        await rv.screenshot(path=f"{SHOTS}/products-bulk-bar.png")
+        await rv.select_option("#bulk-what", "delete-ask")
+        await rv.locator(".vp-pickbar button", has_text="Apply").click(); await settle(rv)
+        body = await text(rv)
+        check("Products in bulk", "Delete asks first, naming how many, and nothing is deleted yet", "Delete 2 products?" in body and "Keep them" in body and "32" in await rv.locator(".vp-seg a").first.inner_text())
+        await rv.locator("a", has_text="Keep them").click(); await settle(rv)
+        check("Products in bulk", "Keep them puts the question away", "Delete 2 products?" not in await text(rv))
+        await go(rv, "/portal/products/add-several")
+        body = await text(rv)
+        check("Products in bulk", "Add several opens a sheet of lines: name, type, SKU, price, MSRP, stock",
+              all(x in body for x in ["Add several products", "One line makes one product", "Save all as drafts", "Save & submit all for approval"]) and await rv.locator("input[name^='title.']").count() == 8)
+        await rv.locator("button", has_text="Add 5 more lines").click()
+        await rv.fill("input[name='title.0']", "Clay Lamp")
+        check("Products in bulk", "More lines can be added without losing what is typed", await rv.locator("input[name^='title.']").count() == 13 and await rv.locator("input[name='title.0']").input_value() == "Clay Lamp")
+        await rv.screenshot(path=f"{SHOTS}/products-add-several.png")
+        await rv.locator("button", has_text="Save all as drafts").click(); await settle(rv)
+        body = await text(rv)
+        check("Products in bulk", "With the store out of reach nothing is saved, the page says so and keeps what was typed",
+              "could not be reached" in body and await rv.locator("input[name='title.0']").input_value() == "Clay Lamp", body[:200])
 
         # ------------------------------------------------------------ the menu at the side
         await go(rv, "/portal")
@@ -935,6 +975,8 @@ async def main():
         await pp.screenshot(path=f"{SHOTS}/product-form-phone.png")
         await go(pp, "/portal/products/import")
         check("Product import", "On a phone the import page fits the screen", await pp.evaluate("document.documentElement.scrollWidth <= window.innerWidth") and await pp.locator("#import-file").is_visible())
+        await go(pp, "/portal/products/add-several")
+        check("Products in bulk", "On a phone Add several fits the screen, one line to a block", await pp.evaluate("document.documentElement.scrollWidth <= window.innerWidth") and await pp.locator("input[name='title.0']").is_visible())
         await pp.goto(map_url); await settle(pp)
         check("Product import", "On a phone the matching page fits the screen, one column to a block",
               await pp.evaluate("document.documentElement.scrollWidth <= window.innerWidth") and await pp.locator("select[name=f0]").is_visible() and (await pp.locator(".vp-map-table thead").bounding_box())["width"] <= 1)
