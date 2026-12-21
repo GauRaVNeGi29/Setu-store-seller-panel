@@ -824,6 +824,12 @@ async def main():
         check("Products in bulk", "Coming back, the list is still at 100 a page", await rv.locator(".vp-table--products tbody tr").count() == 32 and await rv.locator("select[name=per]").input_value() == "100")
         await rv.select_option("select[name=per]", "25"); await settle(rv)
         check("Products in bulk", "And back to 25 a page", await rv.locator(".vp-table--products tbody tr").count() == 25)
+        # The bulk editor's page has no store to read from here, so only its frame is checked: the menu folds away by itself.
+        await rv.goto(B + "/portal/products/edit"); await settle(rv)
+        check("Products in bulk", "Opening the bulk editor folds the side menu away for the widest sheet, without changing the choice kept for other pages",
+              await rv.evaluate("document.querySelector('.vp-side').getBoundingClientRect().width") < 80 and "No products to edit" in await text(rv))
+        await go(rv, "/portal/products")
+        check("Products in bulk", "Back on the list the menu is as it was", await rv.evaluate("document.querySelector('.vp-side').getBoundingClientRect().width") > 200)
         await go(rv, "/portal/products/add-several")
         body = await text(rv)
         check("Products in bulk", "Add several opens a sheet of lines: name, type, SKU, price, MSRP, stock",

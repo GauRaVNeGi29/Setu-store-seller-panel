@@ -204,11 +204,23 @@ describe("edit selected: added columns, one value for a column, and the list's p
     expect(await saveGrid(db, store.graphql, a.me, form([["id", cup], [`version.${cup}`, String(now[0].version)], [`type.${cup}`, "Kitchen"]]))).toMatchObject([{ ok: true }]);
     expect([...store.products.values()].find((x) => x.title === "Cup One")!.productType).toBe("Kitchen");
     await db.portalSetting.deleteMany({ where: { shop } });
+
+    // The yes/no answers and the search listing: an unticked box says "0", a ticked one "0" then "1" (the last counts).
+    const again = await loadGrid(db, store.graphql, a.me, [cup]);
+    expect(again[0]).toMatchObject({ tracked: true, continueSelling: false, taxable: true, requiresShipping: true, seoTitle: "", imageUrl: null });
+    expect(await saveGrid(db, store.graphql, a.me, form([
+      ["id", cup], [`version.${cup}`, String(again[0].version)], [`seot.${cup}`, "Clay cup, hand thrown"], [`seod.${cup}`, "A cup."],
+      [`oversell.${cup}`, "0"], [`oversell.${cup}`, "1"], [`tax.${cup}`, "0"], [`ship.${cup}`, "0"], [`ship.${cup}`, "1"],
+    ]))).toMatchObject([{ id: cup, ok: true }]);
+    const cupLast = [...store.products.values()].find((x) => x.title === "Cup One")!;
+    expect(cupLast.seo).toEqual({ title: "Clay cup, hand thrown", description: "A cup." });
+    expect(cupLast.variants[0]).toMatchObject({ inventoryPolicy: "CONTINUE", taxable: false, price: "100.00", item: { requiresShipping: true, tracked: true } });
+    expect((await loadGrid(db, store.graphql, a.me, [cup]))[0]).toMatchObject({ continueSelling: true, taxable: false, requiresShipping: true, seoTitle: "Clay cup, hand thrown" });
   });
 
   it("columns come from the list of known ones; one value fills a column, and a percentage moves prices", () => {
     expect(gridColumns(null)).toEqual(GRID_DEFAULT);
-    expect(gridColumns("qty.sku.bogus.type")).toEqual(["type", "sku", "qty"]); // the grid's own order; unknown names dropped
+    expect(gridColumns("qty.sku.bogus.type.oversell")).toEqual(["type", "oversell", "sku", "qty"]); // the grid's own order; unknown names dropped
     expect(gridColumns("")).toEqual([]);
     expect([filled("price", "200.00", "499"), filled("price", "200.00", "+10%"), filled("mrp", "99.50", "-5 %"), filled("price", "", "+10%"), filled("price", "call", "+10%")]).toEqual(["499", "220.00", "94.53", "", "call"]);
     expect([filled("sku", "A-1", "+10%"), filled("tags", "old", "new, tags"), filled("qty", "4", "25")]).toEqual(["+10%", "new, tags", "25"]);
@@ -294,15 +306,22 @@ describe("the pages", () => {
     who.data = await get(editPage, `/portal/products/edit?id=${one}&id=nothing-of-mine`);
     who.action = { saved: [{ id: one, title: "Cup One", ok: false, message: "Enter a price." }] };
     html = renderToStaticMarkup(createElement(editPage.default));
-    for (const part of ["Edit 1 product", "need no approval", "1 product could not be opened", `name="title.${one}"`, "Price (₹)", "MSRP (₹)", "Save all", "Not saved. Enter a price.", "1 product was not saved",
-      "Columns to edit", "Same value for every line", "Fill every line", "Country of origin", 'data-col="price"']) expect(html).toContain(part);
+    for (const part of ["Editing 1 product", `name="title.${one}"`, "Product title", "Status", "Price", "MSRP", "INR", ">Save<", "Not saved. Enter a price.", "1 not saved",
+      "Columns", "Saved at once", "Needs approval", "Same value for every line", "Apply to all", "Country of origin", "Continue selling when out of stock", 'data-col="price"', "vp-sheet-bar"]) expect(html).toContain(part);
+    // No notes on the page: the sheet, its bar and the fill line are all there is.
+    for (const gone of ["need no approval", "For pictures", "a change needs approval", "You added a column"]) expect(html).not.toContain(gone);
     expect(html).not.toContain('data-col="sku"'); // not chosen, so not on the page and not saved
     // With the columns this person chose before (remembered in a cookie), the page arrives with them and says what a change means.
     who.data = await (editPage.loader as (x: unknown) => Promise<unknown>)({ request: new Request(`https://portal.test/portal/products/edit?id=${one}`, { headers: { Cookie: `${a.cookie}; vp_gridcols=sku.tags.price` } }), params: {}, context: {} });
     who.action = undefined;
     html = renderToStaticMarkup(createElement(editPage.default));
-    for (const part of ['data-col="sku"', 'data-col="tags"', 'data-col="price"', "You added a column marked *", "off sale until it is approved"]) expect(html).toContain(part);
+    for (const part of ['data-col="sku"', 'data-col="tags"', 'data-col="price"']) expect(html).toContain(part);
     expect(html).not.toContain('data-col="qty"');
+    who.action = { saved: [] };
+    expect(renderToStaticMarkup(createElement(editPage.default))).toContain("Nothing to change");
+    who.data = { ...(who.data as object), asked: 3 };
+    who.action = undefined;
+    expect(renderToStaticMarkup(createElement(editPage.default))).toContain("2 products could not be opened");
 
     who.data = await get(severalPage, "/portal/products/add-several");
     who.action = { rows: [{ n: 0, ok: true, id: one, title: "Clay Lamp", message: "Saved as a draft." }, { n: 1, ok: false, title: "", message: "Enter a title." }] };
