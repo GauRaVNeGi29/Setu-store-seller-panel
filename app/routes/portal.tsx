@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { LinksFunction, LoaderFunctionArgs, MetaFunction } from "react-router";
-import { Form, NavLink, Outlet, useLoaderData } from "react-router";
+import { useLocation, Form, NavLink, Outlet, useLoaderData } from "react-router";
 import db from "../db.server";
 import { requireVendor } from "../lib/portal/context.server";
 import { listToShip } from "../lib/portal/data.server";
@@ -45,9 +45,15 @@ const NAV = [
 
 export default function PortalLayout() {
   const { vendor, name, email, toShip, owner, teamView, menuFolded } = useLoaderData<typeof loader>();
-  const [folded, setFolded] = useState(menuFolded);
+  const [chosenFolded, setFolded] = useState(menuFolded);
+  // The bulk editor is a wide sheet: there the menu starts folded away, whatever was chosen elsewhere, and the page uses the full width.
+  // Opening the menu there is for that visit only; it does not change what is remembered.
+  const wide = useLocation().pathname === "/portal/products/edit";
+  const [openOnWide, setOpenOnWide] = useState(false);
+  const folded = wide ? !openOnWide : chosenFolded;
   const fold = () => {
-    const next = !folded;
+    if (wide) { setOpenOnWide(!openOnWide); return; }
+    const next = !chosenFolded;
     setFolded(next);
     document.cookie = `vp_menu=${next ? "folded" : "open"}; path=/portal; max-age=31536000; samesite=lax`;
   };
@@ -63,7 +69,7 @@ export default function PortalLayout() {
 
   return (
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- Escape closes the menu from wherever the focus is inside it
-    <div className={`vp-app${folded ? " vp-app--folded" : ""}${open ? " vp-app--menu-open" : ""}`} onKeyDown={(e) => { if (e.key === "Escape" && open) closeMenu(); }}>
+    <div className={`vp-app${folded ? " vp-app--folded" : ""}${wide ? " vp-app--wide" : ""}${open ? " vp-app--menu-open" : ""}`} onKeyDown={(e) => { if (e.key === "Escape" && open) closeMenu(); }}>
       <aside className="vp-side" id="vp-side" aria-label="Portal">
         <div className="vp-side-top">
           <Wordmark />

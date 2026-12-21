@@ -55,8 +55,9 @@ export const bulkDelete = (db: PrismaClient, graphql: AdminGraphql, me: Me, ids:
 
 export type GridVariant = { id: string; name: string; sku: string; barcode: string; price: string; compareAtPrice: string; quantity: string };
 export type GridProduct = {
-  id: string; version: number; title: string; status: MarketStatus; tracked: boolean; locked: string | null;
-  productType: string; tags: string; hsCode: string; countryOfOrigin: string; variants: GridVariant[];
+  id: string; version: number; title: string; status: MarketStatus; tracked: boolean; locked: string | null; imageUrl: string | null;
+  productType: string; tags: string; hsCode: string; countryOfOrigin: string; seoTitle: string; seoDescription: string;
+  continueSelling: boolean; taxable: boolean; requiresShipping: boolean; variants: GridVariant[];
 };
 
 /**
@@ -75,7 +76,9 @@ export async function loadGrid(db: PrismaClient, graphql: AdminGraphql, me: Me, 
         : !p.canEdit ? (p.status === "archived" ? "Archived products can't be edited." : DENIED) : null;
       return {
         id: p.id, version: p.version, title: p.form.title, status: p.status, tracked: p.form.tracked, locked,
+        imageUrl: p.form.media.find((m) => m.kind === "IMAGE" && m.preview)?.preview ?? null,
         productType: p.form.productType, tags: p.form.tags.join(", "), hsCode: p.form.hsCode, countryOfOrigin: p.form.countryOfOrigin,
+        seoTitle: p.form.seoTitle, seoDescription: p.form.seoDescription, continueSelling: p.form.continueSelling, taxable: p.form.taxable, requiresShipping: p.form.requiresShipping,
         variants: p.form.variants.filter((v) => v.id).map((v) => ({ id: v.id as string, name: v.options.join(" / "), sku: v.sku, barcode: v.barcode, price: v.price, compareAtPrice: v.compareAtPrice, quantity: v.quantity })),
       };
     } catch {
@@ -89,14 +92,18 @@ export type GridSaved = { id: string; title: string; ok: boolean; unchanged?: bo
 
 /**
  * What the grid posted for one product. Field names: `id`, then for the product `title.<id>`, `type.<id>`, `tags.<id>`,
- * `hs.<id>`, `country.<id>`, and `v.<id>` (its variant ids) with `sku.<variant>`, `barcode.<variant>`, `price.<variant>`,
+ * `hs.<id>`, `country.<id>`, `seot.<id>`, `seod.<id>`, the yes/no answers `track.<id>`, `oversell.<id>`, `tax.<id>`,
+ * `ship.<id>` ("1" or "0"; the last value sent counts), and `v.<id>` (its variant ids) with `sku.<variant>`, `barcode.<variant>`, `price.<variant>`,
  * `mrp.<variant>`, `qty.<variant>`. A column that is not on the page posts nothing, and what is not posted is left alone.
  */
 function gridRow(form: FormData, id: string) {
   const variants = form.getAll(`v.${id}`).filter((v): v is string => typeof v === "string").slice(0, 200);
   const text = (name: string, max: number) => { const v = form.get(name); return typeof v === "string" ? v.trim().slice(0, max) : null; };
+  const yes = (name: string) => { const v = form.getAll(name).at(-1); return v === "1" ? true : v === "0" ? false : null; };
   return {
     version: Number(form.get(`version.${id}`)), title: text(`title.${id}`, 600),
+    seoTitle: text(`seot.${id}`, 600), seoDescription: text(`seod.${id}`, 2000),
+    tracked: yes(`track.${id}`), continueSelling: yes(`oversell.${id}`), taxable: yes(`tax.${id}`), requiresShipping: yes(`ship.${id}`),
     productType: text(`type.${id}`, 300), tags: text(`tags.${id}`, 6000), hsCode: text(`hs.${id}`, 40), countryOfOrigin: text(`country.${id}`, 10),
     variants: new Map(variants.map((v) => [v, { sku: text(`sku.${v}`, 300), barcode: text(`barcode.${v}`, 300), price: text(`price.${v}`, 30), compareAtPrice: text(`mrp.${v}`, 30), quantity: text(`qty.${v}`, 30) }])),
   };
@@ -117,7 +124,8 @@ export async function saveGrid(db: PrismaClient, graphql: AdminGraphql, me: Me, 
   return each(ids.filter((id) => known.has(id)), async (id): Promise<GridSaved> => {
     const row = known.get(id)!, posted = gridRow(form, id);
     // Nothing was posted for it (its line was locked on the page): it is left alone.
-    if ([posted.title, posted.productType, posted.tags, posted.hsCode, posted.countryOfOrigin].every((v) => v === null) && [...posted.variants.values()].every((v) => Object.values(v).every((x) => x === null))) {
+    const typedProduct = Object.entries(posted).filter(([k]) => k !== "variants" && k !== "version").map(([, v]) => v);
+    if (typedProduct.every((v) => v === null) && [...posted.variants.values()].every((v) => Object.values(v).every((x) => x === null))) {
       return { id, title: row.title, ok: true, unchanged: true, message: "No change" };
     }
     const intent: SaveIntent = row.status === "draft" || row.status === "disapproved" ? "draft" : "submit";
@@ -134,6 +142,12 @@ export async function saveGrid(db: PrismaClient, graphql: AdminGraphql, me: Me, 
           if (posted.tags !== null) f.tags = [...new Set(posted.tags.split(",").map((t) => t.trim()).filter(Boolean))];
           if (posted.hsCode !== null) f.hsCode = posted.hsCode;
           if (posted.countryOfOrigin !== null) f.countryOfOrigin = posted.countryOfOrigin.toUpperCase();
+          if (posted.seoTitle !== null) f.seoTitle = posted.seoTitle;
+          if (posted.seoDescription !== null) f.seoDescription = posted.seoDescription;
+          if (posted.tracked !== null) f.tracked = posted.tracked;
+          if (posted.continueSelling !== null) f.continueSelling = posted.continueSelling;
+          if (posted.taxable !== null) f.taxable = posted.taxable;
+          if (posted.requiresShipping !== null) f.requiresShipping = posted.requiresShipping;
           for (const v of f.variants) {
             const typed = v.id ? posted.variants.get(v.id) : undefined;
             if (!typed) continue;

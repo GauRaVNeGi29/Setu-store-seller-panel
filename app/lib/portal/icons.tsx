@@ -29,6 +29,12 @@ export const IconStar = ({ title }: P) => (
 export const IconOut = ({ title }: P) => (
   <svg {...base(title)}>{title && <title>{title}</title>}<path d="M14 5h5v14h-5" /><path d="M10 8 6 12l4 4M6 12h10" /></svg>
 );
+export const IconColumns = ({ title }: P) => (
+  <svg {...base(title)}>{title && <title>{title}</title>}<rect x="4" y="5" width="16" height="14" rx="2" /><path d="M9.5 5v14M14.5 5v14" /></svg>
+);
+export const IconChevron = ({ title }: P) => (
+  <svg {...base(title)}>{title && <title>{title}</title>}<path d="M6 15l6-6 6 6" /></svg>
+);
 export const IconMore = ({ title }: P) => (
   <svg {...base(title)}>{title && <title>{title}</title>}<circle cx="5" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="19" cy="12" r="1.4" /></svg>
 );
