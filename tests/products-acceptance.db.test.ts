@@ -8,7 +8,6 @@ import { confirmImport, importSettled, loadImport, startImport } from "../app/li
 import { approveProduct, listTeamProducts } from "../app/lib/products/team.server";
 import { parseCsv } from "../app/lib/products/csv";
 import { blankForm } from "../app/lib/products/form";
-import { fillIndex } from "../app/lib/products/index.server";
 import { configureProductAdmin, resetVendorReads, exportCsv, exportTargets } from "../app/lib/products/portal.server";
 import { configureProductCalls, resetChannelCache } from "../app/lib/products/shopify.server";
 import { saveMyProduct, type Me } from "../app/lib/products/vendor.server";
@@ -31,7 +30,6 @@ vi.mock("react-router", async (original) => {
   const form = ({ children, id, method, action, className }: { children?: ReactNode; id?: string; method?: string; action?: string; className?: string }) => h("form", { id, method, action, className }, children);
   return { ...(await original<typeof import("react-router")>()), useLoaderData: () => who.data, useActionData: () => who.action, useNavigation: () => ({ state: "idle" }), useRevalidator: () => ({ state: "idle", revalidate() {} }), useSubmit: () => () => {}, Link: link, Form: form };
 });
-const listPage = await import("../app/routes/portal.products._index");
 const productPage = await import("../app/routes/portal.products.$productId");
 
 const db = new PrismaClient();
@@ -69,7 +67,6 @@ async function owner(vendorName: string, email: string) {
   return { vendor, cookie: `${COOKIE_NAME}=${encodeURIComponent(r.token)}`, me: { shop, user: id!.user, vendor: id!.vendor! } as Me };
 }
 type Owner = Awaited<ReturnType<typeof owner>>;
-const viewer = (a: Owner): Me => ({ ...a.me, user: { ...a.me.user, role: "member", access: "view" } } as unknown as Me);
 
 /** A draft made through the product page's save, with one variant. */
 async function draft(a: Owner, title: string, price = "100", quantity = "5") {
@@ -77,13 +74,6 @@ async function draft(a: Owner, title: string, price = "100", quantity = "5") {
   const r = await saveMyProduct(db, store.graphql, a.me, { id: null, token: [...title].map((c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("").padEnd(32, "0").slice(0, 32), intent: "draft", form: { ...b, title, variants: [{ ...b.variants[0], price, quantity, sku: `SKU-${title}` }] } });
   if (!r.ok) throw new Error(r.error);
   return r.id;
-}
-/** A product that is on sale in the store, read into the seller's list as Active. */
-async function live(a: Owner, title: string) {
-  const p = store.seed({ title, vendor: a.vendor.vendorName, status: "ACTIVE", options: [{ name: "Size", values: ["S", "M"] }] }, [{ sku: `${title}-S`, price: "200.00", options: [{ name: "Size", value: "S" }], quantity: 4 }, { sku: `${title}-M`, price: "220.00", options: [{ name: "Size", value: "M" }], quantity: 6 }]);
-  await fillIndex(db, store.graphql, shop, "test");
-  const row = await db.marketplaceProduct.findFirstOrThrow({ where: { shop, title } });
-  return { row, p };
 }
 const statusOf = async (id: string) => (await db.marketplaceProduct.findUniqueOrThrow({ where: { id } })).status;
 const form = (pairs: [string, string][]) => { const f = new FormData(); for (const [k, v] of pairs) f.append(k, v); return f; };
