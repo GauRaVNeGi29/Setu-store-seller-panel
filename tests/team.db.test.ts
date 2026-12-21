@@ -225,6 +225,27 @@ describe("files", () => {
 });
 
 describe("business details", () => {
+  it("three names: the brand name is asked for with the company name, changes only when the team approves, and may equal the company name", async () => {
+    const { me: o, vendor } = await owner("Ashnur", "o@ashnur.example");
+    expect((await db.vendor.findUniqueOrThrow({ where: { id: vendor.id } })).displayName).toBe("Ashnur");
+    // The form carries the brand name: empty is refused.
+    expect(await requestBusinessChange(db, o, fd({ ...ADDRESS, displayName: "  " }))).toMatchObject({ ok: false, errors: { displayName: "Enter your brand name." } });
+    // A new brand name, the same as the registered company name.
+    expect(await requestBusinessChange(db, o, fd({ ...ADDRESS, displayName: "Ashnur Crafts Pvt Ltd" }))).toEqual({ ok: true });
+    let v = await db.vendor.findUniqueOrThrow({ where: { id: vendor.id } });
+    expect([v.displayName, v.companyName]).toEqual(["Ashnur", null]); // nothing yet
+    const state = await changeRequestState(db, shop, vendor.id);
+    expect(state.pending!.changes.displayName).toEqual({ from: "Ashnur", to: "Ashnur Crafts Pvt Ltd" });
+    expect(await reviewBusinessChange(db, shop, state.pending!.id, "approve", null, "admin:test")).toEqual({ ok: true });
+    v = await db.vendor.findUniqueOrThrow({ where: { id: vendor.id } });
+    expect([v.displayName, v.companyName, v.vendorName]).toEqual(["Ashnur Crafts Pvt Ltd", "Ashnur Crafts Pvt Ltd", "Ashnur"]); // the Shopify vendor link never changes
+    // The seller's own name is the person's, not the vendor's: changing the brand left it alone.
+    expect((await db.vendorUser.findFirstOrThrow({ where: { shop, email: "o@ashnur.example" } })).name).not.toBe("Ashnur Crafts Pvt Ltd");
+    // A request that does not mention the brand name (an older page) leaves it as it is.
+    expect(await requestBusinessChange(db, o, fd({ ...ADDRESS, city: "Jodhpur" }))).toEqual({ ok: true });
+    expect(Object.keys((await changeRequestState(db, shop, vendor.id)).pending!.changes)).toEqual(["city"]);
+  });
+
   it("nothing changes until the team approves; approving applies text and documents", async () => {
     const { me: o, vendor } = await owner("Ashnur", "o@ashnur.example");
     const r = await requestBusinessChange(db, o, fd({ ...ADDRESS, gstFile: file(PDF(), "gst.pdf", "application/pdf"), iecFile: file(PNG(), "iec.png", "image/png") }));

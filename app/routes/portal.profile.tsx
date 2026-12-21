@@ -163,7 +163,8 @@ export default function Profile() {
         {editing === "seller" ? (
           <Form method="post" className="vp-panel-body vp-form">
             <input type="hidden" name="intent" value="seller" />
-            <Field name="name" label="Name" required autoComplete="name" defaultValue={val("name", me.name)} error={err.name} />
+            <Field name="name" label="Seller name" required autoComplete="name" defaultValue={val("name", me.name)} error={err.name}
+              hint="Your own name, as the person who runs this account." />
             <div className="vp-field">
               <span className="vp-label">Email</span>
               <p className="vp-readonly">{me.email}<span className="vp-small"> · can&apos;t be changed</span></p>
@@ -177,7 +178,7 @@ export default function Profile() {
           </Form>
         ) : (
           <Rows rows={[
-            ["Name", me.name, true],
+            ["Seller name", me.name, true],
             ["Email", me.email],
             ["Phone", me.phone, true],
             ["Password", <span key="pw" className="vp-pwrow">••••••••••{!teamView && <Link to="/portal/forgot">Change password</Link>}</span>],
@@ -236,8 +237,10 @@ export default function Profile() {
               Your current details stay in place until the Setu Store team approves.
               {pending ? " Sending this replaces your earlier request; files you sent with it are kept unless you choose new ones." : ""}
             </p>
+            <Field name="displayName" label="Brand name" required maxLength={120} defaultValue={requested("displayName", d.displayName)}
+              error={err.displayName} hint="The name customers see on Setu Store." />
             <Field name="companyName" label="Company name" required autoComplete="organization" defaultValue={requested("companyName", d.companyName)}
-              error={err.companyName} hint="Your registered company name, as on your GST certificate." />
+              error={err.companyName} hint="Your registered company name, as on your GST certificate. It can be the same as your brand name." />
             <fieldset className="vp-group">
               <legend>Address</legend>
               <Field name="addressLine" label="Street address" required autoComplete="street-address" defaultValue={requested("addressLine", d.addressLine)} error={err.addressLine} />
@@ -263,6 +266,7 @@ export default function Profile() {
           </Form>
         ) : (
           <Rows rows={[
+            ["Brand name", d.displayName, true],
             ["Company name", d.companyName, true],
             ["Address", address(d), true],
             ["GST certificate", d.gstFile && <FileLink file={d.gstFile} />],

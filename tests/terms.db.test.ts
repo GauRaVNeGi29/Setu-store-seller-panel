@@ -191,7 +191,7 @@ describe("registering", () => {
     const page = (await signupPage.loader(args(get("/portal/signup")))) as { terms: { version: number; title: string; body: string } };
     expect(page.terms).toMatchObject({ version: 1, title: "Seller Terms and Conditions", body: TEXT });
 
-    const fields = { name: "Asha", email: "new@seller.example", phone: "+91 98765 43210", password: PW };
+    const fields = { name: "Asha", brandName: "Asha Looms", email: "new@seller.example", phone: "+91 98765 43210", password: PW };
     // The hidden version alone, without the tick, is not acceptance.
     const noTick = (await signupPage.action(args(post("/portal/signup", { ...fields, termsVersion: "1" })))) as { errors: Record<string, string>; values: Record<string, string>; ticked: boolean };
     expect(noTick.errors).toEqual({ terms: expect.stringContaining("read and accept") });
@@ -204,10 +204,25 @@ describe("registering", () => {
     expect(await db.termsAcceptance.count({ where: { shop } })).toBe(1);
   });
 
+  it("the registration form asks for the seller's own name and the brand name; the brand name reaches the team", async () => {
+    const fields = { name: "Asha Verma", email: "asha@looms.example", phone: "+91 98765 43210", password: PW };
+    const noBrand = (await signupPage.action(args(post("/portal/signup", fields)))) as { errors: Record<string, string>; values: Record<string, string> };
+    expect(noBrand.errors).toEqual({ brandName: "Enter your brand name." });
+    expect(await db.vendorUser.count({ where: { shop } })).toBe(0);
+    expect(location(await run(signupPage.action, post("/portal/signup", { ...fields, brandName: "  Asha Looms " })))).toBe("/portal/pending");
+    const u = await db.vendorUser.findFirstOrThrow({ where: { shop, email: "asha@looms.example" } });
+    expect([u.name, u.status, u.vendorId, (u.application as { brandName?: string }).brandName]).toEqual(["Asha Verma", "pending", null, "Asha Looms"]);
+    // Someone the team invited to a vendor already has a brand: they are not asked again.
+    const v = await enableVendor(db, shop, "Urban Store", "test");
+    await addVendorUser(db, shop, v.id, "owner@urban.example", "Owner", ADMIN);
+    expect(location(await run(signupPage.action, post("/portal/signup", { ...fields, email: "owner@urban.example" })))).not.toBe("/portal/pending");
+    expect((await db.vendorUser.findFirstOrThrow({ where: { shop, email: "owner@urban.example" } })).status).toBe("active");
+  });
+
   it("terms published while someone is filling in the form: they are asked to read the new version", async () => {
     await publishTerms(db, shop, "", TEXT, true, ADMIN);
     await publishTerms(db, shop, "", `${TEXT}\n\nNew this week.`, true, ADMIN);
-    const fields = { name: "Asha", email: "new@seller.example", phone: "+91 98765 43210", password: PW, terms: "on", termsVersion: "1" };
+    const fields = { name: "Asha", brandName: "Asha Looms", email: "new@seller.example", phone: "+91 98765 43210", password: PW, terms: "on", termsVersion: "1" };
     const r = (await signupPage.action(args(post("/portal/signup", fields)))) as { errors: Record<string, string>; ticked: boolean };
     expect(r.errors.terms).toContain("updated while you were filling this in");
     expect(r.ticked).toBe(false); // the tick was for the old version

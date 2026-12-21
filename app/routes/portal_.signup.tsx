@@ -29,7 +29,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return { look, terms, captcha };
 };
 
-const FIELDS: (keyof SignupInput)[] = ["name", "email", "phone", "password"];
+const FIELDS: (keyof SignupInput)[] = ["name", "brandName", "email", "phone", "password"];
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const shop = portalShop();
@@ -40,7 +40,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   input.termsVersion = ticked ? String(form.get("termsVersion") ?? "").slice(0, 10) : "";
   const human = await verifyCaptcha(db, shop, { token: String(form.get("captcha") ?? form.get("g-recaptcha-response") ?? ""), action: "signup", ip: clientIp(request) });
   if (!human.ok) return { values: { ...input, password: "" }, errors: { form: human.error }, ticked };
-  const r = await signUp(db, input, { shop, ip: clientIp(request), userAgent: request.headers.get("user-agent") });
+  const r = await signUp(db, input, { shop, ip: clientIp(request), userAgent: request.headers.get("user-agent"), brandRequired: true });
   // After an error the tick is kept only if it was for the version now in effect.
   if (!r.ok) return { values: { ...input, password: "" }, errors: r.errors, ticked: ticked && !r.errors.terms };
   return redirect(r.status === "active" ? "/portal" : "/portal/pending", { headers: { "Set-Cookie": sessionCookie(r.token, r.expiresAt) } });
@@ -60,7 +60,9 @@ export default function Signup() {
       {formError && <p className="vp-msg vp-msg--error" role="alert">{formError}</p>}
       <Form method="post" noValidate {...robot.form}>
         {robot.field}
-        <Field name="name" label="Name" required autoComplete="name" defaultValue={v.name} error={e.name} />
+        <Field name="name" label="Seller name" required autoComplete="name" defaultValue={v.name} error={e.name} hint="Your own full name." />
+        <Field name="brandName" label="Brand name" required autoComplete="organization" maxLength={120} defaultValue={v.brandName} error={e.brandName}
+          hint="The name customers will see. It can be the same as your registered company name." />
         <Field name="email" label="Email" type="email" required autoComplete="email" inputMode="email" defaultValue={v.email} error={e.email} />
         <Field name="phone" label="Phone" type="tel" required autoComplete="tel" inputMode="tel" defaultValue={v.phone} error={e.phone}
           hint="Add the country code if you're outside India, e.g. +91 98765 43210." />

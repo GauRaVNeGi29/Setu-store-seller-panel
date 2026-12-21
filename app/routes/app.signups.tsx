@@ -81,12 +81,13 @@ function SignupCard({ s, vendors, vendorName, setVendorName, sel }: { s: Signup;
   }, [fetcher.data, shopify]);
   const listId = `vendors-${s.id}`;
 
-  // Sign-up now asks only for the person's details. Older sign-ups also carried brand details; show them if present.
+  // Sign-up asks for the person's details and the brand name. Older sign-ups also carried a city and state; show them if present.
   const rows: [string, string | null | undefined][] = [
-    ["Name", s.name],
+    ["Seller name", s.name],
     ["Email", s.email],
     ["Phone", s.phone],
-    ...(a.brandName ? ([["Brand (from sign-up)", a.brandName], ["City / state", [a.city, a.state].filter(Boolean).join(", ")]] as [string, string][]) : []),
+    ...(a.brandName ? ([["Brand name (from sign-up)", a.brandName]] as [string, string][]) : []),
+    ...(a.city || a.state ? ([["City / state", [a.city, a.state].filter(Boolean).join(", ")]] as [string, string][]) : []),
   ];
 
   return (

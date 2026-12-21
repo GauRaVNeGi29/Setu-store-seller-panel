@@ -30,7 +30,7 @@ export const DEFAULT_LOOK: Look = {
   signInTitle: "Sign in",
   signInLead: "Welcome back. Sign in to see your orders and what to ship.",
   signUpTitle: "Create your account",
-  signUpLead: "Start with your own details. You'll add your business and brand once you're in.",
+  signUpLead: "Start with your own name and your brand name. You'll add your business details once you're in.",
   helpText: "",
 };
 

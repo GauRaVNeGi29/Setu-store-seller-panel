@@ -88,11 +88,15 @@ export const action = async ({ request }: ActionFunctionArgs): Promise<{ ok: boo
     case "review":
       return done(await setVendorStatus(db, shop, vendor.id, "pending", actor), "Vendor set to Needs approval");
     case "approve_change":
-    case "reject_change":
-      return done(
-        await reviewBusinessChange(db, shop, f("requestId"), intent === "approve_change" ? "approve" : "reject", f("note") || null, actor),
-        intent === "approve_change" ? "Change approved – details updated" : "Change declined",
-      );
+    case "reject_change": {
+      const r = await reviewBusinessChange(db, shop, f("requestId"), intent === "approve_change" ? "approve" : "reject", f("note") || null, actor);
+      if (!r.ok || intent === "reject_change") return done(r, "Change declined");
+      // An approved change can carry a new brand name or city, both of which show on the seller's store page.
+      const listing = await updateStoreListing(db, shop, vendor.id);
+      return listing.ok
+        ? { ok: true, message: "Change approved – details updated" }
+        : { ok: true, message: "Change approved – details updated", error: `The store listing didn't update: ${listing.error}` };
+    }
     case "details": {
       const r = await adminUpdateDetails(db, shop, vendor.id, Object.fromEntries(form), actor);
       if (!r.ok) return done(r, "");

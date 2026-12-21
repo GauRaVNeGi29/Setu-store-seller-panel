@@ -1,7 +1,14 @@
 /** Vendor detail fields and their labels. Safe to use in the browser. */
 
-/** Business details: sent to the Setu Store team for approval. */
-export const BUSINESS_TEXT = ["companyName", "addressLine", "city", "state", "postalCode"] as const;
+/**
+ * Business details: sent to the Setu Store team for approval.
+ *
+ * Three names are kept apart: the seller's own name (a person; it belongs to
+ * the sign-in, not to the vendor), the brand name (`displayName`: what
+ * customers see on Setu Store) and the company name (the registered name,
+ * which may well be the same as the brand name).
+ */
+export const BUSINESS_TEXT = ["displayName", "companyName", "addressLine", "city", "state", "postalCode"] as const;
 export const BUSINESS_FILES = ["gstFileId", "iecFileId", "adCodeFileId"] as const;
 export const BUSINESS_FIELDS = [...BUSINESS_TEXT, ...BUSINESS_FILES] as const;
 
@@ -23,7 +30,7 @@ export const FILE_FIELD_KIND = {
 export const fileInputName = (f: FileField) => f.replace(/Id$/, "");
 
 export const FIELD_LABEL: Record<BusinessField | BrandField, string> = {
-  companyName: "Company name", addressLine: "Street address", city: "City", state: "State", postalCode: "PIN code",
+  displayName: "Brand name", companyName: "Company name", addressLine: "Street address", city: "City", state: "State", postalCode: "PIN code",
   gstFileId: "GST certificate", iecFileId: "IEC certificate", adCodeFileId: "AD code letter",
   description: "Description", shortDescription: "Short description", minimumOrderValue: "Minimum order value",
   myshopifyDomain: "Shopify store",

@@ -145,16 +145,20 @@ async def main():
         c = await browser.new_context(**desk); p = await c.new_page(); watch(p, "signup-new")
         await go(p, "/portal/signup")
         ids = await p.eval_on_selector_all("form input:not([type=hidden])", "els => els.map(e => e.id)")
-        check("Sign-up", "asks only for name, email, phone and password", ids == ["name", "email", "phone", "password"], str(ids))
+        check("Sign-up", "asks for seller name, brand name, email, phone and password", ids == ["name", "brandName", "email", "phone", "password"], str(ids))
+        labels = await p.eval_on_selector_all("form label[for]", "els => els.map(e => e.textContent.trim())")
+        check("Sign-up", "the two names are labelled Seller name and Brand name", any(l.startswith("Seller name") for l in labels) and any(l.startswith("Brand name") for l in labels), str(labels))
         await submit(p, "button:has-text('Create account')")
         errs = await p.locator("[aria-invalid='true']").count()
-        check("Sign-up", "sending it empty flags all four fields", errs == 4 and p.url.endswith("/portal/signup"), f"{errs} flagged")
-        await p.fill("#name", "Meera Joshi"); await p.fill("#email", "meera@newbrand.example"); await p.fill("#phone", "+91 99887 76655")
+        check("Sign-up", "sending it empty flags all five fields", errs == 5 and p.url.endswith("/portal/signup"), f"{errs} flagged")
+        await p.fill("#name", "Meera Joshi"); await p.fill("#brandName", "New Brand Studio"); await p.fill("#email", "meera@newbrand.example"); await p.fill("#phone", "+91 99887 76655")
         await p.fill("#password", PW)
         await p.click("button:has-text('Show')")
         check("Sign-up", "Show reveals the password while typing", await p.get_attribute("#password", "type") == "text")
         await submit(p, "button:has-text('Create account')")
         check("Sign-up", "a new seller lands on the 'under review' page", p.url.endswith("/portal/pending") and "reviewing your account" in await text(p), p.url)
+        mu = admin("user", "meera@newbrand.example")
+        check("Sign-up", "the seller name and the brand name are kept apart for the team", mu.get("name") == "Meera Joshi" and mu.get("brandName") == "New Brand Studio", str(mu))
         for path in ["/portal", "/portal/ship", "/portal/profile", "/portal/team", "/portal/orders/19043720134765"]:
             await go(p, path)
             if not p.url.endswith("/portal/pending"):
@@ -168,7 +172,7 @@ async def main():
         # duplicate email + no-JS sign-up
         c = await browser.new_context(**desk, java_script_enabled=False); p = await c.new_page()
         await go(p, "/portal/signup")
-        for k, v in {"name": "Dup", "email": "MEERA@newbrand.example", "phone": "+91 99887 76655", "password": PW}.items():
+        for k, v in {"name": "Dup", "brandName": "Dup Brand", "email": "MEERA@newbrand.example", "phone": "+91 99887 76655", "password": PW}.items():
             await p.fill(f"#{k}", v)
         await submit(p, "button[type=submit]:has-text('Create account')")
         check("Sign-up", "without JavaScript the form still works; an email already in use (any capitals) is refused", "already exists" in await text(p))
@@ -185,7 +189,7 @@ async def main():
         # ------------------------------------------------------------ invited owner signs up → straight in
         c = await browser.new_context(**desk); owner = await c.new_page(); watch(owner, "owner")
         await go(owner, "/portal/signup")
-        await owner.fill("#name", "Harpreet Singh"); await owner.fill("#email", "owner@urban.example"); await owner.fill("#phone", "+91 98140 12345")
+        await owner.fill("#name", "Harpreet Singh"); await owner.fill("#brandName", "Urban Store"); await owner.fill("#email", "owner@urban.example"); await owner.fill("#phone", "+91 98140 12345")
         await owner.fill("#password", PW)
         await submit(owner, "button:has-text('Create account')")
         check("Sign-up", "an email the team invited goes straight to its orders", owner.url.endswith("/portal"), owner.url)
@@ -372,6 +376,9 @@ async def main():
 
         # business details with documents
         await owner.click("a[href$='?edit=business']"); await owner.wait_for_url("**edit=business"); await owner.wait_for_selector("#companyName")
+        blabels = await owner.eval_on_selector_all("form label[for]", "els => els.map(e => e.textContent.trim())")
+        check("Business details", "asks for the brand name (filled with today's) before the company name",
+              await owner.input_value("#displayName") == "Urban Store" and [l.split("*")[0].strip() for l in blabels][:2] == ["Brand name", "Company name"], str(blabels[:3]))
         await owner.click("button:has-text('Send for approval')")
         bad = await owner.evaluate("['companyName','addressLine','city','state','postalCode'].filter(id => !document.getElementById(id).checkValidity())")
         check("Business details", "company name and full address are required (stopped before sending)", bad == ["companyName", "addressLine", "city", "state", "postalCode"], str(bad))
@@ -409,10 +416,14 @@ async def main():
         await owner.fill("#city", "Ludhiana"); await owner.fill("#state", "Punjab"); await owner.fill("#postalCode", "141001")
         await owner.set_input_files("#gstFile", files=[{"name": "GST certificate.pdf", "mimeType": "application/pdf", "buffer": PDF}])
         await owner.set_input_files("#adCodeFile", files=[{"name": "AD code.png", "mimeType": "image/png", "buffer": PNG_LOGO}])
+        await owner.fill("#displayName", "Urban Store Co")
         await submit(owner, "button:has-text('Send for approval')")
+        check("Business details", "a new brand name waits for approval like the rest", admin("vendor", "Urban Store").get("displayName") == "Urban Store" and "Urban Store Co" in await text(owner))
         admin("review-change", "Urban Store", "approve")
         await go(owner, "/portal/profile")
         body = await text(owner)
+        check("Business details", "after approval the brand name is the new one; seller name and company name are separate rows",
+              admin("vendor", "Urban Store").get("displayName") == "Urban Store Co" and all(x in body for x in ["Seller name", "Brand name", "Company name", "Urban Store Co", "Harpreet S."]), body[:300])
         check("Business details", "after approval the company name, address and documents show", all(x in body for x in ["Urban Store Pvt Ltd", "5 Mall Road", "141001", "GST certificate.pdf", "AD code.png"]))
         check("My brand", "profile complete: no reminder, nothing marked required", "complete your profile" not in body.lower() and "Required – not added yet" not in body)
         doc_href = await owner.locator("dl a.vp-filelink").first.get_attribute("href")
@@ -426,7 +437,7 @@ async def main():
         await submit(owner, "button:has-text('Add and send invite')")
         link = await dev_link(owner)
         check("Team", "adding staff sends an invite link (shown on page in dev)", link and "/portal/reset?token=" in link and "Invite sent" in await text(owner))
-        check("Team", "new staff shows as Invited", admin("user", "ravi@urban.example") == {"status": "invited", "role": "staff", "access": "view"})
+        check("Team", "new staff shows as Invited", {k: (admin("user", "ravi@urban.example") or {}).get(k) for k in ("status", "role", "access")} == {"status": "invited", "role": "staff", "access": "view"})
         await owner.fill("#email", "owner@urban.example"); await submit(owner, "button:has-text('Add and send invite')")
         check("Team", "an email already in use is refused", "already" in await text(owner))
 
@@ -597,7 +608,7 @@ async def main():
         check("Seller terms", "the registration form asks to accept the terms, unticked",
               await t.locator("#terms").count() == 1 and not await t.locator("#terms").is_checked() and "Seller Terms and Conditions" in await text(t))
         check("Seller terms", "the terms window is closed until asked for", not await t.locator("dialog.vp-dialog").is_visible())
-        await t.fill("#name", "Tara Terms"); await t.fill("#email", "tara@terms.example"); await t.fill("#phone", "+91 98765 00000"); await t.fill("#password", PW)
+        await t.fill("#name", "Tara Terms"); await t.fill("#brandName", "Tara Textiles"); await t.fill("#email", "tara@terms.example"); await t.fill("#phone", "+91 98765 00000"); await t.fill("#password", PW)
         await submit(t, "button[type=submit]")
         check("Seller terms", "no account without accepting: the form comes back saying so, with what was typed",
               "/portal/signup" in t.url and "Please read and accept the Seller Terms and Conditions" in await text(t) and await t.input_value("#name") == "Tara Terms")
