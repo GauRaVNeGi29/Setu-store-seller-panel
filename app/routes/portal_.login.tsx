@@ -2,26 +2,27 @@ import type { ActionFunctionArgs, LinksFunction, LoaderFunctionArgs, MetaFunctio
 import { Form, Link, redirect, useActionData, useLoaderData, useNavigation, useSearchParams } from "react-router";
 import db from "../db.server";
 import { clientIp, getIdentity, readSessionToken, sessionCookie, signIn } from "../lib/portal/auth.server";
-import { portalShop } from "../lib/portal/context.server";
+import { portalTexts } from "../lib/portal/context.server";
 import { AuthLayout, Field, portalLinks, useCaptcha } from "../lib/portal/ui";
 import { captchaForPages, verifyCaptcha } from "../lib/portal/captcha.server";
 import { portalLook } from "../lib/settings/look.server";
+import { tr } from "../lib/i18n/t";
 
 /** /portal/login – email + password. One generic error for every failure. */
 
 export const links: LinksFunction = portalLinks;
-export const meta: MetaFunction = () => [{ title: "Sign in · Setu Store vendor portal" }, { name: "robots", content: "noindex" }];
+export const meta: MetaFunction = () => [{ title: tr("Sign in · Setu Store vendor portal") }, { name: "robots", content: "noindex" }];
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const me = await getIdentity(db, portalShop(), readSessionToken(request));
+  const me = await getIdentity(db, await portalTexts(), readSessionToken(request));
   if (me) throw redirect(me.user.status === "active" ? "/portal" : "/portal/pending");
-  const shop = portalShop();
+  const shop = await portalTexts();
   const [look, captcha] = await Promise.all([portalLook(db, shop), captchaForPages(db, shop)]);
   return { look, captcha };
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const shop = portalShop();
+  const shop = await portalTexts();
   const form = await request.formData();
   const email = String(form.get("email") ?? "").slice(0, 254);
   const password = String(form.get("password") ?? "").slice(0, 300);
@@ -32,8 +33,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return {
       email,
       error: r.reason === "locked"
-        ? "Too many tries. Wait 15 minutes, or reset your password."
-        : "That email and password don't match an account.",
+        ? tr("Too many tries. Wait 15 minutes, or reset your password.")
+        : tr("That email and password don't match an account."),
     };
   }
   return redirect(r.status === "active" ? "/portal" : "/portal/pending", { headers: { "Set-Cookie": sessionCookie(r.token, r.expiresAt) } });
@@ -50,18 +51,18 @@ export default function Login() {
 
   return (
     <AuthLayout look={look} title={look.signInTitle} lead={look.signInLead}>
-      {welcome && <p className="vp-msg vp-msg--ok" role="status">Your password is set. Sign in to get started.</p>}
-      {changed && <p className="vp-msg vp-msg--ok" role="status">Your password has been changed. Sign in with the new one.</p>}
+      {welcome && <p className="vp-msg vp-msg--ok" role="status">{tr("Your password is set. Sign in to get started.")}</p>}
+      {changed && <p className="vp-msg vp-msg--ok" role="status">{tr("Your password has been changed. Sign in with the new one.")}</p>}
       {data?.error && <p className="vp-msg vp-msg--error" role="alert">{data.error}</p>}
       <Form method="post" {...robot.form}>
         {robot.field}
-        <Field name="email" label="Email" type="email" autoComplete="email" inputMode="email" required defaultValue={data?.email} />
-        <Field name="password" label="Password" type="password" autoComplete="current-password" required />
-        <div className="vp-linkrow"><Link to="/portal/forgot">Forgot password?</Link></div>
-        <button className="vp-btn vp-btn--block" type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+        <Field name="email" label={tr("Email")} type="email" autoComplete="email" inputMode="email" required defaultValue={data?.email} />
+        <Field name="password" label={tr("Password")} type="password" autoComplete="current-password" required />
+        <div className="vp-linkrow"><Link to="/portal/forgot">{tr("Forgot password?")}</Link></div>
+        <button className="vp-btn vp-btn--block" type="submit" disabled={busy}>{busy ? tr("Signing in…") : tr("Sign in")}</button>
       </Form>
       <p className="vp-auth-alt">
-        New to Setu Store, or invited by the Setu Store team? <Link to="/portal/signup">Create your account</Link>
+        {tr("New to Setu Store, or invited by the Setu Store team?")}{" "}<Link to="/portal/signup">{tr("Create your account")}</Link>
       </p>
     </AuthLayout>
   );

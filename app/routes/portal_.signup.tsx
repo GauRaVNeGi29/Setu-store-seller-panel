@@ -2,12 +2,13 @@ import type { ActionFunctionArgs, LinksFunction, LoaderFunctionArgs, MetaFunctio
 import { Form, Link, redirect, useActionData, useLoaderData, useNavigation } from "react-router";
 import db from "../db.server";
 import { clientIp, getIdentity, readSessionToken, sessionCookie, signUp, type SignupInput } from "../lib/portal/auth.server";
-import { portalShop } from "../lib/portal/context.server";
+import { portalTexts } from "../lib/portal/context.server";
 import { MIN_PASSWORD } from "../lib/portal/rules";
 import { AuthLayout, Field, portalLinks, TermsField, useCaptcha } from "../lib/portal/ui";
 import { captchaForPages, verifyCaptcha } from "../lib/portal/captcha.server";
 import { portalLook } from "../lib/settings/look.server";
 import { currentTerms } from "../lib/terms/terms.server";
+import { tr } from "../lib/i18n/t";
 
 /**
  * /portal/signup – create an account with the seller's own details only.
@@ -19,12 +20,12 @@ import { currentTerms } from "../lib/terms/terms.server";
  */
 
 export const links: LinksFunction = portalLinks;
-export const meta: MetaFunction = () => [{ title: "Create your account · Setu Store vendor portal" }, { name: "robots", content: "noindex" }];
+export const meta: MetaFunction = () => [{ title: tr("Create your account · Setu Store vendor portal") }, { name: "robots", content: "noindex" }];
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const me = await getIdentity(db, portalShop(), readSessionToken(request));
+  const me = await getIdentity(db, await portalTexts(), readSessionToken(request));
   if (me) throw redirect(me.user.status === "active" ? "/portal" : "/portal/pending");
-  const shop = portalShop();
+  const shop = await portalTexts();
   const [look, terms, captcha] = await Promise.all([portalLook(db, shop), currentTerms(db, shop), captchaForPages(db, shop)]);
   return { look, terms, captcha };
 };
@@ -32,7 +33,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 const FIELDS: (keyof SignupInput)[] = ["name", "brandName", "email", "phone", "password"];
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const shop = portalShop();
+  const shop = await portalTexts();
   const form = await request.formData();
   const input = Object.fromEntries(FIELDS.map((k) => [k, String(form.get(k) ?? "").slice(0, 400)])) as SignupInput;
   // The version counts only together with the tick.
@@ -53,28 +54,28 @@ export default function Signup() {
   const busy = useNavigation().state !== "idle";
   const e = data?.errors ?? {};
   const v = (data?.values ?? {}) as Partial<SignupInput>;
-  const formError = e.form ?? (Object.keys(e).length ? "Please check the highlighted fields." : null);
+  const formError = e.form ?? (Object.keys(e).length ? tr("Please check the highlighted fields.") : null);
 
   return (
     <AuthLayout look={look} title={look.signUpTitle} lead={look.signUpLead}>
       {formError && <p className="vp-msg vp-msg--error" role="alert">{formError}</p>}
       <Form method="post" noValidate {...robot.form}>
         {robot.field}
-        <Field name="name" label="Seller name" required autoComplete="name" defaultValue={v.name} error={e.name} hint="Your own full name." />
-        <Field name="brandName" label="Brand name" required autoComplete="organization" maxLength={120} defaultValue={v.brandName} error={e.brandName}
-          hint="The name customers will see. It can be the same as your registered company name." />
-        <Field name="email" label="Email" type="email" required autoComplete="email" inputMode="email" defaultValue={v.email} error={e.email} />
-        <Field name="phone" label="Phone" type="tel" required autoComplete="tel" inputMode="tel" defaultValue={v.phone} error={e.phone}
-          hint="Add the country code if you're outside India, e.g. +91 98765 43210." />
-        <Field name="password" label="Password" type="password" required autoComplete="new-password" error={e.password}
-          hint={`At least ${MIN_PASSWORD} characters, with letters as well as numbers.`} />
+        <Field name="name" label={tr("Seller name")} required autoComplete="name" defaultValue={v.name} error={e.name} hint={tr("Your own full name.")} />
+        <Field name="brandName" label={tr("Brand name")} required autoComplete="organization" maxLength={120} defaultValue={v.brandName} error={e.brandName}
+          hint={tr("The name customers will see. It can be the same as your registered company name.")} />
+        <Field name="email" label={tr("Email")} type="email" required autoComplete="email" inputMode="email" defaultValue={v.email} error={e.email} />
+        <Field name="phone" label={tr("Phone")} type="tel" required autoComplete="tel" inputMode="tel" defaultValue={v.phone} error={e.phone}
+          hint={tr("Add the country code if you're outside India, e.g. +91 98765 43210.")} />
+        <Field name="password" label={tr("Password")} type="password" required autoComplete="new-password" error={e.password}
+          hint={tr("At least {min} characters, with letters as well as numbers.", { min: MIN_PASSWORD })} />
         {terms && <TermsField key={terms.version} terms={terms} error={e.terms} defaultChecked={data?.ticked} />}
-        <button className="vp-btn vp-btn--block" type="submit" disabled={busy}>{busy ? "Creating your account…" : "Create account"}</button>
+        <button className="vp-btn vp-btn--block" type="submit" disabled={busy}>{busy ? tr("Creating your account…") : tr("Create account")}</button>
       </Form>
       <p className="vp-small vp-signup-note">
-        If the Setu Store team invited your email, you&apos;ll go straight to your orders. Otherwise the team will review your account first.
+        {tr("If the Setu Store team invited your email, you'll go straight to your orders. Otherwise the team will review your account first.")}
       </p>
-      <p className="vp-auth-alt">Already have an account? <Link to="/portal/login">Sign in</Link></p>
+      <p className="vp-auth-alt">{tr("Already have an account?")}{" "}<Link to="/portal/login">{tr("Sign in")}</Link></p>
     </AuthLayout>
   );
 }

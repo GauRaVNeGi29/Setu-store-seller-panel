@@ -1,10 +1,11 @@
 import type { LinksFunction, MetaFunction } from "react-router";
 import { Link, useLoaderData } from "react-router";
 import db from "../db.server";
-import { portalShop } from "../lib/portal/context.server";
+import { portalTexts } from "../lib/portal/context.server";
 import { DocLayout, portalLinks, termsMeta, TermsText } from "../lib/portal/ui";
 import { portalLook } from "../lib/settings/look.server";
 import { currentTerms } from "../lib/terms/terms.server";
+import { tr } from "../lib/i18n/t";
 
 /**
  * /portal/terms – the Seller Terms and Conditions in effect, on a page of
@@ -13,10 +14,10 @@ import { currentTerms } from "../lib/terms/terms.server";
  */
 
 export const links: LinksFunction = portalLinks;
-export const meta: MetaFunction<typeof loader> = ({ data }) => [{ title: `${data?.terms?.title ?? "Seller terms"} · Setu Store` }, { name: "robots", content: "noindex" }];
+export const meta: MetaFunction<typeof loader> = ({ data }) => [{ title: tr("{title} · Setu Store", { title: data?.terms?.title ?? tr("Seller terms") }) }, { name: "robots", content: "noindex" }];
 
 export const loader = async () => {
-  const shop = portalShop();
+  const shop = await portalTexts();
   const [look, terms] = await Promise.all([portalLook(db, shop), currentTerms(db, shop)]);
   return { look, terms };
 };
@@ -34,12 +35,12 @@ export default function TermsPage() {
           </>
         ) : (
           <>
-            <h1 className="vp-h1">Seller Terms and Conditions</h1>
-            <p className="vp-lead">Setu Store hasn&apos;t published its seller terms yet.</p>
+            <h1 className="vp-h1">{tr("Seller Terms and Conditions")}</h1>
+            <p className="vp-lead">{tr("Setu Store hasn't published its seller terms yet.")}</p>
           </>
         )}
       </div>
-      <p className="vp-small" style={{ marginTop: 18 }}><Link to="/portal/login">Go to sign in</Link></p>
+      <p className="vp-small" style={{ marginTop: 18 }}><Link to="/portal/login">{tr("Go to sign in")}</Link></p>
     </DocLayout>
   );
 }

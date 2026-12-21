@@ -1,3 +1,4 @@
+import { tr } from "../i18n/t";
 /**
  * Brand values: up to five short tags a seller picks to say what the brand
  * stands for ("Women owned", "Eco-friendly"). Shown on the seller's page on
@@ -27,10 +28,10 @@ export function cleanBrandValues(typed: string): { values: string[]; error?: str
   const values: string[] = [];
   for (const t of splitBrandValues(typed)) if (!values.some((v) => key(v) === key(t))) values.push(t);
   const long = values.find((v) => v.length > BRAND_VALUE_MAX_LENGTH);
-  if (long) return { values: [], error: `Keep each one to ${BRAND_VALUE_MAX_LENGTH} characters or fewer. “${long.slice(0, 40)}${long.length > 40 ? "…" : ""}” is too long.` };
+  if (long) return { values: [], error: tr("Keep each one to {max} characters or fewer. “{value}” is too long.", { max: BRAND_VALUE_MAX_LENGTH, value: long.slice(0, 40) + (long.length > 40 ? "…" : "") }) };
   const odd = values.find((v) => !PLAIN.test(v));
-  if (odd) return { values: [], error: `Use plain words only, without links or symbols. Check “${odd}”.` };
-  if (values.length > BRAND_VALUES_MAX) return { values: [], error: `Choose up to ${BRAND_VALUES_MAX}. You have ${values.length}.` };
+  if (odd) return { values: [], error: tr("Use plain words only, without links or symbols. Check “{odd}”.", { odd }) };
+  if (values.length > BRAND_VALUES_MAX) return { values: [], error: tr("Choose up to {max}. You have {count}.", { max: BRAND_VALUES_MAX, count: values.length }) };
   return { values };
 }
 

@@ -1,3 +1,4 @@
+import { tr } from "../i18n/t";
 /**
  * The columns of the bulk editor ("Edit selected"). Browser-safe: the page
  * and the server read the same list.
@@ -10,21 +11,21 @@
 export type GridKind = "text" | "money" | "int" | "check" | "type";
 export type GridColumn = { key: string; label: string; level: "product" | "variant"; free: boolean; kind: GridKind; hint?: string };
 export const GRID_COLUMNS: GridColumn[] = [
-  { key: "type", label: "Product type", level: "product", free: false, kind: "type" },
-  { key: "tags", label: "Tags", level: "product", free: false, kind: "text", hint: "separated by commas" },
-  { key: "seot", label: "SEO title", level: "product", free: false, kind: "text" },
-  { key: "seod", label: "SEO description", level: "product", free: false, kind: "text" },
-  { key: "hs", label: "HS code", level: "product", free: false, kind: "text" },
-  { key: "country", label: "Country of origin", level: "product", free: false, kind: "text", hint: "two letters, e.g. IN" },
-  { key: "track", label: "Track quantity", level: "product", free: false, kind: "check" },
-  { key: "oversell", label: "Continue selling when out of stock", level: "product", free: false, kind: "check" },
-  { key: "tax", label: "Charge tax", level: "product", free: false, kind: "check" },
-  { key: "ship", label: "Physical product", level: "product", free: false, kind: "check" },
+  { key: "type", get label() { return tr("Product type"); }, level: "product", free: false, kind: "type" },
+  { key: "tags", get label() { return tr("Tags"); }, level: "product", free: false, kind: "text", get hint() { return tr("separated by commas"); } },
+  { key: "seot", get label() { return tr("SEO title"); }, level: "product", free: false, kind: "text" },
+  { key: "seod", get label() { return tr("SEO description"); }, level: "product", free: false, kind: "text" },
+  { key: "hs", get label() { return tr("HS code"); }, level: "product", free: false, kind: "text" },
+  { key: "country", get label() { return tr("Country of origin"); }, level: "product", free: false, kind: "text", get hint() { return tr("two letters, e.g. IN"); } },
+  { key: "track", get label() { return tr("Track quantity"); }, level: "product", free: false, kind: "check" },
+  { key: "oversell", get label() { return tr("Continue selling when out of stock"); }, level: "product", free: false, kind: "check" },
+  { key: "tax", get label() { return tr("Charge tax"); }, level: "product", free: false, kind: "check" },
+  { key: "ship", get label() { return tr("Physical product"); }, level: "product", free: false, kind: "check" },
   { key: "sku", label: "SKU", level: "variant", free: false, kind: "text" },
-  { key: "barcode", label: "Barcode", level: "variant", free: false, kind: "text" },
-  { key: "price", label: "Price", level: "variant", free: true, kind: "money", hint: "a figure, or +10% / -5%" },
-  { key: "mrp", label: "MSRP", level: "variant", free: true, kind: "money", hint: "a figure, or +10% / -5%" },
-  { key: "qty", label: "Stock", level: "variant", free: true, kind: "int" },
+  { key: "barcode", get label() { return tr("Barcode"); }, level: "variant", free: false, kind: "text" },
+  { key: "price", get label() { return tr("Price"); }, level: "variant", free: true, kind: "money", get hint() { return tr("a figure, or +10% / -5%"); } },
+  { key: "mrp", label: "MSRP", level: "variant", free: true, kind: "money", get hint() { return tr("a figure, or +10% / -5%"); } },
+  { key: "qty", get label() { return tr("Stock"); }, level: "variant", free: true, kind: "int" },
 ];
 export const GRID_DEFAULT = ["price", "mrp", "qty"];
 export const GRID_COOKIE = "vp_gridcols";

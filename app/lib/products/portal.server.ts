@@ -4,6 +4,7 @@ import { MARKET_STATUSES, isMarketStatus, type MarketStatus } from "./rules";
 import { csvHeader, csvLine, productRows } from "./csv";
 import { fillIndex } from "./index.server";
 import { readProduct } from "./shopify.server";
+import { tr } from "../i18n/t";
 
 /**
  * A vendor's own products, for the seller panel: the list (tabs, counts,
@@ -19,12 +20,12 @@ export type ProductTab = (typeof PRODUCT_TABS)[number];
 export const isProductTab = (v: unknown): v is ProductTab => v === "all" || isMarketStatus(v);
 
 export const PRODUCT_SORTS = {
-  updated: { label: "Last updated", orderBy: [{ shopifyUpdatedAt: { sort: "desc", nulls: "last" } }, { id: "asc" }] },
-  title: { label: "Title, A to Z", orderBy: [{ title: "asc" }, { id: "asc" }] },
-  price_low: { label: "Price, low to high", orderBy: [{ priceMin: { sort: "asc", nulls: "last" } }, { id: "asc" }] },
-  price_high: { label: "Price, high to low", orderBy: [{ priceMax: { sort: "desc", nulls: "last" } }, { id: "asc" }] },
-  stock_low: { label: "Stock, low to high", orderBy: [{ inventoryTotal: { sort: "asc", nulls: "last" } }, { id: "asc" }] },
-  stock_high: { label: "Stock, high to low", orderBy: [{ inventoryTotal: { sort: "desc", nulls: "last" } }, { id: "asc" }] },
+  updated: { get label() { return tr("Last updated"); }, orderBy: [{ shopifyUpdatedAt: { sort: "desc", nulls: "last" } }, { id: "asc" }] },
+  title: { get label() { return tr("Title, A to Z"); }, orderBy: [{ title: "asc" }, { id: "asc" }] },
+  price_low: { get label() { return tr("Price, low to high"); }, orderBy: [{ priceMin: { sort: "asc", nulls: "last" } }, { id: "asc" }] },
+  price_high: { get label() { return tr("Price, high to low"); }, orderBy: [{ priceMax: { sort: "desc", nulls: "last" } }, { id: "asc" }] },
+  stock_low: { get label() { return tr("Stock, low to high"); }, orderBy: [{ inventoryTotal: { sort: "asc", nulls: "last" } }, { id: "asc" }] },
+  stock_high: { get label() { return tr("Stock, high to low"); }, orderBy: [{ inventoryTotal: { sort: "desc", nulls: "last" } }, { id: "asc" }] },
 } as const satisfies Record<string, { label: string; orderBy: Prisma.MarketplaceProductOrderByWithRelationInput[] }>;
 export type ProductSort = keyof typeof PRODUCT_SORTS;
 export const isProductSort = (v: unknown): v is ProductSort => typeof v === "string" && v in PRODUCT_SORTS;
@@ -76,12 +77,12 @@ export async function listMyProducts(db: PrismaClient, scope: ProductScope, quer
     tab, sort, q, page, pages, total, pageSize: per, counts,
     products: rows.map((r) => ({
       id: r.id, title: r.title, imageUrl: r.imageUrl, status: r.status as MarketStatus,
-      sku: r.skus.length === 0 ? null : r.skus.length === 1 ? r.skus[0] : `${r.skus.length} SKUs`,
+      sku: r.skus.length === 0 ? null : r.skus.length === 1 ? r.skus[0] : tr("{count} SKUs", { count: r.skus.length }),
       priceMin: r.priceMin?.toFixed(2) ?? null, priceMax: r.priceMax?.toFixed(2) ?? null,
       stock: r.inventoryTotal, variants: r.variantCount,
       updatedAt: (r.shopifyUpdatedAt ?? r.updatedAt).toISOString(),
       reason: r.status === "disapproved" ? reasons.get(r.id) ?? null : null,
-      notSaved: r.syncState === "failed" ? r.syncError ?? "The last change did not reach the store." : null,
+      notSaved: r.syncState === "failed" ? r.syncError ?? tr("The last change did not reach the store.") : null,
     })),
   };
 }

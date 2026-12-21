@@ -1,3 +1,4 @@
+import { tr } from "../i18n/t";
 /**
  * The rules of vendor products, with no database and no Shopify in them:
  * the six marketplace statuses, how each maps to Shopify, who may move a
@@ -18,12 +19,12 @@ export type ShopifyStatus = (typeof SHOPIFY_STATUSES)[number];
 export const isShopifyStatus = (v: unknown): v is ShopifyStatus => typeof v === "string" && (SHOPIFY_STATUSES as readonly string[]).includes(v);
 
 export const MARKET_STATUS_LABEL: Record<MarketStatus, string> = {
-  active: "Active",
-  draft: "Draft",
-  unlisted: "Unlisted",
-  requires_approval: "Requires approval",
-  disapproved: "Disapproved",
-  archived: "Archived",
+  get active() { return tr("Active"); },
+  get draft() { return tr("Draft"); },
+  get unlisted() { return tr("Unlisted"); },
+  get requires_approval() { return tr("Requires approval"); },
+  get disapproved() { return tr("Disapproved"); },
+  get archived() { return tr("Archived"); },
 };
 
 /** Shopify's own status for each marketplace status. Waiting and disapproved products are Draft there. */
@@ -59,19 +60,19 @@ const no = (error: string): Move => ({ ok: false, error });
  * towards Active. Unlisted is reachable by buyers, so it needs approved content.
  */
 export function vendorMove(from: MarketStatus, to: MarketStatus, ctx: { contentApproved: boolean }): Move {
-  if (from === to) return no(`The product is already ${MARKET_STATUS_LABEL[to]}.`);
-  if (from === "archived") return no("This product was archived by Setu Store. Write to the team to bring it back.");
+  if (from === to) return no(tr("The product is already {status}.", { status: MARKET_STATUS_LABEL[to] }));
+  if (from === "archived") return no(tr("This product was archived by Setu Store. Write to the team to bring it back."));
   switch (to) {
     case "active":
-      return no("Only Setu Store can make a product Active. Submit it for approval instead.");
+      return no(tr("Only Setu Store can make a product Active. Submit it for approval instead."));
     case "disapproved":
     case "archived":
-      return no(`Only Setu Store can set a product to ${MARKET_STATUS_LABEL[to]}.`);
+      return no(tr("Only Setu Store can set a product to {status}.", { status: MARKET_STATUS_LABEL[to] }));
     case "draft":
       return { ok: true }; // unpublish, or withdraw a waiting submission
     case "unlisted":
-      if (from !== "active") return no("Only an Active product can be made Unlisted.");
-      if (!ctx.contentApproved) return no("This product has changes that aren't approved yet, so it can't be Unlisted.");
+      if (from !== "active") return no(tr("Only an Active product can be made Unlisted."));
+      if (!ctx.contentApproved) return no(tr("This product has changes that aren't approved yet, so it can't be Unlisted."));
       return { ok: true };
     case "requires_approval":
       return { ok: true }; // submit: from Draft, Unlisted or Disapproved (an Active product gets here by an edit)
@@ -80,7 +81,7 @@ export function vendorMove(from: MarketStatus, to: MarketStatus, ctx: { contentA
 
 /** The team may set any status. */
 export function teamMove(from: MarketStatus, to: MarketStatus): Move {
-  return from === to ? no(`The product is already ${MARKET_STATUS_LABEL[to]}.`) : { ok: true };
+  return from === to ? no(tr("The product is already {status}.", { status: MARKET_STATUS_LABEL[to] })) : { ok: true };
 }
 
 /**

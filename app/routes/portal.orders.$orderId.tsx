@@ -6,16 +6,17 @@ import { getMyOrder } from "../lib/portal/data.server";
 import { day, inr } from "../lib/portal/format";
 import { IconBack, IconPrint } from "../lib/portal/icons";
 import { plural, Status } from "../lib/portal/ui";
+import { tr } from "../lib/i18n/t";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const me = await requireVendor(request);
   const order = await getMyOrder(db, { shop: me.shop, vendorName: me.vendor.vendorName }, String(params.orderId ?? ""));
   // Another vendor's order and a non-existent order look exactly the same.
-  if (!order) throw new Response("Order not found", { status: 404 });
+  if (!order) throw new Response(tr("Order not found"), { status: 404 });
   return { order, vendor: me.vendor.displayName };
 };
 
-export const meta: MetaFunction<typeof loader> = ({ data }) => [{ title: data ? `Order ${data.order.orderName} · Setu Store vendor portal` : "Order not found" }];
+export const meta: MetaFunction<typeof loader> = ({ data }) => [{ title: data ? tr("Order {orderName} · Setu Store vendor portal", { orderName: data.order.orderName }) : tr("Order not found") }];
 
 export default function OrderDetail() {
   const { order: o, vendor } = useLoaderData<typeof loader>();
@@ -25,11 +26,11 @@ export default function OrderDetail() {
 
   return (
     <>
-      <Link className="vp-back" to="/portal/orders"><IconBack />All orders</Link>
+      <Link className="vp-back" to="/portal/orders"><IconBack />{tr("All orders")}</Link>
       <div className="vp-pagehead">
         <div>
-          <h1 className="vp-h1">Order {o.orderName}</h1>
-          <p className="vp-lead">Placed {day(o.createdAt)}. Only your items from this order are shown.</p>
+          <h1 className="vp-h1">{tr("Order {orderName}", { orderName: o.orderName })}</h1>
+          <p className="vp-lead">{tr("Placed {createdAt}. Only your items from this order are shown.", { createdAt: day(o.createdAt) })}</p>
         </div>
         <Status value={o.status} />
       </div>
@@ -37,8 +38,8 @@ export default function OrderDetail() {
       <div className="vp-detail">
         <section className="vp-panel" aria-labelledby="items-title">
           <div className="vp-panel-head">
-            <h2 className="vp-h2" id="items-title">Your items</h2>
-            <span className="vp-small">{plural(o.lines.length, "product", "products")}</span>
+            <h2 className="vp-h2" id="items-title">{tr("Your items")}</h2>
+            <span className="vp-small">{plural(o.lines.length, tr("product"), tr("products"))}</span>
           </div>
           <ul className="vp-items">
             {o.lines.map((l) => (
@@ -46,7 +47,7 @@ export default function OrderDetail() {
                 <div>
                   <div className="vp-item-title">{l.title}</div>
                   <div className="vp-item-sub">
-                    {[l.variantTitle, l.sku ? `SKU ${l.sku}` : null, `${inr(l.unitPrice)} each`].filter(Boolean).join(", ")}
+                    {[l.variantTitle, l.sku ? tr("SKU {sku}", { sku: l.sku }) : null, tr("{unitPrice} each", { unitPrice: inr(l.unitPrice) })].filter(Boolean).join(", ")}
                   </div>
                 </div>
                 <div className="vp-item-money">
@@ -54,11 +55,11 @@ export default function OrderDetail() {
                   {inr(l.netAmount)}
                 </div>
                 <div className="vp-qty">
-                  <span>Ordered {l.quantity}</span>
-                  {l.refundedQuantity > 0 && <span>Refunded {l.refundedQuantity}</span>}
-                  {l.shipped > 0 && <span>Shipped {l.shipped}</span>}
-                  {l.toShip > 0 && <span className="is-due">To ship {l.toShip}</span>}
-                  {l.status === "cancelled" && <span>Cancelled</span>}
+                  <span>{tr("Ordered {quantity}", { quantity: l.quantity })}</span>
+                  {l.refundedQuantity > 0 && <span>{tr("Refunded {refundedQuantity}", { refundedQuantity: l.refundedQuantity })}</span>}
+                  {l.shipped > 0 && <span>{tr("Shipped {shipped}", { shipped: l.shipped })}</span>}
+                  {l.toShip > 0 && <span className="is-due">{tr("To ship {toShip}", { toShip: l.toShip })}</span>}
+                  {l.status === "cancelled" && <span>{tr("Cancelled")}</span>}
                 </div>
               </li>
             ))}
@@ -67,15 +68,15 @@ export default function OrderDetail() {
 
         <aside className="vp-panel vp-summary" aria-labelledby="summary-title">
           <div className="vp-panel-body">
-            <h2 className="vp-h3" id="summary-title" style={{ marginBottom: 6 }}>Summary for {vendor}</h2>
+            <h2 className="vp-h3" id="summary-title" style={{ marginBottom: 6 }}>{tr("Summary for {vendor}", { vendor })}</h2>
             <dl>
-              <div><dt>Units ordered</dt><dd>{ordered}</dd></div>
-              {refunded > 0 && <div><dt>Units refunded</dt><dd>{refunded}</dd></div>}
-              <div><dt>Units shipped</dt><dd>{shipped}</dd></div>
-              <div><dt>Units to ship</dt><dd>{o.toShip}</dd></div>
-              <div className="vp-total"><dt>Your sales</dt><dd>{inr(o.net)}</dd></div>
+              <div><dt>{tr("Units ordered")}</dt><dd>{ordered}</dd></div>
+              {refunded > 0 && <div><dt>{tr("Units refunded")}</dt><dd>{refunded}</dd></div>}
+              <div><dt>{tr("Units shipped")}</dt><dd>{shipped}</dd></div>
+              <div><dt>{tr("Units to ship")}</dt><dd>{o.toShip}</dd></div>
+              <div className="vp-total"><dt>{tr("Your sales")}</dt><dd>{inr(o.net)}</dd></div>
             </dl>
-            <button className="vp-btn vp-btn--quiet vp-noprint" type="button" onClick={() => window.print()}><IconPrint />Print order</button>
+            <button className="vp-btn vp-btn--quiet vp-noprint" type="button" onClick={() => window.print()}><IconPrint />{tr("Print order")}</button>
           </div>
         </aside>
       </div>
@@ -86,10 +87,10 @@ export default function OrderDetail() {
 export function ErrorBoundary() {
   return (
     <>
-      <Link className="vp-back" to="/portal/orders"><IconBack />All orders</Link>
+      <Link className="vp-back" to="/portal/orders"><IconBack />{tr("All orders")}</Link>
       <div className="vp-panel vp-empty">
-        <h1 className="vp-h2">Order not found</h1>
-        <p>This order doesn&apos;t exist or doesn&apos;t include your products.</p>
+        <h1 className="vp-h2">{tr("Order not found")}</h1>
+        <p>{tr("This order doesn't exist or doesn't include your products.")}</p>
       </div>
     </>
   );

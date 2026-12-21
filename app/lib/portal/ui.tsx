@@ -5,6 +5,7 @@ import { BridgeArch, IconCheck } from "./icons";
 import { BRAND_VALUES_MAX, SUGGESTED_BRAND_VALUES, splitBrandValues, toggleBrandValue } from "../vendors/values";
 import { DEFAULT_LOOK, shades, type Look } from "../settings/look";
 import { parseTerms, termsDate, termsHeadings } from "../terms/format";
+import { tr } from "../i18n/t";
 
 /** Fonts and stylesheet for every portal page: Setu Store's storefront faces. */
 export const portalLinks = () => [
@@ -20,8 +21,8 @@ export const portalLinks = () => [
 
 export const Wordmark = ({ sub, to = "/portal" }: { sub?: string; to?: string }) => (
   <Link className="vp-wordmark" to={to}>
-    <b>Setu Store</b>
-    <span>{sub ?? "Vendor portal"}</span>
+    <b>{tr("Setu Store")}</b>
+    <span>{sub ?? tr("Vendor portal")}</span>
   </Link>
 );
 
@@ -69,7 +70,7 @@ export function AuthLayout({ title, lead, wide, look = DEFAULT_LOOK, children }:
 
 export type TermsView = { version: number; title: string; body: string; publishedAt: string };
 
-export const termsMeta = (t: TermsView) => `Version ${t.version}, in effect from ${termsDate(t.publishedAt)}`;
+export const termsMeta = (t: TermsView) => tr("Version {version}, in effect from {termsDate}", { version: t.version, termsDate: termsDate(t.publishedAt) });
 
 /** The terms as readable sections, with a short list of the sections on top when there are several. */
 export function TermsText({ terms, idPrefix = "terms" }: { terms: TermsView; idPrefix?: string }) {
@@ -78,8 +79,8 @@ export function TermsText({ terms, idPrefix = "terms" }: { terms: TermsView; idP
   return (
     <div className="vp-terms">
       {heads.length >= 4 && (
-        <nav className="vp-terms-toc" aria-label="Sections of these terms">
-          <p>In these terms</p>
+        <nav className="vp-terms-toc" aria-label={tr("Sections of these terms")}>
+          <p>{tr("In these terms")}</p>
           <ol>{heads.map((h) => <li key={h.id}><a href={`#${idPrefix}-${h.id}`}>{h.text.replace(/^\d+[.)]\s*/, "")}</a></li>)}</ol>
         </nav>
       )}
@@ -129,7 +130,7 @@ export function TermsField({ terms, error, defaultChecked }: { terms: TermsView;
         <input ref={box} type="checkbox" id="terms" name="terms" value="on" required defaultChecked={defaultChecked}
           aria-invalid={error ? true : undefined} aria-describedby={error ? "terms-error" : undefined} />
         <div>
-          <label htmlFor="terms">I have read and accept the</label>{" "}
+          <label htmlFor="terms">{tr("I have read and accept the")}</label>{" "}
           <a href="/portal/terms" target="_blank" rel="noopener" onClick={open} aria-haspopup="dialog">{terms.title}</a>
           {error && <p id="terms-error" className="vp-field-error">{error}</p>}
         </div>
@@ -144,20 +145,20 @@ export function TermsField({ terms, error, defaultChecked }: { terms: TermsView;
             <h2 id="terms-title" className="vp-dialog-title">{terms.title}</h2>
             <p className="vp-dialog-meta">{termsMeta(terms)}</p>
           </div>
-          <button type="button" className="vp-dialog-x" onClick={close} aria-label="Close the terms">
+          <button type="button" className="vp-dialog-x" onClick={close} aria-label={tr("Close the terms")}>
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
           </button>
         </header>
         {/* A long text that scrolls must be reachable by keyboard, so the scrolling part takes focus. */}
         {/* The click handler only catches clicks on the section links inside, which work by keyboard as links do. */}
         {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex, jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
-        <div className="vp-dialog-body" tabIndex={0} role="region" aria-label="The terms" onClick={jump}>
+        <div className="vp-dialog-body" tabIndex={0} role="region" aria-label={tr("The terms")} onClick={jump}>
           <TermsText terms={terms} idPrefix="dlg" />
         </div>
         <footer className="vp-dialog-foot">
-          <a className="vp-small" href="/portal/terms" target="_blank" rel="noopener">Open on its own page</a>
-          <button type="button" className="vp-btn vp-btn--quiet" onClick={close}>Close</button>
-          <button type="button" className="vp-btn" onClick={accept}>I accept these terms</button>
+          <a className="vp-small" href="/portal/terms" target="_blank" rel="noopener">{tr("Open on its own page")}</a>
+          <button type="button" className="vp-btn vp-btn--quiet" onClick={close}>{tr("Close")}</button>
+          <button type="button" className="vp-btn" onClick={accept}>{tr("I accept these terms")}</button>
         </footer>
       </dialog>
     </>
@@ -204,7 +205,7 @@ export function Field({ name, label, type = "text", error, hint, required, autoC
     <div className="vp-field">
       <label htmlFor={name}>
         {label}
-        {!required && <span className="vp-optional"> (optional)</span>}
+        {!required && <span className="vp-optional">{" "}{tr("(optional)")}</span>}
       </label>
       {multiline ? (
         <textarea rows={3} {...common} />
@@ -212,7 +213,7 @@ export function Field({ name, label, type = "text", error, hint, required, autoC
         <div className="vp-pw">
           <input type={show ? "text" : "password"} autoComplete={autoComplete} {...common} />
           <button type="button" onClick={() => setShow((s) => !s)} aria-controls={name} aria-pressed={show}>
-            {show ? "Hide" : "Show"}
+            {show ? tr("Hide") : tr("Show")}
           </button>
         </div>
       ) : (
@@ -240,13 +241,13 @@ export function DayRangeField({ name, label, min, max, error, hint, required }: 
     <fieldset className="vp-field vp-range">
       <legend>
         {label}
-        {!required && <span className="vp-optional"> (optional)</span>}
+        {!required && <span className="vp-optional">{" "}{tr("(optional)")}</span>}
       </legend>
       <div className="vp-range-row">
-        {input("Min", min, "from, in days")}
-        <span aria-hidden="true">to</span>
-        {input("Max", max, "to, in days")}
-        <span aria-hidden="true">days</span>
+        {input("Min", min, tr("from, in days"))}
+        <span aria-hidden="true">{tr("to")}</span>
+        {input("Max", max, tr("to, in days"))}
+        <span aria-hidden="true">{tr("days")}</span>
       </div>
       {hint && <p id={`${name}-hint`} className="vp-hint">{hint}</p>}
       {error && <p id={`${name}-error`} className="vp-field-error">{error}</p>}
@@ -268,11 +269,11 @@ export function BrandValuesField({ name, label, value, error, hint }: { name: st
     <div className="vp-field">
       <label htmlFor={name}>
         {label}
-        <span className="vp-optional"> (optional)</span>
+        <span className="vp-optional">{" "}{tr("(optional)")}</span>
       </label>
       <input id={name} name={name} className="vp-input" type="text" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off"
-        placeholder="e.g. Women owned, Eco-friendly" aria-invalid={error ? true : undefined} aria-describedby={describedBy} />
-      <div className="vp-tags" role="group" aria-label={`Common ${label.toLowerCase()}: tap to add or remove`}>
+        placeholder={tr("e.g. Women owned, Eco-friendly")} aria-invalid={error ? true : undefined} aria-describedby={describedBy} />
+      <div className="vp-tags" role="group" aria-label={tr("Common {label}: tap to add or remove", { label: label.toLowerCase() })}>
         {SUGGESTED_BRAND_VALUES.map((tag) => {
           const on = chosen.includes(tag.toLowerCase());
           return (
@@ -283,7 +284,7 @@ export function BrandValuesField({ name, label, value, error, hint }: { name: st
         })}
       </div>
       <p id={`${name}-hint`} className="vp-hint">
-        {hint} <span aria-live="polite">{new Set(chosen).size} of {BRAND_VALUES_MAX} chosen.</span>
+        {hint} <span aria-live="polite">{tr("{count} of {max} chosen.", { count: new Set(chosen).size, max: BRAND_VALUES_MAX })}</span>
       </p>
       {error && <p id={`${name}-error`} className="vp-field-error">{error}</p>}
     </div>
@@ -295,7 +296,7 @@ export function BrandValuesField({ name, label, value, error, hint }: { name: st
  * a page that deliberately says little.
  */
 export function DevNote({ text }: { text?: string }) {
-  return text ? <div className="vp-msg vp-msg--dev" role="status">Testing only. {text}</div> : null;
+  return text ? <div className="vp-msg vp-msg--dev" role="status">{tr("Testing only. {text}", { text })}</div> : null;
 }
 
 /**
@@ -308,11 +309,11 @@ export function DevEmailPreview({ preview }: { preview?: { subject: string; link
   if (!preview) return null;
   return (
     <div className="vp-msg vp-msg--dev" role="status">
-      Testing only. {preview.reason ?? "This mail was not really sent."} Here is the mail that would have been sent (&ldquo;{preview.subject}&rdquo;).
+      {tr("Testing only.")}{" "}{preview.reason ?? "This mail was not really sent."}{" "}{tr("Here is the mail that would have been sent (“")}{preview.subject}&rdquo;).
       {preview.link && (
         <>
           {" "}
-          <a href={preview.link}>Open the link from the mail</a>
+          <a href={preview.link}>{tr("Open the link from the mail")}</a>
         </>
       )}
     </div>
@@ -320,10 +321,10 @@ export function DevEmailPreview({ preview }: { preview?: { subject: string; link
 }
 
 const STATUS_LABEL: Record<string, string> = {
-  to_ship: "To ship", partly_shipped: "Partly shipped", shipped: "Shipped", refunded: "Refunded", cancelled: "Cancelled",
-  unfulfilled: "To ship", partial: "Partly shipped", fulfilled: "Shipped",
+  get to_ship() { return tr("To ship"); }, get partly_shipped() { return tr("Partly shipped"); }, get shipped() { return tr("Shipped"); }, get refunded() { return tr("Refunded"); }, get cancelled() { return tr("Cancelled"); },
+  get unfulfilled() { return tr("To ship"); }, get partial() { return tr("Partly shipped"); }, get fulfilled() { return tr("Shipped"); },
   // products
-  active: "Active", draft: "Draft", unlisted: "Unlisted", requires_approval: "Requires approval", disapproved: "Disapproved", archived: "Archived",
+  get active() { return tr("Active"); }, get draft() { return tr("Draft"); }, get unlisted() { return tr("Unlisted"); }, get requires_approval() { return tr("Requires approval"); }, get disapproved() { return tr("Disapproved"); }, get archived() { return tr("Archived"); },
 };
 export const Status = ({ value }: { value: string }) => (
   <span className={`vp-status vp-status--${value}`}>{STATUS_LABEL[value] ?? value}</span>
@@ -352,14 +353,14 @@ export function FileField({ name, label, current, accept, hint, error, removable
   const describedBy = [error ? `${name}-error` : null, `${name}-hint`].filter(Boolean).join(" ");
   return (
     <div className="vp-field vp-filefield">
-      <label htmlFor={name}>{label}<span className="vp-optional"> (optional)</span></label>
+      <label htmlFor={name}>{label}<span className="vp-optional">{" "}{tr("(optional)")}</span></label>
       {current && (
         <div className="vp-filecurrent">
           {image && <img src={`/portal/files/${current.id}`} alt="" className={`vp-thumb vp-thumb--${name}`} />}
-          <span>Current: <FileLink file={current} /></span>
+          <span>{tr("Current:")}{" "}<FileLink file={current} /></span>
           {removable && (
             <label className="vp-remove" htmlFor={`remove_${name}`}>
-              <input type="checkbox" id={`remove_${name}`} name={`remove_${name}`} value="1" /> Remove
+              <input type="checkbox" id={`remove_${name}`} name={`remove_${name}`} value="1" />{" "}{tr("Remove")}
             </label>
           )}
         </div>
@@ -368,7 +369,7 @@ export function FileField({ name, label, current, accept, hint, error, removable
         id={name} name={name} type="file" accept={accept} className="vp-input vp-file"
         aria-invalid={error ? true : undefined} aria-describedby={describedBy}
       />
-      <p id={`${name}-hint`} className="vp-hint">{current ? "Choose a file only if you want to replace it. " : ""}{hint}</p>
+      <p id={`${name}-hint`} className="vp-hint">{current ? (tr("Choose a file only if you want to replace it.") + " ") : ""}{hint}</p>
       {error && <p id={`${name}-error`} className="vp-field-error">{error}</p>}
     </div>
   );

@@ -7,6 +7,7 @@ import { listToShip } from "../lib/portal/data.server";
 import { IconBack, IconBox, IconClose, IconHome, IconMenu, IconOrders, IconOut, IconRupee, IconStar, IconStore, IconTag, IconTeam } from "../lib/portal/icons";
 import { portalLinks, Wordmark } from "../lib/portal/ui";
 import { canManagePeople } from "../lib/vendors/team.server";
+import { tr } from "../lib/i18n/t";
 
 /**
  * Signed-in vendor shell: sidebar on desktop; on phones and tablets a top bar
@@ -16,7 +17,7 @@ import { canManagePeople } from "../lib/vendors/team.server";
  */
 
 export const links: LinksFunction = portalLinks;
-export const meta: MetaFunction = () => [{ title: "Setu Store vendor portal" }, { name: "robots", content: "noindex" }];
+export const meta: MetaFunction = () => [{ title: tr("Setu Store vendor portal") }, { name: "robots", content: "noindex" }];
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const me = await requireVendor(request);
@@ -31,16 +32,16 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 };
 
 const NAV = [
-  { to: "/portal", label: "Home", long: "Dashboard", Icon: IconHome, end: true },
-  { to: "/portal/orders", label: "Orders", long: "My orders", Icon: IconOrders, end: false },
-  { to: "/portal/ship", label: "To ship", long: "What to ship", Icon: IconBox, end: false },
+  { to: "/portal", get label() { return tr("Home"); }, get long() { return tr("Dashboard"); }, Icon: IconHome, end: true },
+  { to: "/portal/orders", get label() { return tr("Orders"); }, get long() { return tr("My orders"); }, Icon: IconOrders, end: false },
+  { to: "/portal/ship", get label() { return tr("To ship"); }, get long() { return tr("What to ship"); }, Icon: IconBox, end: false },
   // Products: sidebar on desktop; on phones a link on the dashboard (five tabs fit, more don't).
-  { to: "/portal/products", label: "Products", long: "Products", Icon: IconTag, end: false, noTab: true },
-  { to: "/portal/earnings", label: "Earnings", long: "Earnings", Icon: IconRupee, end: false },
-  { to: "/portal/profile", label: "My brand", long: "My brand", Icon: IconStore, end: false },
+  { to: "/portal/products", get label() { return tr("Products"); }, get long() { return tr("Products"); }, Icon: IconTag, end: false, noTab: true },
+  { to: "/portal/earnings", get label() { return tr("Earnings"); }, get long() { return tr("Earnings"); }, Icon: IconRupee, end: false },
+  { to: "/portal/profile", get label() { return tr("My brand"); }, get long() { return tr("My brand"); }, Icon: IconStore, end: false },
   // Reviews and Team stay in the sidebar; on phones Reviews is a link on the dashboard and Team a link on My brand (five tabs fit, more don't).
-  { to: "/portal/reviews", label: "Reviews", long: "Reviews", Icon: IconStar, end: false, noTab: true },
-  { to: "/portal/team", label: "Team", long: "Team", Icon: IconTeam, end: false, ownerOnly: true, noTab: true },
+  { to: "/portal/reviews", get label() { return tr("Reviews"); }, get long() { return tr("Reviews"); }, Icon: IconStar, end: false, noTab: true },
+  { to: "/portal/team", get label() { return tr("Team"); }, get long() { return tr("Team"); }, Icon: IconTeam, end: false, ownerOnly: true, noTab: true },
 ];
 
 export default function PortalLayout() {
@@ -59,7 +60,7 @@ export default function PortalLayout() {
   };
   const nav = NAV.filter((n) => owner || !("ownerOnly" in n));
   const count = (to: string) =>
-    to === "/portal/ship" && toShip > 0 ? <span className="vp-count" aria-label={`${toShip} units to ship`}>{toShip > 99 ? "99+" : toShip}</span> : null;
+    to === "/portal/ship" && toShip > 0 ? <span className="vp-count" aria-label={tr("{toShip} units to ship", { toShip })}>{toShip > 99 ? "99+" : toShip}</span> : null;
 
   // Phones and tablets: the menu slides in from the left over the page, and goes away again on a choice, on Close, on Escape or on a tap beside it.
   const [open, setOpen] = useState(false);
@@ -70,19 +71,19 @@ export default function PortalLayout() {
   return (
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- Escape closes the menu from wherever the focus is inside it
     <div className={`vp-app${folded ? " vp-app--folded" : ""}${wide ? " vp-app--wide" : ""}${open ? " vp-app--menu-open" : ""}`} onKeyDown={(e) => { if (e.key === "Escape" && open) closeMenu(); }}>
-      <aside className="vp-side" id="vp-side" aria-label="Portal">
+      <aside className="vp-side" id="vp-side" aria-label={tr("Portal")}>
         <div className="vp-side-top">
           <Wordmark />
-          <button className="vp-side-close" type="button" ref={closeButton} onClick={() => closeMenu()} aria-label="Close the menu"><IconClose /></button>
-          <button className="vp-side-fold" type="button" onClick={fold} aria-expanded={!folded} aria-controls="vp-side" aria-label={folded ? "Show the menu" : "Fold the menu away"} title={folded ? "Show the menu" : "Fold the menu away"}>
+          <button className="vp-side-close" type="button" ref={closeButton} onClick={() => closeMenu()} aria-label={tr("Close the menu")}><IconClose /></button>
+          <button className="vp-side-fold" type="button" onClick={fold} aria-expanded={!folded} aria-controls="vp-side" aria-label={folded ? tr("Show the menu") : tr("Fold the menu away")} title={folded ? tr("Show the menu") : tr("Fold the menu away")}>
             <IconBack />
           </button>
         </div>
         <div className="vp-vendor">
           <b>{vendor}</b>
-          <span>Selling on Setu Store</span>
+          <span>{tr("Selling on Setu Store")}</span>
         </div>
-        <nav className="vp-nav" aria-label="Main">
+        <nav className="vp-nav" aria-label={tr("Main")}>
           {nav.map(({ to, long, Icon, end }) => (
             <NavLink key={to} to={to} end={end} title={folded ? long : undefined} onClick={() => closeMenu(false)}>
               <Icon />
@@ -97,18 +98,18 @@ export default function PortalLayout() {
             {email}
           </div>
           <Form method="post" action="/portal/logout">
-            <button className="vp-btn vp-btn--text" type="submit" title={folded ? "Sign out" : undefined}><IconOut /><span className="vp-nav-label">Sign out</span></button>
+            <button className="vp-btn vp-btn--text" type="submit" title={folded ? tr("Sign out") : undefined}><IconOut /><span className="vp-nav-label">{tr("Sign out")}</span></button>
           </Form>
         </div>
       </aside>
 
-      <button className="vp-scrim" type="button" tabIndex={-1} aria-label="Close the menu" onClick={() => closeMenu()} />
+      <button className="vp-scrim" type="button" tabIndex={-1} aria-label={tr("Close the menu")} onClick={() => closeMenu()} />
 
       <header className="vp-topbar">
-        <button className="vp-menu-btn" type="button" ref={menuButton} onClick={openMenu} aria-expanded={open} aria-controls="vp-side" aria-label="Menu"><IconMenu /></button>
+        <button className="vp-menu-btn" type="button" ref={menuButton} onClick={openMenu} aria-expanded={open} aria-controls="vp-side" aria-label={tr("Menu")}><IconMenu /></button>
         <Wordmark sub={vendor} />
         <Form method="post" action="/portal/logout">
-          <button className="vp-btn vp-btn--quiet" type="submit" style={{ minHeight: 38 }}>Sign out</button>
+          <button className="vp-btn vp-btn--quiet" type="submit" style={{ minHeight: 38 }}>{tr("Sign out")}</button>
         </Form>
       </header>
 
@@ -117,11 +118,11 @@ export default function PortalLayout() {
           {teamView && (
             <div className="vp-teamview" role="status">
               <p>
-                <b>Setu Store team view of {vendor}</b>
-                <span>You&apos;re seeing what {teamView.as} sees. Read-only: nothing can be changed here. Ends after an hour.</span>
+                <b>{tr("Setu Store team view of {vendor}", { vendor })}</b>
+                <span>{tr("You're seeing what {person} sees. Read-only: nothing can be changed here. Ends after an hour.", { person: teamView.as })}</span>
               </p>
               <Form method="post" action="/portal/logout">
-                <button className="vp-btn vp-btn--quiet" type="submit">Leave team view</button>
+                <button className="vp-btn vp-btn--quiet" type="submit">{tr("Leave team view")}</button>
               </Form>
             </div>
           )}
@@ -129,7 +130,7 @@ export default function PortalLayout() {
         </div>
       </main>
 
-      <nav className="vp-tabs" aria-label="Main">
+      <nav className="vp-tabs" aria-label={tr("Main")}>
         {nav.filter((n) => !("noTab" in n)).map(({ to, label, Icon, end }) => (
           <NavLink key={to} to={to} end={end}>
             <Icon />

@@ -32,7 +32,7 @@ export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string
 export const canEdit = (me: Pick<Me, "user" | "teamViewer">) => !me.teamViewer && (me.user.role === "owner" || me.user.access === "edit");
 export const canManagePeople = (me: Pick<Me, "user" | "teamViewer">) => !me.teamViewer && me.user.role === "owner";
 
-const DENIED = { ok: false as const, error: "Your access doesn't allow this. Ask your account owner." };
+const DENIED = { ok: false as const, get error() { return tr("Your access doesn't allow this. Ask your account owner."); } };
 
 // ---------------------------------------------------------------------------
 // Fields
@@ -45,6 +45,7 @@ import {
 import { cleanDayRange, rangeOf } from "./shipping";
 import { cleanBrandValues } from "./values";
 import { checkUpload, deleteFilesIfUnused, fileInfo, isFilePicked, storeFile, type FileCheck, type FileInfo } from "../files/files.server";
+import { tr } from "../i18n/t";
 export { BRAND_FIELDS, BUSINESS_FIELDS, FIELD_LABEL, type BrandField, type BusinessField };
 
 /** Reads a field from a submitted form or a plain object (tests, the team's form). */
@@ -67,12 +68,12 @@ export function cleanBrand(raw: Input, requireAll = true) {
   v.myshopifyDomain = shopDomain.value;
   const errors: Record<string, string> = {};
   if (shopDomain.error) errors.myshopifyDomain = shopDomain.error;
-  if (v.shortDescription.length > SHORT_DESCRIPTION_MAX) errors.shortDescription = `Keep it to ${SHORT_DESCRIPTION_MAX} characters.`;
-  if (!v.minimumOrderValue && requireAll) errors.minimumOrderValue = "Enter your minimum order value in rupees.";
-  else if (v.minimumOrderValue && !MONEY.test(v.minimumOrderValue)) errors.minimumOrderValue = "Enter an amount in rupees, e.g. 5000.";
-  const p = cleanDayRange(clip(get(raw, "processingDaysMin"), 6), clip(get(raw, "processingDaysMax"), 6), "processing time");
+  if (v.shortDescription.length > SHORT_DESCRIPTION_MAX) errors.shortDescription = tr("Keep it to {max} characters.", { max: SHORT_DESCRIPTION_MAX });
+  if (!v.minimumOrderValue && requireAll) errors.minimumOrderValue = tr("Enter your minimum order value in rupees.");
+  else if (v.minimumOrderValue && !MONEY.test(v.minimumOrderValue)) errors.minimumOrderValue = tr("Enter an amount in rupees, e.g. 5000.");
+  const p = cleanDayRange(clip(get(raw, "processingDaysMin"), 6), clip(get(raw, "processingDaysMax"), 6), tr("processing time"));
   if (p.error) errors.processingDays = p.error;
-  else if (!p.range && requireAll) errors.processingDays = "Enter how many days you need to make or ready an order, e.g. 10 and 15.";
+  else if (!p.range && requireAll) errors.processingDays = tr("Enter how many days you need to make or ready an order, e.g. 10 and 15.");
   const tags = cleanBrandValues(clip(get(raw, "brandValues"), 600));
   if (tags.error) errors.brandValues = tags.error;
   return { v, errors, processing: p.range, brandValues: tags.values };
@@ -91,14 +92,14 @@ export function cleanBusiness(raw: Input, requireAll = true) {
   const errors: Record<string, string> = {};
   if (requireAll) {
     // The brand name is required once the form carries it; a request without the field at all leaves it as it is.
-    if (!v.displayName && get(raw, "displayName") != null) errors.displayName = "Enter your brand name.";
-    if (!v.companyName) errors.companyName = "Enter your registered company name.";
-    if (!v.addressLine) errors.addressLine = "Enter your street address.";
-    if (!v.city) errors.city = "Enter your city.";
-    if (!v.state) errors.state = "Enter your state.";
-    if (!v.postalCode) errors.postalCode = "Enter your PIN code.";
+    if (!v.displayName && get(raw, "displayName") != null) errors.displayName = tr("Enter your brand name.");
+    if (!v.companyName) errors.companyName = tr("Enter your registered company name.");
+    if (!v.addressLine) errors.addressLine = tr("Enter your street address.");
+    if (!v.city) errors.city = tr("Enter your city.");
+    if (!v.state) errors.state = tr("Enter your state.");
+    if (!v.postalCode) errors.postalCode = tr("Enter your PIN code.");
   }
-  if (v.postalCode && !PIN.test(v.postalCode)) errors.postalCode = "A PIN code has 6 digits, e.g. 141001.";
+  if (v.postalCode && !PIN.test(v.postalCode)) errors.postalCode = tr("A PIN code has 6 digits, e.g. 141001.");
   return { v, errors };
 }
 
@@ -129,9 +130,9 @@ export async function updateSellerDetails(db: PrismaClient, me: Me, raw: Input):
   const name = clip(get(raw, "name"), 120);
   const phone = clip(get(raw, "phone"), 20);
   const errors: Record<string, string> = {};
-  if (!name) errors.name = "Enter your name.";
-  if (!PHONE.test(phone)) errors.phone = "Enter a phone number with at least 8 digits.";
-  if (Object.keys(errors).length) return { ok: false, error: "Check the highlighted fields.", errors };
+  if (!name) errors.name = tr("Enter your name.");
+  if (!PHONE.test(phone)) errors.phone = tr("Enter a phone number with at least 8 digits.");
+  if (Object.keys(errors).length) return { ok: false, error: tr("Check the highlighted fields."), errors };
   await db.vendorUser.update({ where: { id: me.user.id }, data: { name, phone } });
   await db.auditLog.create({ data: { shop: me.shop, actor: `portal:${me.user.email}`, action: "vendor_user.details_updated", target: `vendor:${me.vendor.id}` } });
   return { ok: true };
@@ -142,7 +143,7 @@ export async function updateBrand(db: PrismaClient, me: Me, raw: Input): Promise
   const { v, errors, processing, brandValues } = cleanBrand(raw);
   const files = await checkFiles(raw, BRAND_FILES);
   Object.assign(errors, files.errors);
-  if (Object.keys(errors).length) return { ok: false, error: "Check the highlighted fields.", errors };
+  if (Object.keys(errors).length) return { ok: false, error: tr("Check the highlighted fields."), errors };
 
   const current = await db.vendor.findUniqueOrThrow({ where: { id: me.vendor.id }, select: { logoFileId: true, bannerFileId: true } });
   const data: Record<string, string | number | string[] | null> = {
@@ -173,7 +174,7 @@ export async function requestBusinessChange(db: PrismaClient, me: Me, raw: Input
   const { v, errors } = cleanBusiness(raw);
   const files = await checkFiles(raw, BUSINESS_FILES);
   Object.assign(errors, files.errors);
-  if (Object.keys(errors).length) return { ok: false, error: "Check the highlighted fields.", errors };
+  if (Object.keys(errors).length) return { ok: false, error: tr("Check the highlighted fields."), errors };
 
   const current = await db.vendor.findUniqueOrThrow({ where: { id: me.vendor.id } });
   const pending = await db.vendorChangeRequest.findFirst({ where: { vendorId: me.vendor.id, status: "pending" } });
@@ -190,7 +191,7 @@ export async function requestBusinessChange(db: PrismaClient, me: Me, raw: Input
   for (const f of BUSINESS_FILES) {
     if (!files.checked[f] && earlier[f]?.to) { changes[f] = { from: current[f], to: earlier[f]!.to }; keptFromEarlier.push(earlier[f]!.to!); }
   }
-  if (!Object.keys(changes).length && !Object.keys(files.checked).length) return { ok: false, error: "Nothing has changed from your current details." };
+  if (!Object.keys(changes).length && !Object.keys(files.checked).length) return { ok: false, error: tr("Nothing has changed from your current details.") };
   for (const f of BUSINESS_FILES) {
     const c = files.checked[f];
     if (c) changes[f] = { from: current[f], to: await storeFile(db, { shop: me.shop, vendorId: me.vendor.id, kind: FILE_FIELD_KIND[f], checked: c, uploadedById: me.user.id }) };
@@ -211,7 +212,7 @@ export async function requestBusinessChange(db: PrismaClient, me: Me, raw: Input
 export async function withdrawBusinessChange(db: PrismaClient, me: Me): Promise<Result> {
   if (!canEdit(me)) return DENIED;
   const pending = await db.vendorChangeRequest.findFirst({ where: { vendorId: me.vendor.id, status: "pending" } });
-  if (!pending) return { ok: false, error: "There's no change waiting for approval." };
+  if (!pending) return { ok: false, error: tr("There's no change waiting for approval.") };
   await db.vendorChangeRequest.update({ where: { id: pending.id }, data: { status: "withdrawn" } });
   await deleteFilesIfUnused(db, me.vendor.id, BUSINESS_FILES.map((f) => ((pending.changes ?? {}) as Changes)[f]?.to));
   await db.auditLog.create({ data: { shop: me.shop, actor: `portal:${me.user.email}`, action: "vendor.business_change_withdrawn", target: `vendor:${me.vendor.id}` } });
@@ -274,10 +275,10 @@ export async function addStaff(db: PrismaClient, me: Me, raw: { email: string; n
   const email = normaliseEmail(clip(raw.email, 254));
   const name = clip(raw.name, 120) || null;
   const access = raw.access === "edit" ? "edit" : "view";
-  if (!isValidEmail(email)) return { ok: false, error: "Enter a valid email address.", errors: { email: "Enter a valid email address." } };
+  if (!isValidEmail(email)) return { ok: false, error: tr("Enter a valid email address."), errors: { email: tr("Enter a valid email address.") } };
   const existing = await db.vendorUser.findUnique({ where: { shop_email: { shop: me.shop, email } } });
   if (existing) {
-    const msg = existing.vendorId === me.vendor.id ? `${email} is already on your team.` : `${email} already has a Setu Store vendor account. Each email can belong to one vendor only.`;
+    const msg = existing.vendorId === me.vendor.id ? tr("{email} is already on your team.", { email }) : tr("{email} already has a Setu Store vendor account. Each email can belong to one vendor only.", { email });
     return { ok: false, error: msg, errors: { email: msg } };
   }
   const u = await db.vendorUser.create({
@@ -296,16 +297,16 @@ async function ownStaff(db: PrismaClient, me: Me, userId: string) {
 export async function ownerUpdateStaff(db: PrismaClient, me: Me, userId: string, change: { access?: string; status?: string }): Promise<Result> {
   if (!canManagePeople(me)) return DENIED;
   const u = await ownStaff(db, me, userId);
-  if (!u) return { ok: false, error: "That person isn't on your staff." };
+  if (!u) return { ok: false, error: tr("That person isn't on your staff.") };
   const data: Prisma.VendorUserUpdateInput = {};
   if (change.access === "view" || change.access === "edit") data.access = change.access;
   if (change.status === "disabled") data.status = "disabled";
   if (change.status === "active") {
     // Owners can only undo their own deactivation; "Requires approval" and declined people are the team's call.
-    if (u.status !== "disabled") return { ok: false, error: "Only the Setu Store team can activate this person." };
+    if (u.status !== "disabled") return { ok: false, error: tr("Only the Setu Store team can activate this person.") };
     data.status = u.passwordHash ? "active" : "invited";
   }
-  if (!Object.keys(data).length) return { ok: false, error: "Nothing to change." };
+  if (!Object.keys(data).length) return { ok: false, error: tr("Nothing to change.") };
   await db.$transaction([
     db.vendorUser.update({ where: { id: u.id }, data }),
     ...(data.status === "disabled" ? [db.portalSession.updateMany({ where: { vendorUserId: u.id, revokedAt: null }, data: { revokedAt: new Date() } })] : []),
@@ -319,7 +320,7 @@ export async function ownerUpdateStaff(db: PrismaClient, me: Me, userId: string,
 export async function ownerRemoveStaff(db: PrismaClient, me: Me, userId: string): Promise<Result> {
   if (!canManagePeople(me)) return DENIED;
   const u = await ownStaff(db, me, userId);
-  if (!u) return { ok: false, error: "That person isn't on your staff." };
+  if (!u) return { ok: false, error: tr("That person isn't on your staff.") };
   await db.$transaction([
     db.portalSession.deleteMany({ where: { vendorUserId: u.id } }),
     db.vendorUser.delete({ where: { id: u.id } }),

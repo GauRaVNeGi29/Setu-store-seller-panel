@@ -2,6 +2,7 @@ import type { LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { requireVendor } from "../lib/portal/context.server";
 import { exportCsv, exportTargets, isProductTab, MAX_EXPORT_IDS, productAdmin } from "../lib/products/portal.server";
+import { tr } from "../lib/i18n/t";
 
 /**
  * /portal/products/export – the signed-in vendor's products as a CSV file in
@@ -27,7 +28,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     graphql = await productAdmin(me.shop);
   } catch (e) {
     console.error("[vendor-portal] product export could not reach the store", e);
-    throw new Response("Setu Store could not read your products just now. Try again in a few minutes.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    throw new Response(tr("Setu Store could not read your products just now. Try again in a few minutes."), { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   }
 
   await db.auditLog.create({ data: {

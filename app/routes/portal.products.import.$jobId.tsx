@@ -7,6 +7,7 @@ import { IconBack, IconDownload } from "../lib/portal/icons";
 import { remapImport } from "../lib/products/mapping.server";
 import { ROW_FILTERS, confirmImport, loadImport, restartImport, resumeImports, stopImport, type RowFilter } from "../lib/products/import.server";
 import { canEdit } from "../lib/vendors/team.server";
+import { tr } from "../lib/i18n/t";
 
 /**
  * /portal/products/import/<id> – one upload: the check's progress, the
@@ -20,7 +21,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const show = q.get("show");
   await resumeImports(db, scope);
   const job = await loadImport(db, scope, params.jobId ?? "", { filter: (ROW_FILTERS as readonly string[]).includes(show ?? "") ? (show as RowFilter) : "all", page: Number(q.get("page")) || 1 });
-  if (!job) throw new Response("This import was not found.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  if (!job) throw new Response(tr("This import was not found."), { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   // Its columns are still to be matched: that has its own page.
   if (job.state === "mapping") throw redirect(`/portal/products/import/${job.id}/map`);
   // The filter names travel with the data: the page itself takes nothing from the server-only code.
@@ -33,15 +34,15 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   const id = params.jobId ?? "";
   if (intent === "remap") {
     const back = await remapImport(db, me, id);
-    if (!back.ok) return { error: back.error ?? "That did not work." };
+    if (!back.ok) return { error: back.error ?? tr("That did not work.") };
     throw redirect(`/portal/products/import/${encodeURIComponent(id)}/map`);
   }
   const r = intent === "confirm" ? await confirmImport(db, me, id) : intent === "stop" ? await stopImport(db, me, id) : intent === "restart" ? await restartImport(db, me, id) : { ok: false, error: "Unknown action." };
-  return { error: r.ok ? null : r.error ?? "That did not work." };
+  return { error: r.ok ? null : r.error ?? tr("That did not work.") };
 };
 
-const STATE: Record<string, string> = { valid: "Ready to import", invalid: "Left out", waiting: "Waiting", created: "Added", updated: "Updated", unchanged: "No change", failed: "Not imported" };
-const FILTER: Record<RowFilter, string> = { all: "All", problems: "Problems", new: "New", updates: "Updates", unchanged: "No change" };
+const STATE: Record<string, string> = { get valid() { return tr("Ready to import"); }, get invalid() { return tr("Left out"); }, get waiting() { return tr("Waiting"); }, get created() { return tr("Added"); }, get updated() { return tr("Updated"); }, get unchanged() { return tr("No change"); }, get failed() { return tr("Not imported"); } };
+const FILTER: Record<RowFilter, string> = { get all() { return tr("All"); }, get problems() { return tr("Problems"); }, get new() { return tr("New"); }, get updates() { return tr("Updates"); }, get unchanged() { return tr("No change"); } };
 
 export default function ImportJob() {
   const { job, canImport, filters } = useLoaderData<typeof loader>();
@@ -66,37 +67,37 @@ export default function ImportJob() {
   };
   return (
     <>
-      <Link className="vp-back" to="/portal/products/import"><IconBack />Import</Link>
+      <Link className="vp-back" to="/portal/products/import"><IconBack />{tr("Import")}</Link>
       <section className="vp-panel" aria-labelledby="job-title">
         <div className="vp-panel-head"><h1 className="vp-h2" id="job-title">{job.fileName}</h1></div>
         <div className="vp-panel-body vp-import-state">
           {a?.error && <p className="vp-msg vp-msg--error" role="alert">{a.error}</p>}
           <p className="vp-hint vp-import-modeline">
             {job.mode === "add_new"
-              ? "Uploaded with “Add everything as new products”: every product in this file is added as a new product, even where you already have one with the same URL handle or SKU."
-              : "Uploaded with “Overwrite my matching products”: a product with the same URL handle or SKU as one of yours updates that product; the rest are added as new."}
+              ? tr("Uploaded with “Add everything as new products”: every product in this file is added as a new product, even where you already have one with the same URL handle or SKU.")
+              : tr("Uploaded with “Overwrite my matching products”: a product with the same URL handle or SKU as one of yours updates that product; the rest are added as new.")}
           </p>
 
           {job.state === "checking" && (
             <div role="status">
-              <p className="vp-h3">Checking the file: {job.checked} of {job.total} products</p>
-              <progress className="vp-progress" value={job.checked} max={Math.max(1, job.total)} aria-label="Products checked" />
-              <p className="vp-hint">Nothing is changed while the file is checked. You can leave this page and come back.</p>
-              {canImport && <Act busy={busy} intent="stop" quiet>Stop</Act>}
+              <p className="vp-h3">{tr("Checking the file: {checked} of {total} products", { checked: job.checked, total: job.total })}</p>
+              <progress className="vp-progress" value={job.checked} max={Math.max(1, job.total)} aria-label={tr("Products checked")} />
+              <p className="vp-hint">{tr("Nothing is changed while the file is checked. You can leave this page and come back.")}</p>
+              {canImport && <Act busy={busy} intent="stop" quiet>{tr("Stop")}</Act>}
             </div>
           )}
 
           {job.state === "ready" && (
             <>
-              <p className="vp-h3">The file is checked. Nothing has been changed yet.</p>
-              <Figures items={[["New products", job.count.new], ["Updates", job.count.updates], ["No change", job.unchanged], ["Left out", job.invalid]]} />
-              {job.invalid > 0 && <p className="vp-msg vp-msg--todo">{job.invalid === 1 ? "1 product has a problem and is" : `${job.invalid} products have problems and are`} left out. You can import the rest now and fix {job.invalid === 1 ? "it" : "them"} with the error report afterwards.</p>}
+              <p className="vp-h3">{tr("The file is checked. Nothing has been changed yet.")}</p>
+              <Figures items={[[tr("New products"), job.count.new], [tr("Updates"), job.count.updates], [tr("No change"), job.unchanged], [tr("Left out"), job.invalid]]} />
+              {job.invalid > 0 && <p className="vp-msg vp-msg--todo">{job.invalid === 1 ? tr("1 product has a problem and is left out. You can import the rest now and fix it with the error report afterwards.") : tr("{count} products have problems and are left out. You can import the rest now and fix them with the error report afterwards.", { count: job.invalid })}</p>}
               {canImport && (
                 <div className="vp-import-acts">
-                  <Act busy={busy} intent="confirm">{`Import ${job.toImport} ${job.toImport === 1 ? "product" : "products"}`}</Act>
-                  <Act busy={busy} intent="stop" quiet>Cancel</Act>
-                  {job.canRemap && <Act busy={busy} intent="remap" quiet>{job.mapped ? "Change the column matching" : "Match the columns yourself"}</Act>}
-                  {job.invalid > 0 && <a className="vp-btn vp-btn--quiet" href={`/portal/products/import/${job.id}/errors`} download><IconDownload />Error report</a>}
+                  <Act busy={busy} intent="confirm">{job.toImport === 1 ? tr("Import 1 product") : tr("Import {count} products", { count: job.toImport })}</Act>
+                  <Act busy={busy} intent="stop" quiet>{tr("Cancel")}</Act>
+                  {job.canRemap && <Act busy={busy} intent="remap" quiet>{job.mapped ? tr("Change the column matching") : tr("Match the columns yourself")}</Act>}
+                  {job.invalid > 0 && <a className="vp-btn vp-btn--quiet" href={`/portal/products/import/${job.id}/errors`} download><IconDownload />{tr("Error report")}</a>}
                 </div>
               )}
             </>
@@ -104,49 +105,49 @@ export default function ImportJob() {
 
           {job.state === "running" && (
             <div role="status">
-              <p className="vp-h3">Importing: {job.imported} of {job.toImport} products</p>
-              <progress className="vp-progress" value={job.imported} max={Math.max(1, job.toImport)} aria-label="Products imported" />
-              <p className="vp-hint">This carries on if you leave the page. Products already imported stay imported if you stop.</p>
-              {canImport && <Act busy={busy} intent="stop" quiet>Stop</Act>}
+              <p className="vp-h3">{tr("Importing: {imported} of {toImport} products", { imported: job.imported, toImport: job.toImport })}</p>
+              <progress className="vp-progress" value={job.imported} max={Math.max(1, job.toImport)} aria-label={tr("Products imported")} />
+              <p className="vp-hint">{tr("This carries on if you leave the page. Products already imported stay imported if you stop.")}</p>
+              {canImport && <Act busy={busy} intent="stop" quiet>{tr("Stop")}</Act>}
             </div>
           )}
 
           {job.state === "done" && (
             <>
-              <p className="vp-h3">{job.started ? "The import is finished." : problems ? "Nothing could be imported from this file." : "Nothing in this file differs from your products."}</p>
-              <Figures items={[["Added", job.created], ["Updated", job.updated], ["No change", job.unchanged], ["Not imported", problems]]} />
+              <p className="vp-h3">{job.started ? tr("The import is finished.") : problems ? tr("Nothing could be imported from this file.") : tr("Nothing in this file differs from your products.")}</p>
+              <Figures items={[[tr("Added"), job.created], [tr("Updated"), job.updated], [tr("No change"), job.unchanged], [tr("Not imported"), problems]]} />
               <div className="vp-import-acts">
-                <Link className="vp-btn" to="/portal/products">See your products</Link>
-                {problems > 0 && <a className="vp-btn vp-btn--quiet" href={`/portal/products/import/${job.id}/errors`} download><IconDownload />Error report ({problems})</a>}
+                <Link className="vp-btn" to="/portal/products">{tr("See your products")}</Link>
+                {problems > 0 && <a className="vp-btn vp-btn--quiet" href={`/portal/products/import/${job.id}/errors`} download><IconDownload />{tr("Error report (")}{problems})</a>}
               </div>
-              {problems > 0 && <p className="vp-hint">The error report is the rows that were not imported, with an Error column. Fix them in that file and upload it.</p>}
+              {problems > 0 && <p className="vp-hint">{tr("The error report is the rows that were not imported, with an Error column. Fix them in that file and upload it.")}</p>}
             </>
           )}
 
           {job.state === "stopped" && (
             <>
-              <p className="vp-msg vp-msg--todo" role="status">{job.error ?? "This import stopped."}</p>
-              <Figures items={[["Added", job.created], ["Updated", job.updated], ["No change", job.unchanged], ["Not imported", problems]]} />
-              {canImport && <div className="vp-import-acts"><Act busy={busy} intent="restart">{job.started ? "Carry on importing" : "Check the file again"}</Act></div>}
+              <p className="vp-msg vp-msg--todo" role="status">{job.error ?? tr("This import stopped.")}</p>
+              <Figures items={[[tr("Added"), job.created], [tr("Updated"), job.updated], [tr("No change"), job.unchanged], [tr("Not imported"), problems]]} />
+              {canImport && <div className="vp-import-acts"><Act busy={busy} intent="restart">{job.started ? tr("Carry on importing") : tr("Check the file again")}</Act></div>}
             </>
           )}
 
           {/* Stopped, or finished with nothing to import: the columns can still be matched differently. */}
-          {canImport && job.canRemap && job.state !== "ready" && <div className="vp-import-acts"><Act busy={busy} intent="remap" quiet>{job.mapped ? "Change the column matching" : "Match the columns yourself"}</Act></div>}
+          {canImport && job.canRemap && job.state !== "ready" && <div className="vp-import-acts"><Act busy={busy} intent="remap" quiet>{job.mapped ? tr("Change the column matching") : tr("Match the columns yourself")}</Act></div>}
           {job.notes.length > 0 && <ul className="vp-import-notes">{job.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
         </div>
       </section>
 
       <section className="vp-panel" aria-labelledby="rows-title">
         <div className="vp-panel-head">
-          <h2 className="vp-h2" id="rows-title">Products in the file</h2>
-          <nav className="vp-seg" aria-label="Show">
+          <h2 className="vp-h2" id="rows-title">{tr("Products in the file")}</h2>
+          <nav className="vp-seg" aria-label={tr("Show")}>
             {filters.map((f) => <Link key={f} to={link({ show: f })} aria-current={job.filter === f ? "true" : undefined} preventScrollReset>{FILTER[f]}<span className="vp-num">{counts[f]}</span></Link>)}
           </nav>
         </div>
-        {job.rows.length === 0 ? <div className="vp-empty"><p>{job.state === "checking" && job.filter !== "all" ? "Still checking." : "None."}</p></div> : (
+        {job.rows.length === 0 ? <div className="vp-empty"><p>{job.state === "checking" && job.filter !== "all" ? tr("Still checking.") : tr("None.")}</p></div> : (
           <table className="vp-table vp-import-rows">
-            <thead><tr><th scope="col" className="r">Row</th><th scope="col">Product</th><th scope="col">What happens</th></tr></thead>
+            <thead><tr><th scope="col" className="r">{tr("Row")}</th><th scope="col">{tr("Product")}</th><th scope="col">{tr("What happens")}</th></tr></thead>
             <tbody>
               {job.rows.map((r) => (
                 <tr key={r.position} className={r.state === "invalid" || r.state === "failed" ? "is-problem" : undefined}>
@@ -158,8 +159,8 @@ export default function ImportJob() {
                   <td>
                     <b className={`vp-import-${r.state}`}>{STATE[r.state] ?? r.state}</b>
                     {r.outcome && r.state !== "invalid" && r.state !== "failed" && r.state !== "unchanged" && <div>{r.outcome}</div>}
-                    {r.fields.length > 0 && <div className="vp-small">Changes: {r.fields.join(", ")}</div>}
-                    {r.messages.length > 0 && <ul className="vp-import-msgs">{r.messages.map((m, i) => <li key={i}>Row {m.row}{m.column ? `, ${m.column}` : ""}: {m.message}</li>)}</ul>}
+                    {r.fields.length > 0 && <div className="vp-small">{tr("Changes:")}{" "}{r.fields.join(", ")}</div>}
+                    {r.messages.length > 0 && <ul className="vp-import-msgs">{r.messages.map((m, i) => <li key={i}>{tr("Row")}{" "}{m.row}{m.column ? `, ${m.column}` : ""}: {m.message}</li>)}</ul>}
                     {r.notices.length > 0 && <ul className="vp-import-notices">{r.notices.map((n) => <li key={n}>{n}</li>)}</ul>}
                   </td>
                 </tr>
@@ -169,9 +170,9 @@ export default function ImportJob() {
         )}
         {job.pages > 1 && (
           <div className="vp-pager">
-            {job.page > 1 ? <Link to={link({ page: job.page - 1 })}>Previous</Link> : <span />}
-            <span className="vp-small">Page {job.page} of {job.pages}</span>
-            {job.page < job.pages ? <Link to={link({ page: job.page + 1 })}>Next</Link> : <span />}
+            {job.page > 1 ? <Link to={link({ page: job.page - 1 })}>{tr("Previous")}</Link> : <span />}
+            <span className="vp-small">{tr("Page {page} of {pages}", { page: job.page, pages: job.pages })}</span>
+            {job.page < job.pages ? <Link to={link({ page: job.page + 1 })}>{tr("Next")}</Link> : <span />}
           </div>
         )}
       </section>

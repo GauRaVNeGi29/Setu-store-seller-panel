@@ -1,3 +1,4 @@
+import { tm, tr } from "../i18n/t";
 /**
  * Matching the columns of a seller's own file to product fields.
  *
@@ -17,37 +18,38 @@ export type Target = { field: string; label: string; kind: FieldKind; group: "Pr
 
 /** The product fields a column can be matched to. `field` is the import's own column name. The Vendor is never read from a file. */
 export const TARGETS: Target[] = [
-  { field: "Title", label: "Title (product name)", kind: "text", group: "Product" },
-  { field: "Description", label: "Description", kind: "plain", group: "Product" },
-  { field: "URL handle", label: "URL handle (web address)", kind: "handle", group: "Product" },
-  { field: "Type", label: "Product type", kind: "text", group: "Product" },
-  { field: "Tags", label: "Tags (separated by commas)", kind: "text", group: "Product" },
-  { field: "Product category", label: "Shopify category (full name)", kind: "plain", group: "Product" },
-  { field: "Status", label: "Status (active or draft)", kind: "plain", group: "Product" },
-  { field: "SEO title", label: "SEO title", kind: "text", group: "Product" },
-  { field: "SEO description", label: "SEO description", kind: "text", group: "Product" },
+  { field: "Title", get label() { return tr("Title (product name)"); }, kind: "text", group: "Product" },
+  { field: "Description", get label() { return tr("Description"); }, kind: "plain", group: "Product" },
+  { field: "URL handle", get label() { return tr("URL handle (web address)"); }, kind: "handle", group: "Product" },
+  { field: "Type", get label() { return tr("Product type"); }, kind: "text", group: "Product" },
+  { field: "Tags", get label() { return tr("Tags (separated by commas)"); }, kind: "text", group: "Product" },
+  { field: "Product category", get label() { return tr("Shopify category (full name)"); }, kind: "plain", group: "Product" },
+  { field: "Status", get label() { return tr("Status (active or draft)"); }, kind: "plain", group: "Product" },
+  { field: "SEO title", get label() { return tr("SEO title"); }, kind: "text", group: "Product" },
+  { field: "SEO description", get label() { return tr("SEO description"); }, kind: "text", group: "Product" },
   { field: "SKU", label: "SKU", kind: "text", group: "Variants and stock" },
-  { field: "Barcodes", label: "Barcode", kind: "text", group: "Variants and stock" },
-  { field: "Price", label: "Price", kind: "money", group: "Variants and stock" },
-  { field: "Compare-at price", label: "MSRP (compare-at price)", kind: "money", group: "Variants and stock" },
-  { field: "Inventory quantity", label: "Stock quantity", kind: "stock", group: "Variants and stock" },
-  { field: "Option1 value", label: "Option 1 values (sizes, colours…)", kind: "option", group: "Variants and stock" },
-  { field: "Option2 value", label: "Option 2 values", kind: "option", group: "Variants and stock" },
-  { field: "Option3 value", label: "Option 3 values", kind: "option", group: "Variants and stock" },
-  { field: "Option1 name", label: "Option 1 name", kind: "plain", group: "Variants and stock" },
-  { field: "Option2 name", label: "Option 2 name", kind: "plain", group: "Variants and stock" },
-  { field: "Option3 name", label: "Option 3 name", kind: "plain", group: "Variants and stock" },
-  { field: "Product image URL", label: "Picture (web address)", kind: "image", group: "Pictures" },
-  { field: "Image alt text", label: "Picture description", kind: "plain", group: "Pictures" },
-  { field: "Weight value (grams)", label: "Weight in grams", kind: "number", group: "Shipping and tax" },
-  { field: "HS code", label: "HS code", kind: "plain", group: "Shipping and tax" },
-  { field: "Country of origin", label: "Country of origin (two letters)", kind: "plain", group: "Shipping and tax" },
-  { field: "Charge tax", label: "Charge tax (true or false)", kind: "plain", group: "Shipping and tax" },
-  { field: "Requires shipping", label: "Requires shipping (true or false)", kind: "plain", group: "Shipping and tax" },
+  { field: "Barcodes", get label() { return tr("Barcode"); }, kind: "text", group: "Variants and stock" },
+  { field: "Price", get label() { return tr("Price"); }, kind: "money", group: "Variants and stock" },
+  { field: "Compare-at price", get label() { return tr("MSRP (compare-at price)"); }, kind: "money", group: "Variants and stock" },
+  { field: "Inventory quantity", get label() { return tr("Stock quantity"); }, kind: "stock", group: "Variants and stock" },
+  { field: "Option1 value", get label() { return tr("Option 1 values (sizes, colours…)"); }, kind: "option", group: "Variants and stock" },
+  { field: "Option2 value", get label() { return tr("Option 2 values"); }, kind: "option", group: "Variants and stock" },
+  { field: "Option3 value", get label() { return tr("Option 3 values"); }, kind: "option", group: "Variants and stock" },
+  { field: "Option1 name", get label() { return tr("Option 1 name"); }, kind: "plain", group: "Variants and stock" },
+  { field: "Option2 name", get label() { return tr("Option 2 name"); }, kind: "plain", group: "Variants and stock" },
+  { field: "Option3 name", get label() { return tr("Option 3 name"); }, kind: "plain", group: "Variants and stock" },
+  { field: "Product image URL", get label() { return tr("Picture (web address)"); }, kind: "image", group: "Pictures" },
+  { field: "Image alt text", get label() { return tr("Picture description"); }, kind: "plain", group: "Pictures" },
+  { field: "Weight value (grams)", get label() { return tr("Weight in grams"); }, kind: "number", group: "Shipping and tax" },
+  { field: "HS code", get label() { return tr("HS code"); }, kind: "plain", group: "Shipping and tax" },
+  { field: "Country of origin", get label() { return tr("Country of origin (two letters)"); }, kind: "plain", group: "Shipping and tax" },
+  { field: "Charge tax", get label() { return tr("Charge tax (true or false)"); }, kind: "plain", group: "Shipping and tax" },
+  { field: "Requires shipping", get label() { return tr("Requires shipping (true or false)"); }, kind: "plain", group: "Shipping and tax" },
 ];
 const BY_FIELD = new Map(TARGETS.map((t) => [t.field, t]));
 export const targetOf = (field: string) => BY_FIELD.get(field) ?? null;
-export const TARGET_GROUPS = ["Product", "Variants and stock", "Pictures", "Shipping and tax"] as const;
+/** The headings the fields are listed under. They are also the keys the fields are grouped by, so they are shown with tr(). */
+export const TARGET_GROUPS = [tm("Product"), tm("Variants and stock"), tm("Pictures"), tm("Shipping and tax")] as const;
 
 /** A change made to a column's values on the way in. Which parts apply depends on the field's kind. */
 export type Modifier = { before?: string; after?: string; percent?: number; yesQty?: number };
@@ -90,9 +92,9 @@ export function modify(value: string, kind: FieldKind, mod: Modifier = {}): stri
 /** What is wrong with an imported value, in a few words; null when it reads well. */
 export function valueProblem(value: string, kind: FieldKind): string | null {
   if (value === "") return null;
-  if (kind === "money" || kind === "number") return Number.isFinite(Number(value)) && Number(value) >= 0 ? null : "This is not a number.";
-  if (kind === "stock") return /^-?\d+$/.test(value) ? null : YES.has(value.toLowerCase()) || NO.has(value.toLowerCase()) ? "This is a word, not a quantity. Fill in “Yes means” to turn it into stock." : "This is not a whole number.";
-  if (kind === "image") return pictureUrls(value).every((u) => /^https:\/\/\S+$/i.test(u)) ? null : "A picture must be a web address starting with https://.";
+  if (kind === "money" || kind === "number") return Number.isFinite(Number(value)) && Number(value) >= 0 ? null : tr("This is not a number.");
+  if (kind === "stock") return /^-?\d+$/.test(value) ? null : YES.has(value.toLowerCase()) || NO.has(value.toLowerCase()) ? tr("This is a word, not a quantity. Fill in “Yes means” to turn it into stock.") : tr("This is not a whole number.");
+  if (kind === "image") return pictureUrls(value).every((u) => /^https:\/\/\S+$/i.test(u)) ? null : tr("A picture must be a web address starting with https://.");
   return null;
 }
 
@@ -105,15 +107,15 @@ export function checkMapping(columns: ColumnMap[]): MappingCheck {
   for (const c of columns) if (c.field) by.set(c.field, [...(by.get(c.field) ?? []), c.source]);
   for (const [field, sources] of by) {
     const t = targetOf(field);
-    if (!t) errors.push(`“${field}” is not a field a column can be matched to.`);
-    else if (sources.length > 1 && t.kind !== "image") errors.push(`${sources.map((s) => `“${s}”`).join(" and ")} are both matched to ${t.label}. Keep one, and set the other to “Don't import”.`);
+    if (!t) errors.push(tr("“{field}” is not a field a column can be matched to.", { field }));
+    else if (sources.length > 1 && t.kind !== "image") errors.push(tr("{columns} are both matched to {label}. Keep one, and set the other to “Don't import”.", { columns: sources.map((s) => `“${s}”`).join(` ${tr("and")} `), label: t.label }));
   }
-  if (!by.has("Title") && !by.has("URL handle")) errors.push("No column is matched to Title. Choose the column that holds the product name.");
-  else if (!by.has("Title")) warnings.push("No column is matched to Title, so this file can only update products you already have (found by their URL handle).");
-  for (const k of [2, 3]) if (by.has(`Option${k} value`) && !by.has(`Option${k - 1} value`)) errors.push(`A column is matched to Option ${k} values but none to Option ${k - 1} values. Use the options in order.`);
-  for (const k of [1, 2, 3]) if (by.has(`Option${k} name`) && !by.has(`Option${k} value`)) errors.push(`A column is matched to Option ${k} name but none to Option ${k} values.`);
-  if (!by.has("Price")) warnings.push("No column is matched to Price. New products are added without a price; products you already have keep theirs.");
-  if (by.has("Title") && !by.has("SKU") && !by.has("URL handle")) warnings.push("No column is matched to SKU or URL handle, so products you already have are found by their name only.");
+  if (!by.has("Title") && !by.has("URL handle")) errors.push(tr("No column is matched to Title. Choose the column that holds the product name."));
+  else if (!by.has("Title")) warnings.push(tr("No column is matched to Title, so this file can only update products you already have (found by their URL handle)."));
+  for (const k of [2, 3]) if (by.has(`Option${k} value`) && !by.has(`Option${k - 1} value`)) errors.push(tr("A column is matched to Option {option} values but none to Option {before} values. Use the options in order.", { option: k, before: k - 1 }));
+  for (const k of [1, 2, 3]) if (by.has(`Option${k} name`) && !by.has(`Option${k} value`)) errors.push(tr("A column is matched to Option {option} name but none to Option {option} values.", { option: k }));
+  if (!by.has("Price")) warnings.push(tr("No column is matched to Price. New products are added without a price; products you already have keep theirs."));
+  if (by.has("Title") && !by.has("SKU") && !by.has("URL handle")) warnings.push(tr("No column is matched to SKU or URL handle, so products you already have are found by their name only."));
   return { errors, warnings };
 }
 
