@@ -17,7 +17,17 @@ import { normalise, type Attribute } from "./normalise";
 export type Graphql = (query: string, options?: { variables?: Record<string, unknown> }) => Promise<Response>;
 
 const PAGE_SIZE = 50;
-const STALE_RUN_MS = 30 * 60_000;
+
+/**
+ * Whether a copy is really under way. A run says so again every few seconds
+ * (`startedAt` is moved along), so one that has been silent for this long was
+ * cut off, most likely by a restart of the server, and must not keep the
+ * button locked or a new run away.
+ */
+export const SILENT_RUN_MS = 3 * 60_000;
+const SAY_SO_EVERY_MS = 15_000;
+export const syncUnderWay = (state: { running: boolean; startedAt: Date | null } | null, now = new Date()) =>
+  !!state?.running && !!state.startedAt && now.getTime() - state.startedAt.getTime() < SILENT_RUN_MS;
 
 const CORE_FIELDS = `
   id handle title vendor productType status tags createdAt updatedAt
@@ -228,7 +238,7 @@ export async function fullSync(
   const startedAt = now();
 
   const state = await db.catalogueSync.findUnique({ where: { shop } });
-  if (state?.running && state.startedAt && startedAt.getTime() - state.startedAt.getTime() < STALE_RUN_MS) {
+  if (syncUnderWay(state, startedAt)) {
     throw new Error("A catalogue sync is already running.");
   }
   await db.catalogueSync.upsert({
@@ -236,6 +246,13 @@ export async function fullSync(
     create: { shop, running: true, startedAt, lastError: null },
     update: { running: true, startedAt, lastError: null },
   });
+
+  let said = startedAt.getTime();
+  const stillHere = async () => {
+    if (now().getTime() - said < SAY_SO_EVERY_MS) return;
+    said = now().getTime();
+    await db.catalogueSync.update({ where: { shop }, data: { startedAt: new Date(said) } });
+  };
 
   try {
     const lean = { value: false };
@@ -251,6 +268,7 @@ export async function fullSync(
         if (!record) continue;
         await upsertProduct(db, shop, record, now());
         products++;
+        await stillHere();
       }
       cursor = body.data.products.pageInfo.hasNextPage ? body.data.products.pageInfo.endCursor : null;
 

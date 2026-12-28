@@ -55,6 +55,9 @@ export function missingDetails(v: {
   return out;
 }
 
+/** The signed-in person's own phone number goes in front: an invited person isn't asked for it on the way in. */
+export const withPhone = (missing: string[], phone: string | null | undefined): string[] => (phone ? missing : [tr("phone number"), ...missing]);
+
 /**
  * The vendor's own Shopify store, normalised to "<name>.myshopify.com".
  * Accepts the bare name ("setu-store-20"), the full address with or without

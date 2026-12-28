@@ -5050,6 +5050,12 @@
    "text": "processing time"
   },
   {
+   "key": "account.phone_number",
+   "section": "account",
+   "group": "Field names",
+   "text": "phone number"
+  },
+  {
    "key": "account.enter_the_myshopify_com_address_e_g",
    "section": "account",
    "group": "Field names",

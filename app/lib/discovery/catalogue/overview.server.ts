@@ -1,8 +1,10 @@
 /** Figures for the team's Catalogue page: how complete is the cleaned-up catalogue? Plain JSON only. */
 import type { PrismaClient } from "@prisma/client";
+import { syncUnderWay } from "./sync.server";
 
 export type CatalogueOverview = {
-  sync: { running: boolean; lastFullSyncAt: string | null; lastError: string | null; removed: number };
+  /** `interrupted`: a copy was cut off part-way and has to be started again. */
+  sync: { running: boolean; interrupted: boolean; lastFullSyncAt: string | null; lastError: string | null; removed: number };
   products: number;
   available: number;
   /**
@@ -52,7 +54,8 @@ export async function catalogueOverview(db: PrismaClient, shop: string): Promise
 
   return {
     sync: {
-      running: state?.running ?? false,
+      running: syncUnderWay(state),
+      interrupted: !!state?.running && !syncUnderWay(state),
       lastFullSyncAt: state?.lastFullSyncAt?.toISOString() ?? null,
       lastError: state?.lastError ?? null,
       removed: state?.removed ?? 0,
