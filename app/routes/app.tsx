@@ -25,6 +25,7 @@ export default function App() {
         <s-link href="/app/products">Products</s-link>
         <s-link href="/app/orders">Shipping and orders</s-link>
         <s-link href="/app/reviews">Reviews</s-link>
+        <s-link href="/app/recommendations">Recommendations</s-link>
         <s-link href="/app/sync">Inventory sync</s-link>
         <s-link href="/app/mail">Mail</s-link>
         <s-link href="/app/translations">Language / Translations</s-link>

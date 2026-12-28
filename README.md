@@ -34,8 +34,9 @@ Custom Shopify app that will give Setu Store's vendors a secure place to see the
 | Store listing (vendor details, seller collections, Brands page) | `app/lib/storefront/`, `extensions/setu-vendor-details/`, `tests/storefront/` |
 | Reviews (rules, seller page, team controls) | `app/lib/reviews/`, `app/routes/portal.reviews.tsx`, `app/routes/app.vendor.tsx` |
 | Store settings (delivery time) | `app/routes/app.orders.tsx`, `app/lib/settings/`, `app/lib/vendors/shipping.ts` |
+| Recommendations on the storefront (see *Recommendations* below) | `app/lib/discovery/`, `app/routes/app.recommendations.*`, `api.events`, `proxy.recs`, `proxy.visitor` |
 | Vendor products, step 1 of 7 (no pages yet): status rules, Shopify product layer, product index, product webhooks | `app/lib/products/`, `app/routes/webhooks.products.tsx` |
-| Tests (496): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list, CSV export, product form and CSV import, the team's product review | `tests/` |
+| Tests (854): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list, CSV export, product form and CSV import, the team's product review | `tests/` |
 
 ## The app in Shopify admin
 
@@ -47,6 +48,7 @@ Each page is laid out the same way: tabs under the title, the main numbers, then
 | **Vendors** | `/app/vendors`, `/app/signups`, `/app/vendor?name=` | Tabs: *All vendors* (one row per vendor: name, owner, city and rating, status, net sales, units to ship, commission, what's left to do, *Open* and *Manage*; search, filter by status, sort by name, sales, to ship or to do; tick vendors to set one status, update their store listings or delete them together — deleting asks for “delete N vendors” typed), *Needs attention*, *Sign-ups* (approve or decline, one at a time or ticked together), *Without portal access* (Shopify vendors with orders but no account). *Tools*: update all store listings. *Open seller panel* (top right, also on the Dashboard) opens the sellers' sign-in page in a new tab. One vendor's page holds its people, commission, details, store listing, reviews and order lines. *Manage* (each row, and *Change status or delete* on the vendor's page) sets the status — **Active**, **Needs approval** (its people can sign in but see only that the account is under review) or **Paused** (nobody can sign in) — or deletes the vendor: its seller accounts, details, files, commission rates, reviews, sync set-up, mail log, sign-in history and activity go for good; Setu Store's products, orders and collection stay, and the seller page comes off the store unless the Webkul app still uses it. Deleting needs the vendor's name typed exactly. |
 | **Shipping and orders** | `/app/orders` | Tabs: *Shipping* (waiting to ship by vendor, the store's delivery time, each seller's processing time and total), *Sales by vendor*, *Order sync*. |
 | **Reviews** | `/app/reviews` | Tabs: *All reviews* (every seller; narrow by seller, status or stars; hide with a reason, show again; tick several to hide or show them together), *By seller* (rating and counts). |
+| **Recommendations** | `/app/recommendations` | Tabs: *Tracking* (is the tracking pixel on, are events arriving), *Visitors* (who has been browsing, their interests, what they would be shown and why), *First-time visitors* (heading and hand-picked products of the main row), *Logged-in customers* (their heading), *Catalogue* (how well the clean-up of types, materials and stones covers the store). |
 | **Mail** | `/app/mail` | Tabs: *Mails* (every mail the app sends: when, to whom, on or off, its words, send a test), *Log* (every mail and what happened to it; send again, one or several ticked), *Team addresses* (who gets the team's mails), *Settings* (Resend key, sender, reply address, Test or Live, test list, webhook secret, and a check of them against Resend). |
 | **Settings** | `/app/settings` | Tabs: *Sign-in pages* (brand colour and wording of the portal's sign-in, registration and password pages, with a preview), *Seller terms* (write, publish and track the Seller Terms and Conditions), *Other settings* (links to the settings that live on other pages). |
 | **Language / Translations** | `/app/translations` | Every label, heading, button, hint and message of the Vendor Panel, in collapsible sections by part of the panel. Each line shows its key and a box with the wording in use; the team types its own wording and saves. Search, "only my own wording", and "use the built-in wording" per text or per section. |
@@ -327,6 +329,41 @@ form), 4 (the team's review pages) and 5 (CSV import) are in**. Adding and editi
 - **Check on the dev store:** **Vendors → Tools → Check product writing** creates one Draft product named "Setu Store
   write check", tries every step (save, same id twice, rejected save, edit, approve, back to Draft) and deletes it. It
   is refused on the live store.
+
+## Recommendations
+
+Personalised rows of products on the storefront. Built as the separate app "Setu Store Discovery" and moved in here in December 2026, so that one server, one database and one address serve everything. Research and design: https://claude.ai/artifact/4qqbiXJMa5dpaAvVegbeKN
+
+Code: `app/lib/discovery/`.
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| Receiving events | `app/routes/api.events.tsx`, `ingest/` | Checks, de-duplicates and stores what the web pixel sends; drops bots. Public by nature, so everything is validated and rate-limited, and the answer is always an empty 204 |
+| Catalogue copy | `catalogue/sync.server.ts`, `catalogue/normalise.ts` | Every product of the store with a cleaned-up category, type, material, stone, style and price band (`CatalogueProduct`). Read-only towards Shopify |
+| Interest profile | `reco/profile.ts` | A visitor's events as scores. They halve every 7 days; the visit in progress counts double |
+| Ranking | `reco/rank.ts`, `reco/config.ts` | Builds the lists. Every weight and limit is in `config.ts` |
+| Recommendations API | `app/routes/proxy.recs.tsx`, `reco/recommend.server.ts` | `/apps/setu-seller/recs`: product ids in display order, or the product cards themselves |
+| Log | `reco/log.server.ts` | What was recommended, seen and clicked |
+| Privacy | `privacy.server.ts`, `app/routes/proxy.visitor.tsx`, `webhooks.compliance.tsx`, `jobs.retention.tsx` | Erases a visitor who withdraws consent, a customer or the store on Shopify's request, and old data |
+| The team's settings | `reco/first-visit.server.ts` | Heading and hand-picked products for first-time visitors, heading for logged-in customers |
+
+**How it joins the rest of the app**
+
+- **One product webhook, one queue** (`app/lib/products/queue.server.ts`) keep both the vendors' index (`MarketplaceProduct`) and the catalogue copy (`CatalogueProduct`) current. If one fails, only that one is tried again.
+- The catalogue is held in memory and read again every five minutes, or a minute after a product changed at the earliest, so a large import does not make the server read the whole catalogue over and over.
+- A product that is not on sale in Shopify (Draft while it waits for approval, sold out, unpublished) is never recommended.
+- **Sellers never see any of it.** The pages are in Shopify admin only and nothing under `/portal` reads these tables.
+- **Two scheduled jobs** besides the inventory reconcile, with the same secret (`Authorization: Bearer <SYNC_JOB_SECRET>`): `POST /jobs/catalogue` nightly (re-reads the catalogue, repairs what a missed webhook left behind) and `POST /jobs/retention` daily (events older than 90 days, visitors not seen for 12 months).
+
+**The rules** (tested on ten scripted buyer journeys, `tests/discovery/journeys.test.ts`)
+
+- **No limit per seller** (owner's decision, 15 Dec 2026): the best products are shown, whoever sells them. The earlier spreading rules are still in the code behind `SELLER_SPREAD` in `config.ts`.
+- Personal picks take `n / (n + 5)` of a list, `n` being what is known about the visitor (a product view is 1 point, a search 2, an add to cart 4, an order 8). The rest is popular and new products.
+- At least 2 of every 10 places go to categories the visitor has not touched, and no single type, material, stone or style fills more than 60% of a personalised list.
+- Never shown: what is in the cart, was bought, was taken out of the cart in the last week, or was seen three times in a week without a click. The row *Ordered or added to the cart before* is the exception: it exists to show the first two.
+- A visitor with fewer than three interactions gets the team's hand-picked products first, then the most popular and newest.
+- A visitor who has not accepted tracking gets the general lists, and no visitor id is sent for them.
+- No names, email addresses or IP addresses are stored. Search text that looks like an email address or a phone number is thrown away. A logged-in customer's first name in a heading is filled in by Shopify; the app never receives it.
 
 ## Tests
 

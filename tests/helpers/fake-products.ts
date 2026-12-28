@@ -262,6 +262,17 @@ export function fakeProductStore(opts: { pos?: boolean } = {}) {
         definitions.add(k);
         return data({ metafieldDefinitionCreate: { createdDefinition: { id: next("MetafieldDefinition") }, userErrors: [] } });
       }
+      case "DiscoveryProduct": { // the catalogue copy behind the storefront recommendations
+        const p = products.get(v.id as string);
+        return data({
+          product: p ? {
+            id: p.id, handle: p.handle, title: p.title, vendor: p.vendor, productType: p.productType, status: p.status, tags: p.tags, createdAt: p.updatedAt, updatedAt: p.updatedAt,
+            onlineStoreUrl: null, publishedAt: p.published.has(ONLINE) ? p.updatedAt : null, totalInventory: p.variants.reduce((n, x) => n + (x.quantity ?? 0), 0), tracksInventory: p.variants.some((x) => x.item.tracked),
+            description: p.descriptionHtml.replace(/<[^>]+>/g, " "), priceRangeV2: { minVariantPrice: { amount: Math.min(...p.variants.map((x) => Number(x.price))).toFixed(2), currencyCode: "INR" } },
+            collections: { nodes: p.collections.map((title) => ({ title })) }, metafields: { nodes: [] },
+          } : null,
+        });
+      }
       default:
         throw new Error(`fake-products: no stand-in for ${op}`);
     }
