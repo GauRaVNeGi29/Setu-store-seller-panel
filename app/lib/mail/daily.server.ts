@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { clearOldRecords } from "../housekeeping.server";
 import { dayKey, teamAddresses } from "./notify.server";
 import { queueMail } from "./queue.server";
 import { LOG_KEPT_DAYS } from "./rules";
@@ -47,6 +48,8 @@ export async function runDailyChecks(db: PrismaClient, shop: string, now = new D
   if (setting?.dailyMailOn === today) return false;
   // Claim the day first, so two runs at once can't both send.
   await db.shopSetting.upsert({ where: { shop }, create: { shop, dailyMailOn: today }, update: { dailyMailOn: today } });
+
+  await clearOldRecords(db, now).catch((e) => console.error("[vendor-portal] clearing old records failed:", e));
 
   // The log keeps half a year.
   await db.mailMessage.deleteMany({ where: { shop, createdAt: { lt: new Date(now.getTime() - LOG_KEPT_DAYS * DAY) } } });

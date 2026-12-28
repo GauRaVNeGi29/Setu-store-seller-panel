@@ -9,6 +9,7 @@ import { dashboard } from "../app/lib/admin/dashboard.server";
 import { saveOrder } from "../app/lib/orders/sync.server";
 import type { ShopifyOrder } from "../app/lib/orders/map";
 import fixture from "./fixtures/dev-orders-2026-11-20.json";
+import { joinInvited } from "./helpers/invited";
 
 /**
  * Vendor status (Active, Needs approval, Paused) and deleting a vendor with
@@ -94,8 +95,7 @@ async function vendorWithOwner(vendorName: string, email: string) {
   await addVendorUser(db, shop, v.id, email, "Asha", ADMIN);
   // Once fullVendor() has published seller terms, everyone registering accepts them.
   const terms = await db.termsVersion.findFirst({ where: { shop }, orderBy: { version: "desc" } });
-  const r = await signUp(db, { ...person(email), ...(terms ? { termsVersion: String(terms.version) } : {}) }, { shop });
-  if (!r.ok) throw new Error(JSON.stringify(r.errors));
+  const r = await joinInvited(db, { ...person(email), ...(terms ? { termsVersion: String(terms.version) } : {}) }, { shop });
   const user = await db.vendorUser.findFirstOrThrow({ where: { shop, email } });
   return { id: v.id, userId: user.id, token: r.token };
 }
@@ -156,7 +156,7 @@ describe("status: Active, Needs approval, Paused", () => {
     expect(await getIdentity(db, shop, o.token)).toBeNull();
     expect(await signIn(db, "owner@urban.example", PW, { shop })).toMatchObject({ ok: false });
     expect(await setVendorStatus(db, shop, o.id, "paused", ADMIN)).toEqual({ ok: true });
-    expect((await db.mailMessage.findMany({ where: { shop }, orderBy: { createdAt: "asc" } })).map((m) => m.template)).toEqual(["person_added", "vendor_review", "vendor_paused"]);
+    expect((await db.mailMessage.findMany({ where: { shop }, orderBy: { createdAt: "asc" } })).map((m) => m.template)).toEqual(["vendor_review", "vendor_paused"]);
     expect((await db.auditLog.findMany({ where: { shop, action: { startsWith: "vendor." } }, orderBy: { at: "asc" } })).map((a) => a.action)).toEqual(["vendor.enabled", "vendor.pending", "vendor.paused"]);
     expect(await setVendorStatus(db, shop, o.id, "closed" as never, ADMIN)).toMatchObject({ ok: false, error: expect.stringContaining("Choose") });
   });

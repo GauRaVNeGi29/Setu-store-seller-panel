@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdminGraphql } from "../app/lib/orders/sync.server";
+import { joinInvited } from "./helpers/invited";
 
 /**
  * The vendor's store listing (marketplace_seller entry), against a fake
@@ -19,7 +20,7 @@ vi.mock("../app/shopify.server", () => ({
 const { syncListing, handleFor, resetDefinitionCache, SELLER_FIELDS } = await import("../app/lib/storefront/listing.server");
 const { updateAllStoreListings } = await import("../app/lib/storefront/update.server");
 const { enableVendor, addVendorUser } = await import("../app/lib/vendors/vendors.server");
-const { signUp, COOKIE_NAME } = await import("../app/lib/portal/auth.server");
+const { COOKIE_NAME } = await import("../app/lib/portal/auth.server");
 const { storeFile, checkUpload } = await import("../app/lib/files/files.server");
 const profile = await import("../app/routes/portal.profile");
 const vendorPage = await import("../app/routes/app.vendor");
@@ -444,8 +445,7 @@ describe("pages", () => {
     store.graphql = graphql;
     const v = await vendorWith("Urban Store");
     await addVendorUser(db, shop, v.id, "owner@urban.example", "Owner", "test");
-    const su = await signUp(db, { name: "Owner", email: "owner@urban.example", password: "Strong-test-password-1", phone: "+91 98765 43210" }, { shop });
-    if (!su.ok) throw new Error("sign-up failed");
+    const su = await joinInvited(db, { name: "Owner", email: "owner@urban.example", password: "Strong-test-password-1", phone: "+91 98765 43210" }, { shop });
     const fd = new FormData();
     for (const [k, val] of Object.entries({ intent: "brand", minimumOrderValue: "1500", processingDaysMin: "10", processingDaysMax: "15", shortDescription: "Brass, made by hand", description: "We cast everything in Moradabad." })) fd.set(k, val);
     const r = await run(profile.action, new Request("https://portal.test/portal/profile", { method: "POST", headers: { Cookie: `${COOKIE_NAME}=${encodeURIComponent(su.token)}` }, body: fd }));

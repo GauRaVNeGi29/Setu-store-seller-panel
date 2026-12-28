@@ -1,9 +1,9 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { Form, redirect, useActionData, useLoaderData, useNavigation } from "react-router";
 import db from "../db.server";
-import { clientIp, createInviteLink } from "../lib/portal/auth.server";
+import { clientIp } from "../lib/portal/auth.server";
 import { portalBaseUrl, requireVendor } from "../lib/portal/context.server";
-import { sendStaffInvite } from "../lib/portal/email.server";
+import { sendInvite } from "../lib/portal/invite.server";
 import { addStaff, canManagePeople, listPeople, ownerRemoveStaff, ownerUpdateStaff } from "../lib/vendors/team.server";
 import { DevEmailPreview, Field } from "../lib/portal/ui";
 import { tm, tr } from "../lib/i18n/t";
@@ -30,11 +30,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   if (intent === "add") {
     const r = await addStaff(db, me, { email: String(form.get("email") ?? ""), name: String(form.get("name") ?? ""), access: String(form.get("access") ?? "view") });
     if (!r.ok) return { ...r, intent, values: Object.fromEntries(form) as Record<string, string> };
-    const token = await createInviteLink(db, r.userId, { shop: me.shop, ip: clientIp(request) });
-    const link = `${portalBaseUrl(request)}/portal/reset?token=${encodeURIComponent(token)}`;
     try {
-      const sent = await sendStaffInvite(db, { shop: me.shop, to: r.email, name: r.name, vendorId: me.vendor.id }, me.vendor.displayName, me.user.name || me.user.email, link);
-      return { ok: true as const, intent, message: tr("Invite sent to {email}.", { email: r.email }), devPreview: sent.devPreview };
+      const sent = await sendInvite(db, me.shop, r.userId, { baseUrl: portalBaseUrl(request), ip: clientIp(request) });
+      return { ok: true as const, intent, message: tr("Invite sent to {email}.", { email: r.email }), devPreview: sent?.devPreview };
     } catch (e) {
       console.error("[vendor-portal] could not send invite", e);
       return { ok: true as const, intent, message: tr("{email} was added, but the invite email couldn't be sent. They can use “Forgot password” on the sign-in page to set a password.", { email: r.email }) };

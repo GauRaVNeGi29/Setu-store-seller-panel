@@ -1,7 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import type { ReactNode } from "react";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { COOKIE_NAME, getIdentity, signUp } from "../app/lib/portal/auth.server";
+import { COOKIE_NAME, getIdentity } from "../app/lib/portal/auth.server";
 import { addVendorUser, enableVendor } from "../app/lib/vendors/vendors.server";
 import { loadGrid, saveGrid } from "../app/lib/products/bulk.server";
 import { confirmImport, importSettled, loadImport, startImport } from "../app/lib/products/import.server";
@@ -12,6 +12,7 @@ import { configureProductAdmin, resetVendorReads, exportCsv, exportTargets } fro
 import { configureProductCalls, resetChannelCache } from "../app/lib/products/shopify.server";
 import { saveMyProduct, type Me } from "../app/lib/products/vendor.server";
 import { fakeProductStore } from "./helpers/fake-products";
+import { joinInvited } from "./helpers/invited";
 
 /**
  * Step 7: the plan's acceptance tests that had no test of their own yet
@@ -61,8 +62,7 @@ afterAll(async () => {
 async function owner(vendorName: string, email: string) {
   const vendor = await enableVendor(db, shop, vendorName, "test");
   await addVendorUser(db, shop, vendor.id, email, "Owner", "test");
-  const r = await signUp(db, { name: "Owner", email, password: PW, phone: "+91 98765 43210" }, { shop });
-  if (!r.ok) throw new Error(JSON.stringify(r.errors));
+  const r = await joinInvited(db, { name: "Owner", email, password: PW, phone: "+91 98765 43210" }, { shop });
   const id = await getIdentity(db, shop, r.token);
   return { vendor, cookie: `${COOKIE_NAME}=${encodeURIComponent(r.token)}`, me: { shop, user: id!.user, vendor: id!.vendor! } as Me };
 }

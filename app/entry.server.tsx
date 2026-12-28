@@ -8,12 +8,15 @@ import { addDocumentResponseHeaders } from "./shopify.server";
 import db from "./db.server";
 import { startMailClock } from "./lib/mail/daily.server";
 import { kick } from "./lib/mail/queue.server";
+import { startOrderClock } from "./lib/orders/catch-up.server";
 
 export const streamTimeout = 5000;
 
 // Mail: send anything left waiting from before a restart, and start the daily checks.
 kick(db);
 startMailClock(db);
+// Orders: read any change this app missed while it was stopped, and look again every 15 minutes.
+startOrderClock(db);
 
 export default async function handleRequest(
   request: Request,

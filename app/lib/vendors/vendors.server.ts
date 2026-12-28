@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import { mailAccessChanged, mailPersonAdded, mailSignupApproved, mailSignupDeclined, mailVendorStatus } from "../mail/notify.server";
+import { mailAccessChanged, mailSignupApproved, mailSignupDeclined, mailVendorStatus } from "../mail/notify.server";
 
 /**
  * Stage 2 – vendor records, managed by the team in Shopify admin.
@@ -65,7 +65,7 @@ export async function setVendorStatus(db: PrismaClient, shop: string, vendorId: 
 export async function addVendorUser(
   db: PrismaClient, shop: string, vendorId: string, rawEmail: string, name: string | null, actor: string,
   opts: { role?: "owner" | "staff"; access?: "view" | "edit" } = {},
-): Promise<VendorResult> {
+): Promise<{ ok: true; userId: string } | { ok: false; error: string }> {
   const email = normaliseEmail(rawEmail);
   if (!isValidEmail(email)) return { ok: false, error: `"${rawEmail}" is not a valid email address.` };
   const vendor = await db.vendor.findFirst({ where: { id: vendorId, shop } });
@@ -77,11 +77,10 @@ export async function addVendorUser(
       ? { ok: false, error: `${email} already has access.` }
       : { ok: false, error: `${email} already belongs to ${existing.vendor?.displayName ?? "another account"}. An email can belong to one vendor only.` };
   }
-  // Invited: they create their password on the sign-up page and are active straight away.
-  await db.vendorUser.create({ data: { shop, vendorId: vendor.id, email, name: name?.trim() || null, status: "invited", role: opts.role ?? "owner", access: opts.access ?? "edit" } });
+  // Invited: the caller mails them a link to choose a password (sendInvite), and they are active once they have.
+  const user = await db.vendorUser.create({ data: { shop, vendorId: vendor.id, email, name: name?.trim() || null, status: "invited", role: opts.role ?? "owner", access: opts.access ?? "edit" } });
   await db.auditLog.create({ data: { shop, actor, action: "vendor_user.added", target: `vendor:${vendor.id}`, detail: { email } } });
-  await mailPersonAdded(db, shop, vendor.id, vendor.displayName || vendor.vendorName, { email, name: name?.trim() || null }, opts.role ?? "owner");
-  return { ok: true };
+  return { ok: true, userId: user.id };
 }
 
 /** Removes a person's access and ends their sessions. */

@@ -1,6 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { COOKIE_NAME, TEAM_VIEW_MS, createInviteLink, createTeamHandoff, getIdentity, redeemTeamHandoff, resetPassword, signIn, signUp } from "../app/lib/portal/auth.server";
+import { COOKIE_NAME, TEAM_VIEW_MS, createInviteLink, createTeamHandoff, getIdentity, redeemTeamHandoff, resetPassword, signIn } from "../app/lib/portal/auth.server";
 import { addVendorUser, enableVendor, setVendorStatus } from "../app/lib/vendors/vendors.server";
 import {
   addStaff, adminUpdateUser, changeRequestState, listAllVendors, ownerRemoveStaff, ownerUpdateStaff,
@@ -11,6 +11,7 @@ import * as team from "../app/routes/portal.team";
 import * as layout from "../app/routes/portal";
 import * as files from "../app/routes/portal.files.$fileId";
 import * as teamView from "../app/routes/portal_.view";
+import { joinInvited } from "./helpers/invited";
 
 /**
  * Roles, staff access and business-change approval.
@@ -39,8 +40,7 @@ async function cleanup() {
 async function owner(vendorName: string, email: string) {
   const v = await enableVendor(db, shop, vendorName, "test");
   await addVendorUser(db, shop, v.id, email, "Owner", "test");
-  const r = await signUp(db, { name: "Owner", email, password: PW, phone: "+91 98765 43210" }, ctx);
-  if (!r.ok) throw new Error(JSON.stringify(r.errors));
+  const r = await joinInvited(db, { name: "Owner", email, password: PW, phone: "+91 98765 43210" }, ctx);
   const me = await meFor(r.token);
   return { vendor: v, me, cookie: cookieOf(r.token) };
 }

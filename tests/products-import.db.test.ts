@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { COOKIE_NAME, createInviteLink, getIdentity, resetPassword, signIn, signUp } from "../app/lib/portal/auth.server";
+import { COOKIE_NAME, createInviteLink, getIdentity, resetPassword, signIn } from "../app/lib/portal/auth.server";
 import { addVendorUser, enableVendor } from "../app/lib/vendors/vendors.server";
 import { addStaff } from "../app/lib/vendors/team.server";
 import { EXPORT_COLUMNS, parseCsv } from "../app/lib/products/csv";
@@ -16,6 +16,7 @@ import { approveProduct } from "../app/lib/products/team.server";
 import { readXlsx, writeXlsx } from "../app/lib/products/xlsx.server";
 import type { Me } from "../app/lib/products/vendor.server";
 import { ONLINE, RINGS, fakeProductStore } from "./helpers/fake-products";
+import { joinInvited } from "./helpers/invited";
 
 /**
  * Vendor products, step 5: CSV import. A file goes through the same save as
@@ -68,8 +69,7 @@ const cookieOf = (token: string) => `${COOKIE_NAME}=${encodeURIComponent(token)}
 async function owner(vendorName: string, email: string) {
   const vendor = await enableVendor(db, shop, vendorName, "test");
   await addVendorUser(db, shop, vendor.id, email, "Owner", "test");
-  const r = await signUp(db, { name: "Owner", email, password: PW, phone: "+91 98765 43210" }, { shop });
-  if (!r.ok) throw new Error(JSON.stringify(r.errors));
+  const r = await joinInvited(db, { name: "Owner", email, password: PW, phone: "+91 98765 43210" }, { shop });
   const id = await getIdentity(db, shop, r.token);
   return { vendor, cookie: cookieOf(r.token), me: { shop, user: id!.user, vendor: id!.vendor! } as Me, scope: { shop, vendorId: vendor.id } };
 }

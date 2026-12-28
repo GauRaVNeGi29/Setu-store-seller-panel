@@ -12,7 +12,8 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { isAllowedShop } from "../lib/guard.server";
-import { botReason, clientIp, RateLimiter } from "../lib/discovery/ingest/guards";
+import { botReason, RateLimiter } from "../lib/discovery/ingest/guards";
+import { clientIp } from "../lib/portal/client-ip.server";
 import { MAX_BODY_BYTES, parseBatch } from "../lib/discovery/ingest/schema";
 import { storeBatch } from "../lib/discovery/ingest/store.server";
 
@@ -46,7 +47,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     if (!batch || batch.events.length === 0) return done();
     if (!isAllowedShop(batch.shop)) return done();
 
-    if (!perIp.allow(clientIp(request.headers), batch.events.length)) return done();
+    if (!perIp.allow(clientIp(request) ?? "unknown", batch.events.length)) return done();
     batch.events = batch.events.filter((e) => perVisitor.allow(e.visitorId));
     if (batch.events.length === 0) return done();
 

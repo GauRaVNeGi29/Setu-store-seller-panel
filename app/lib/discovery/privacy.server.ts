@@ -8,14 +8,17 @@
  *
  * Every erasure leaves one DeletionLog row holding a hash, never the id itself.
  *
- * Only the recommendation data is touched here: visitors, what they did, what
- * they were recommended and the catalogue copy. Vendors, orders, reviews and
- * the rest of the Seller Panel are never deleted from this file.
+ * Recommendation data is deleted: visitors, what they did, what they were
+ * recommended and the catalogue copy. A review an erased customer wrote stays,
+ * because it is part of the seller's rating, but nothing in it says who wrote
+ * it any more. Vendors, orders and the rest of the Seller Panel are never
+ * touched from this file.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { forgetCatalogue } from "./reco/catalogue.server";
 import { forgetFirstVisit } from "./reco/first-visit.server";
+import { ANONYMOUS_AUTHOR } from "../reviews/rules";
 
 export const EVENT_RETENTION_DAYS = 90;
 export const VISITOR_RETENTION_DAYS = 365;
@@ -43,10 +46,21 @@ export async function deleteCustomer(db: PrismaClient, shop: string, customerId:
   const events = ids.length ? await db.visitorEvent.count({ where: { shop, visitorId: { in: ids } } }) : 0;
   if (ids.length) await db.recRequest.deleteMany({ where: { shop, visitorId: { in: ids } } });
   const { count: visitors } = await db.visitor.deleteMany({ where: { shop, customerId } });
+  await forgetReviewAuthor(db, shop, customerId);
   await db.deletionLog.create({
     data: { shop, subjectType: "customer", subjectHash: hash(String(customerId)), reason, visitors, events },
   });
   return { visitors, events };
+}
+
+/** Takes the name, the place and the customer's number off their reviews. The stars and the words stay. */
+async function forgetReviewAuthor(db: PrismaClient, shop: string, customerId: bigint) {
+  const reviews = await db.vendorReview.findMany({ where: { shop, customerId }, select: { id: true } });
+  for (const { id } of reviews) {
+    // Each review needs a customer number of its own. No real one is negative, so this one can belong to nobody.
+    const nobody = -BigInt(`0x${randomBytes(6).toString("hex")}`) - 1n;
+    await db.vendorReview.update({ where: { id }, data: { customerId: nobody, authorName: ANONYMOUS_AUTHOR, buyerLocation: null } });
+  }
 }
 
 export async function deleteShop(db: PrismaClient, shop: string, reason: string): Promise<Erased> {

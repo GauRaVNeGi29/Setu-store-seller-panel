@@ -18,8 +18,10 @@ import { createInviteLink, getIdentity, requestPasswordReset, resetPassword, sig
 import { addStaff, adminUpdateDetails, adminUpdateUser, ownerRemoveStaff, ownerUpdateStaff, requestBusinessChange, reviewBusinessChange, type Me } from "../app/lib/vendors/team.server";
 import { setCommissionRate } from "../app/lib/commission/commission.server";
 import { setReviewHidden, submitReview } from "../app/lib/reviews/reviews.server";
-import { sendPasswordReset, sendStaffInvite } from "../app/lib/portal/email.server";
+import { sendPasswordReset } from "../app/lib/portal/email.server";
+import { sendInvite } from "../app/lib/portal/invite.server";
 import { dashboard } from "../app/lib/admin/dashboard.server";
+import { joinInvited } from "./helpers/invited";
 
 /**
  * The mail system: what each event mails and to whom, the queue and its
@@ -75,8 +77,7 @@ const forget = () => db.mailMessage.deleteMany({ where: { shop } });
 async function vendorWithOwner(vendorName: string, email: string, name = "Owner") {
   const v = await enableVendor(db, shop, vendorName, "test");
   await addVendorUser(db, shop, v.id, email, name, ADMIN);
-  const r = await signUp(db, { name, email, password: PW, phone: "+91 98765 43210" }, { shop });
-  if (!r.ok) throw new Error("sign-up failed");
+  const r = await joinInvited(db, { name, email, password: PW, phone: "+91 98765 43210" }, { shop });
   const id = await getIdentity(db, shop, r.token);
   const me: Me = { shop, user: id!.user, vendor: id!.vendor! };
   return { id: v.id, me };
@@ -274,7 +275,6 @@ describe("the queue", () => {
     // With a mail service, an address that isn't on the test list is told so, not "no mail service".
     const held = await sendPasswordReset(db, { shop, to: "someone-else@b.example", name: null }, link, { ...LIVE, MAIL_MODE: "test", NODE_ENV: "development", PORTAL_DEV_SHOW_EMAILS: "true", MAIL_ONLY_TO: "me@b.example" });
     expect(held).toEqual({ delivered: "console", devPreview: { subject: "Reset your Setu Store vendor portal password", link, reason: "Not sent: Test is on and this address isn't on the test list (Mail → Settings)." } });
-    expect(await sendStaffInvite(db, { shop, to: "a@b.example", name: null }, "Ashnur", "Meera", link, { NODE_ENV: "development" })).toEqual({ delivered: "console" });
     await expect(sendPasswordReset(db, { shop, to: "a@b.example", name: null }, link, { NODE_ENV: "production" })).rejects.toThrow(/No mail service/);
     await expect(sendPasswordReset(db, { shop, to: "a@b.example", name: null }, link, { ...LIVE, MAIL_MODE: "test", MAIL_ONLY_TO: "other@b.example" })).rejects.toThrow(/test list/);
     expect((await db.mailMessage.findMany({ where: { shop } })).every((m) => m.linkUrl === null)).toBe(true);
@@ -300,13 +300,36 @@ describe("what each event mails", () => {
     expect(await mails()).toEqual(["signup_declined → s@nowhere.example"]);
   });
 
-  it("a person the team adds is told how to get in, and isn't mailed again when they create their password", async () => {
+  it("someone who is invited is mailed a link that opens their account; staff are told which owner added them", async () => {
     const v = await enableVendor(db, shop, "Ashnur", "test");
-    await addVendorUser(db, shop, v.id, "o@ashnur.example", "Asha", ADMIN);
+    const added = await addVendorUser(db, shop, v.id, "o@ashnur.example", "Asha", ADMIN);
+    if (!added.ok) throw new Error(added.error);
+    expect(await mails()).toEqual([]); // the page that added them sends it, and says whether it went out
+    const DEV = { NODE_ENV: "development", PORTAL_DEV_SHOW_EMAILS: "true", PORTAL_URL: "https://vendors.example" };
+    const sent = await sendInvite(db, shop, added.userId, { env: DEV });
     expect(await mails()).toEqual(["person_added → o@ashnur.example"]);
-    expect((await mail("person_added"))!.body).toMatch(/Ashnur/);
-    await signUp(db, { name: "Asha", email: "o@ashnur.example", password: PW, phone: "+91 98765 43210" }, { shop });
-    expect(await mails()).toEqual(["person_added → o@ashnur.example"]);
+    expect(sent?.devPreview?.link).toMatch(/^https:\/\/vendors\.example\/portal\/reset\?token=[\w-]{40,}$/);
+    expect(await mail("person_added")).toMatchObject({ body: expect.stringContaining("Ashnur"), linkUrl: null }); // the log never keeps the link
+    const token = new URL(sent!.devPreview!.link!).searchParams.get("token")!;
+    expect(await resetPassword(db, token, PW, { shop })).toEqual({ ok: true });
+    expect(await signIn(db, "o@ashnur.example", PW, { shop })).toMatchObject({ ok: true, status: "active" });
+    expect(await mails()).toEqual(["person_added → o@ashnur.example"]); // setting the first password mails nothing more
+    // An account that is open gets no more invitations: "Forgot password" is for that.
+    expect(await sendInvite(db, shop, added.userId, { env: DEV })).toBeNull();
+
+    const id = await db.vendorUser.findUniqueOrThrow({ where: { id: added.userId } });
+    const staff = await db.vendorUser.create({ data: { shop, vendorId: v.id, email: "s@ashnur.example", status: "invited", role: "staff", access: "view", invitedById: id.id } });
+    await sendInvite(db, shop, staff.id, { env: DEV });
+    expect((await mail("staff_invite"))!.body).toMatch(/^Asha added you to Ashnur's team/);
+    await expect(sendInvite(db, shop, staff.id, { env: { NODE_ENV: "production" } })).rejects.toThrow(/No mail service/);
+  });
+
+  it("an address can't be flooded with invitations", async () => {
+    const v = await enableVendor(db, shop, "Ashnur", "test");
+    const added = await addVendorUser(db, shop, v.id, "o@ashnur.example", "Asha", ADMIN);
+    if (!added.ok) throw new Error(added.error);
+    for (let i = 0; i < 12; i++) await sendInvite(db, shop, added.userId, { env: { NODE_ENV: "development" }, baseUrl: "https://x.test" }).catch(() => {});
+    expect(await db.mailMessage.count({ where: { shop, template: "person_added" } })).toBe(10);
   });
 
   it("no team address: team mails go to nobody, seller mails still go", async () => {

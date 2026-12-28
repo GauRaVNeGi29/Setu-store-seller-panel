@@ -13,6 +13,7 @@ import * as layout from "../app/routes/portal";
 import * as login from "../app/routes/portal_.login";
 import * as pendingPage from "../app/routes/portal_.pending";
 import * as profile from "../app/routes/portal.profile";
+import { joinInvited } from "./helpers/invited";
 
 /**
  * Vendor isolation, tested through the real page loaders with real cookies.
@@ -44,8 +45,7 @@ async function cleanup() {
 }
 
 async function cookieFor(email: string) {
-  const r = await signUp(db, { name: "Test", email, password: PW, phone: "+91 98765 43210" }, { shop });
-  if (!r.ok) throw new Error(JSON.stringify(r.errors));
+  const r = await joinInvited(db, { name: "Test", email, password: PW, phone: "+91 98765 43210" }, { shop });
   return `${COOKIE_NAME}=${encodeURIComponent(r.token)}`;
 }
 
@@ -77,7 +77,9 @@ beforeAll(async () => {
   await addVendorUser(db, shop, urban.id, "owner@urban.example", null, "test");
   ashnurCookie = await cookieFor("nusrat@ashnur.example"); // invited → active
   urbanCookie = await cookieFor("owner@urban.example");
-  pendingCookie = await cookieFor("someone@newbrand.example"); // not invited → pending
+  const applicant = await signUp(db, { name: "Test", email: "someone@newbrand.example", password: PW, phone: "+91 98765 43210" }, { shop }); // not invited → pending
+  if (!applicant.ok || applicant.status !== "pending") throw new Error("sign-up failed");
+  pendingCookie = `${COOKIE_NAME}=${encodeURIComponent(applicant.token)}`;
 });
 afterAll(async () => {
   await cleanup();

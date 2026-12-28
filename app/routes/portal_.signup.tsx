@@ -2,9 +2,10 @@ import type { ActionFunctionArgs, LinksFunction, LoaderFunctionArgs, MetaFunctio
 import { Form, Link, redirect, useActionData, useLoaderData, useNavigation } from "react-router";
 import db from "../db.server";
 import { clientIp, getIdentity, readSessionToken, sessionCookie, signUp, type SignupInput } from "../lib/portal/auth.server";
-import { portalTexts } from "../lib/portal/context.server";
+import { portalBaseUrl, portalTexts } from "../lib/portal/context.server";
+import { sendInvite } from "../lib/portal/invite.server";
 import { MIN_PASSWORD } from "../lib/portal/rules";
-import { AuthLayout, Field, portalLinks, TermsField, useCaptcha } from "../lib/portal/ui";
+import { AuthLayout, DevEmailPreview, Field, portalLinks, TermsField, useCaptcha } from "../lib/portal/ui";
 import { captchaForPages, verifyCaptcha } from "../lib/portal/captcha.server";
 import { portalLook } from "../lib/settings/look.server";
 import { currentTerms } from "../lib/terms/terms.server";
@@ -13,7 +14,7 @@ import { tr } from "../lib/i18n/t";
 /**
  * /portal/signup – create an account with the seller's own details only.
  * Business and brand details are filled in later, on My brand.
- * Invited email (added by the Setu Store team) → straight into the portal.
+ * Invited email (added by the Setu Store team) → a link to that address, which opens the account.
  * Any other email → "under review" until the team approves it.
  * With Seller Terms and Conditions published (Settings in the app), the
  * account is created only once the person has accepted the version in effect.
@@ -44,7 +45,17 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const r = await signUp(db, input, { shop, ip: clientIp(request), userAgent: request.headers.get("user-agent"), brandRequired: true });
   // After an error the tick is kept only if it was for the version now in effect.
   if (!r.ok) return { values: { ...input, password: "" }, errors: r.errors, ticked: ticked && !r.errors.terms };
-  return redirect(r.status === "active" ? "/portal" : "/portal/pending", { headers: { "Set-Cookie": sessionCookie(r.token, r.expiresAt) } });
+  if (r.status === "invited") {
+    // Only the person who reads that mailbox gets in.
+    try {
+      const sent = await sendInvite(db, shop, r.userId, { baseUrl: portalBaseUrl(request), ip: clientIp(request) });
+      return { invited: r.email, devPreview: sent?.devPreview, values: undefined, errors: undefined, ticked: false };
+    } catch (e) {
+      console.error("[vendor-portal] could not send invite", e);
+      return { values: { ...input, password: "" }, errors: { form: tr("The email couldn't be sent just now. Try again in a few minutes.") } as Record<string, string>, ticked };
+    }
+  }
+  return redirect("/portal/pending", { headers: { "Set-Cookie": sessionCookie(r.token, r.expiresAt) } });
 };
 
 export default function Signup() {
@@ -56,6 +67,19 @@ export default function Signup() {
   const v = (data?.values ?? {}) as Partial<SignupInput>;
   const formError = e.form ?? (Object.keys(e).length ? tr("Please check the highlighted fields.") : null);
 
+  if (data && "invited" in data) {
+    return (
+      <AuthLayout
+        look={look}
+        title={tr("Check your email")}
+        lead={<>{tr("The Setu Store team has already added")}{" "}<b>{data.invited}</b>{tr(". We've sent a link to that address. Open it to choose your password, then sign in. It works once and expires in 7 days.")}</>}
+      >
+        <DevEmailPreview preview={data.devPreview} />
+        <p className="vp-small">{tr("No email after a few minutes? Check your spam folder, or")}{" "}<Link to="/portal/forgot">{tr("ask for another link")}</Link>.</p>
+        <p className="vp-auth-alt"><Link to="/portal/login">{tr("Back to sign in")}</Link></p>
+      </AuthLayout>
+    );
+  }
   return (
     <AuthLayout look={look} title={look.signUpTitle} lead={look.signUpLead}>
       {formError && <p className="vp-msg vp-msg--error" role="alert">{formError}</p>}
@@ -73,7 +97,7 @@ export default function Signup() {
         <button className="vp-btn vp-btn--block" type="submit" disabled={busy}>{busy ? tr("Creating your account…") : tr("Create account")}</button>
       </Form>
       <p className="vp-small vp-signup-note">
-        {tr("If the Setu Store team invited your email, you'll go straight to your orders. Otherwise the team will review your account first.")}
+        {tr("If the Setu Store team invited your email, we'll send you a link to finish. Otherwise the team will review your account first.")}
       </p>
       <p className="vp-auth-alt">{tr("Already have an account?")}{" "}<Link to="/portal/login">{tr("Sign in")}</Link></p>
     </AuthLayout>

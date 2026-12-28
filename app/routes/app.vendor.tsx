@@ -15,6 +15,7 @@ import { BUSINESS_FIELDS, BUSINESS_FILES, FIELD_LABEL } from "../lib/vendors/fie
 import { createTeamHandoff } from "../lib/portal/auth.server";
 import { commissionHistory, setCommissionRate } from "../lib/commission/commission.server";
 import { portalBaseUrl } from "../lib/portal/context.server";
+import { sendInvite } from "../lib/portal/invite.server";
 import { vendorReviews, type ReviewRow } from "../lib/reviews/reviews.server";
 import { changeReviewVisibility } from "../lib/reviews/team.server";
 import { type ReviewSummary } from "../lib/reviews/rules";
@@ -76,7 +77,16 @@ export const action = async ({ request }: ActionFunctionArgs): Promise<{ ok: boo
     case "add_user": {
       const role = f("role") === "staff" ? "staff" : "owner";
       const access = f("access") === "view" ? "view" : "edit";
-      return done(await addVendorUser(db, shop, vendor.id, f("email"), f("person"), actor, { role, access }), "Person added – they create their password at /portal/signup");
+      const added = await addVendorUser(db, shop, vendor.id, f("email"), f("person"), actor, { role, access });
+      if (!added.ok) return added;
+      try {
+        const sent = await sendInvite(db, shop, added.userId, { baseUrl: portalBaseUrl(request) });
+        if (sent?.delivered === "email") return { ok: true, message: "Person added. We've mailed them a link to choose their password." };
+        return { ok: true, message: "Person added. The mail with their link was not really sent, because mail is in Test and this address isn't on the test list, or no mail service is set up (Mail → Settings)." };
+      } catch (e) {
+        console.error("[vendor-portal] could not send invite", e);
+        return { ok: true, message: "Person added", error: `The mail with their link couldn't be sent: ${e instanceof Error ? e.message : "unknown error"}. Once mail works, they can use “Forgot password” on the sign-in page to get in.` };
+      }
     }
     case "update_user":
       return done(await adminUpdateUser(db, shop, f("userId"), { status: f("status"), role: f("role"), access: f("access") }, actor), "Saved");

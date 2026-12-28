@@ -68,13 +68,13 @@ export const TEMPLATES = {
       lines: ["Thank you for your interest in selling on Setu Store.", "We aren't able to approve your sign-up at this time. If you think this is a mistake, reply to this email and we'll take another look."],
     }),
   }),
-  person_added: t<{ brand: string; role: "owner" | "staff" }>({
-    audience: "seller", group: "Account", name: "Added to a vendor by the team", when: "The team adds a person to a vendor", to: "The person added", required: true,
-    sample: { brand: "Ashnur", role: "owner" },
-    words: (d, base) => ({
+  person_added: t<{ brand: string; role: "owner" | "staff"; link: string }>({
+    audience: "seller", group: "Account", name: "Added to a vendor by the team", when: "The team adds a person to a vendor", to: "The person added", required: true, secret: true,
+    sample: { brand: "Ashnur", role: "owner", link: "https://example.com/portal/reset?token=…" },
+    words: (d) => ({
       subject: `You've been added to ${d.brand} on the Setu Store vendor portal`,
-      lines: [`The Setu Store team added you to ${d.brand} as ${d.role === "owner" ? "an owner" : "a staff member"}.`, "To get in, create your password on the sign-up page using this email address."],
-      link: portal(base, "/portal/signup", "Create your password"),
+      lines: [`The Setu Store team added you to ${d.brand} as ${d.role === "owner" ? "an owner" : "a staff member"}.`, "Open the link to choose your password. It works once and expires in 7 days.", "After that, sign in with this email address. If the link expires, use “Forgot password” on the sign-in page."],
+      link: { label: "Choose your password", url: d.link },
     }),
   }),
   staff_invite: t<{ brand: string; invitedBy: string; link: string }>({

@@ -14,7 +14,9 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY . .
 
 # Generate the database client and build once, at image build time,
-# so Cloud Run cold starts only apply pending migrations and start the server.
+# so a start only applies pending migrations and starts the server.
 RUN npx prisma generate && npm run build
 
-CMD ["npm", "run", "docker-start"]
+# "exec" puts the server in the shell's place, so the host's stop signal
+# reaches it and it can finish what is under way (server.mjs).
+CMD ["sh", "-c", "npx prisma migrate deploy && exec node server.mjs"]

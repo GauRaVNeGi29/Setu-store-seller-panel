@@ -2,7 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { COOKIE_NAME, getIdentity, signUp } from "../app/lib/portal/auth.server";
+import { COOKIE_NAME, getIdentity } from "../app/lib/portal/auth.server";
 import { addVendorUser, enableVendor } from "../app/lib/vendors/vendors.server";
 import { confirmImport, importSettled, loadImport, startImport, stopImport } from "../app/lib/products/import.server";
 import { applyMapping, checkMapping, modify, pictureUrls, valueProblem, type ColumnMap } from "../app/lib/products/mapping";
@@ -12,6 +12,7 @@ import { configureProductCalls, resetChannelCache } from "../app/lib/products/sh
 import type { Me } from "../app/lib/products/vendor.server";
 import { writeXlsx } from "../app/lib/products/xlsx.server";
 import { fakeProductStore } from "./helpers/fake-products";
+import { joinInvited } from "./helpers/invited";
 
 /**
  * Product import, the matching step: a file with the seller's own column
@@ -59,8 +60,7 @@ afterAll(async () => {
 async function owner(vendorName: string, email: string) {
   const vendor = await enableVendor(db, shop, vendorName, "test");
   await addVendorUser(db, shop, vendor.id, email, "Owner", "test");
-  const r = await signUp(db, { name: "Owner", email, password: PW, phone: "+91 98765 43210" }, { shop });
-  if (!r.ok) throw new Error(JSON.stringify(r.errors));
+  const r = await joinInvited(db, { name: "Owner", email, password: PW, phone: "+91 98765 43210" }, { shop });
   const id = await getIdentity(db, shop, r.token);
   return { vendor, cookie: `${COOKIE_NAME}=${encodeURIComponent(r.token)}`, me: { shop, user: id!.user, vendor: id!.vendor! } as Me, scope: { shop, vendorId: vendor.id } };
 }

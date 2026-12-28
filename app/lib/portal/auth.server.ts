@@ -12,9 +12,11 @@ import { acceptTerms, currentTerms } from "../terms/terms.server";
  *   only "scrypt$N$r$p$salt$hash" is stored. At least 10 characters.
  * Lockout: 5 wrong passwords for an email in 15 minutes locks that email for
  *   15 minutes; 30 failed tries from one IP per hour blocks that IP.
- * Sign-up: name, email, phone, password only. An email the team invited becomes active straight away; any other
- *   email becomes "pending" and sees no order data until the team approves it
- *   and links it to a Shopify vendor.
+ * Sign-up: name, brand name, email, phone and password. A new account is "pending" and sees no order
+ *   data until the team approves it and links it to a Shopify vendor.
+ * Invited (added by the team, or as staff by an owner): the account opens only through the link mailed
+ *   to that address (invite.server.ts). Typing an invited address into the sign-up form proves nothing,
+ *   so it only sends that link again.
  * Reset: link with a random token (only its hash stored), single use, 30 minutes.
  *   Setting a new password ends every session of that person.
  * Sessions: random 256-bit token in an HttpOnly cookie; only its SHA-256 is
@@ -103,7 +105,9 @@ export type SignupInput = {
 };
 
 export type SignupResult =
-  | { ok: true; status: "active" | "pending"; token: string; expiresAt: Date }
+  | { ok: true; status: "pending"; token: string; expiresAt: Date }
+  /** The address was invited: nobody is signed in, and the caller mails the link to choose a password (sendInvite). */
+  | { ok: true; status: "invited"; userId: string; email: string }
   | { ok: false; errors: Record<string, string> };
 
 const clip = (s: string | undefined, n: number) => (s ?? "").trim().slice(0, n);
@@ -127,9 +131,10 @@ export function validateSignup(raw: SignupInput) {
 }
 
 /**
- * Creates the account. Invited email → active at once (the team already linked
- * it to a vendor). Unknown email → pending application, no vendor, no order data.
- * Returns a session either way, so a pending applicant lands on "under review".
+ * Creates the account: a pending application with no vendor and no order data,
+ * and a session, so the applicant lands on "under review". For an invited
+ * email nothing is created, stored or opened: whoever filled in the form has
+ * not shown that the address is theirs.
  */
 export async function signUp(db: PrismaClient, raw: SignupInput, ctx: SignupCtx): Promise<SignupResult> {
   const { v, errors } = validateSignup(raw);
@@ -160,29 +165,24 @@ export async function signUp(db: PrismaClient, raw: SignupInput, ctx: SignupCtx)
     return { ok: false, errors: { email: tr("An account with this email already exists. Sign in, or use “Forgot password”.") } };
   }
 
+  const audit = (target: string, invited: boolean) =>
+    db.auditLog.create({ data: { shop: ctx.shop, actor: `portal:${v.email}`, action: "signup.created", target: `user:${target}`, detail: { status: invited ? "invited" : "pending", invited, ip: ctx.ip ?? null } } });
+
+  // Never opens the account, and keeps nothing of what was typed, the password least of all.
+  if (existing) {
+    await audit(existing.id, true);
+    return { ok: true, status: "invited", userId: existing.id, email: existing.email };
+  }
+
   // The brand name is kept with the application: the team reads it when it links the person to a vendor.
   const application: Prisma.InputJsonValue = { submittedAt: now.toISOString(), ...(v.brandName ? { brandName: v.brandName } : {}) };
-  const passwordHash = await hashPassword(raw.password);
-
-  let user;
-  if (existing) {
-    // Invited by the team: becomes active immediately, keeps the team's vendor link.
-    user = await db.vendorUser.update({
-      where: { id: existing.id },
-      data: { name: v.name, phone: v.phone, passwordHash, application, status: existing.vendorId ? "active" : "pending" },
-    });
-  } else {
-    user = await db.vendorUser.create({
-      data: { shop: ctx.shop, email: v.email, name: v.name, phone: v.phone, passwordHash, application, status: "pending" },
-    });
-  }
-  await db.auditLog.create({ data: { shop: ctx.shop, actor: `portal:${v.email}`, action: "signup.created", target: `user:${user.id}`, detail: { status: user.status, invited: Boolean(existing), ip: ctx.ip ?? null } } });
+  const user = await db.vendorUser.create({
+    data: { shop: ctx.shop, email: v.email, name: v.name, phone: v.phone, passwordHash: await hashPassword(raw.password), application, status: "pending" },
+  });
+  await audit(user.id, false);
   if (terms) await acceptTerms(db, ctx.shop, user.id, terms.version, "signup", { ip: ctx.ip, userAgent: ctx.userAgent, now });
-  // A person the team invited is active at once and already has their welcome mail.
-  if (user.status === "pending") await mailSignupReceived(db, ctx.shop, user);
-
-  const s = await createSession(db, user.id, ctx);
-  return { ok: true, status: user.status === "active" ? "active" : "pending", ...s };
+  await mailSignupReceived(db, ctx.shop, user);
+  return { ok: true, status: "pending", ...(await createSession(db, user.id, ctx)) };
 }
 
 // ---------------------------------------------------------------------------
@@ -329,16 +329,16 @@ export async function resetLinkInfo(db: PrismaClient, shop: string, token: strin
 }
 
 /**
- * A set-password link for someone added by their vendor's owner. Works once
- * and lasts 7 days; after that they can use "Forgot password" with the same email.
+ * A set-password link for someone who was invited: what the invitation mail
+ * carries (invite.server.ts). Works once and lasts 7 days; after that they
+ * can use "Forgot password" with the same email. Links sent earlier stay
+ * valid until a password is set, so nobody can break the link a person
+ * already has by asking for another.
  */
 export async function createInviteLink(db: PrismaClient, vendorUserId: string, ctx: Ctx): Promise<string> {
   const now = ctx.now ?? new Date();
   const token = randomBytes(32).toString("base64url");
-  await db.$transaction([
-    db.passwordReset.updateMany({ where: { vendorUserId, usedAt: null }, data: { usedAt: now } }),
-    db.passwordReset.create({ data: { tokenHash: hashToken(token), vendorUserId, ip: ctx.ip ?? null, expiresAt: new Date(now.getTime() + INVITE_TTL_MS), createdAt: now } }),
-  ]);
+  await db.passwordReset.create({ data: { tokenHash: hashToken(token), vendorUserId, ip: ctx.ip ?? null, expiresAt: new Date(now.getTime() + INVITE_TTL_MS), createdAt: now } });
   return token;
 }
 
@@ -363,6 +363,8 @@ export async function resetPassword(db: PrismaClient, token: string, password: s
       },
     }),
     db.portalSession.updateMany({ where: { vendorUserId: r.vendorUserId, revokedAt: null }, data: { revokedAt: now } }),
+    // Any other link this person was sent stops working too.
+    db.passwordReset.updateMany({ where: { vendorUserId: r.vendorUserId, usedAt: null }, data: { usedAt: now } }),
     db.loginAttempt.deleteMany({ where: { shop: ctx.shop, email: r.vendorUser.email, success: false } }),
   ]);
   await db.auditLog.create({ data: { shop: ctx.shop, actor: `portal:${r.vendorUser.email}`, action: "password.reset", detail: { ip: ctx.ip ?? null } } });
@@ -432,7 +434,8 @@ export function readSessionToken(request: Request): string | null {
   const header = request.headers.get("Cookie") ?? "";
   for (const part of header.split(";")) {
     const [k, ...v] = part.trim().split("=");
-    if (k === COOKIE_NAME) return decodeURIComponent(v.join("="));
+    if (k !== COOKIE_NAME) continue;
+    try { return decodeURIComponent(v.join("=")); } catch { return null; } // not a cookie this app made
   }
   return null;
 }
@@ -441,8 +444,4 @@ export const sessionCookie = (token: string, expiresAt: Date) =>
   `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Lax; Expires=${expiresAt.toUTCString()}`;
 export const clearSessionCookie = () => `${COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 
-/** Best-effort client IP behind the Shopify CLI tunnel / Render proxy. */
-export function clientIp(request: Request): string | null {
-  const fwd = request.headers.get("x-forwarded-for");
-  return (fwd?.split(",")[0].trim() || request.headers.get("x-real-ip") || null)?.slice(0, 64) ?? null;
-}
+export { clientIp } from "./client-ip.server";
