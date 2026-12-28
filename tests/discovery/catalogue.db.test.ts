@@ -172,11 +172,32 @@ describe("fullSync", () => {
 
   it("refuses to start while another sync is running, unless that one is stale", async () => {
     const now = new Date("2026-12-11T08:00:00Z");
-    await db.catalogueSync.create({ data: { shop: SHOP, running: true, startedAt: new Date(now.getTime() - 5 * 60_000) } });
+    await db.catalogueSync.create({ data: { shop: SHOP, running: true, startedAt: new Date(now.getTime() - 60_000) } });
     await expect(fullSync(db, shopify([product(1)]).graphql, SHOP, { now: () => now })).rejects.toThrow("already running");
 
-    await db.catalogueSync.update({ where: { shop: SHOP }, data: { startedAt: new Date(now.getTime() - 45 * 60_000) } });
+    await db.catalogueSync.update({ where: { shop: SHOP }, data: { startedAt: new Date(now.getTime() - 4 * 60_000) } });
     await expect(fullSync(db, shopify([product(1)]).graphql, SHOP, { now: () => now })).resolves.toMatchObject({ products: 1 });
+  });
+
+  it("a copy cut off by a restart is shown as interrupted, not as running for ever", async () => {
+    await db.catalogueSync.create({ data: { shop: SHOP, running: true, startedAt: new Date(Date.now() - 30_000) } });
+    expect((await catalogueOverview(db, SHOP)).sync).toMatchObject({ running: true, interrupted: false });
+    await db.catalogueSync.update({ where: { shop: SHOP }, data: { startedAt: new Date(Date.now() - 10 * 60_000) } });
+    expect((await catalogueOverview(db, SHOP)).sync).toMatchObject({ running: false, interrupted: true });
+  });
+
+  it("a long copy keeps saying it is alive, so a second one can't start beside it", async () => {
+    let clock = Date.parse("2026-12-11T08:00:00Z");
+    const seen: number[] = [];
+    const many = shopify(Array.from({ length: 30 }, (_, i) => product(i + 1))).graphql;
+    // Every look at the clock moves it on by ten seconds: the whole copy takes far longer than the silence allowed.
+    const now = () => new Date((clock += 10_000));
+    const watch = setInterval(() => void db.catalogueSync.findUnique({ where: { shop: SHOP } }).then((s) => s?.startedAt && seen.push(s.startedAt.getTime())), 5);
+    await fullSync(db, many, SHOP, { now });
+    clearInterval(watch);
+    expect(clock - Date.parse("2026-12-11T08:00:00Z")).toBeGreaterThan(3 * 60_000);
+    expect(Math.max(...seen) - Math.min(...seen)).toBeGreaterThan(3 * 60_000);
+    expect(await db.catalogueSync.findUniqueOrThrow({ where: { shop: SHOP } })).toMatchObject({ running: false, products: 30 });
   });
 });
 

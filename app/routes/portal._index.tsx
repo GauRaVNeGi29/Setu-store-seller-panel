@@ -12,6 +12,7 @@ import { CHART_GREEN, CHART_MADDER, CHART_TURMERIC, RankedBars, SalesChart, Stat
 import { day, inr } from "../lib/portal/format";
 import { IconBox, IconCheck, IconExternal, IconSync } from "../lib/portal/icons";
 import { plural, Status } from "../lib/portal/ui";
+import { withPhone } from "../lib/vendors/fields";
 import { daysText, rangeOf } from "../lib/vendors/shipping";
 import { tr } from "../lib/i18n/t";
 
@@ -28,7 +29,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const want = new URL(request.url).searchParams.get("range");
   const range: RangeKey = isRange(want) ? want : "30";
   const owner = canManagePeople(me);
-  const [dash, earnings, details, change, people, reviews, syncApp, productGroups] = await Promise.all([
+  const [dash, earnings, details, change, people, reviews, syncApp, productGroups, person] = await Promise.all([
     sellerDashboard(db, { shop: me.shop, vendorName: me.vendor.vendorName }, range),
     vendorEarnings(db, { shop: me.shop, vendorName: me.vendor.vendorName, vendorId: me.vendor.id }, range),
     vendorDetails(db, me.shop, me.vendor.id),
@@ -37,6 +38,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     reviewSummary(db, me.shop, me.vendor.id),
     db.vendorSyncApp.findUnique({ where: { vendorId: me.vendor.id }, select: { status: true, vendorDomain: true } }),
     db.marketplaceProduct.groupBy({ by: ["status"], where: { shop: me.shop, vendorId: me.vendor.id, deletedAt: null }, _count: { _all: true } }),
+    db.vendorUser.findUnique({ where: { id: me.user.id }, select: { phone: true } }),
   ]);
   const productCount = (status?: string) => productGroups.filter((g) => !status || g.status === status).reduce((n, g) => n + g._count._all, 0);
   const hour = Number(new Date().toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }));
@@ -47,7 +49,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     firstName: (me.user.name ?? "").split(" ")[0] || null,
     teamView: !!me.teamViewer,
     brand: details && {
-      name: details.displayName, logoId: details.logoFile?.id ?? null, missing: details.missing,
+      name: details.displayName, logoId: details.logoFile?.id ?? null, missing: withPhone(details.missing, me.teamViewer ? "-" : person?.phone),
       minimumOrderValue: details.minimumOrderValue, shortDescription: details.shortDescription,
       processing: rangeOf(details.processingDaysMin, details.processingDaysMax),
     },

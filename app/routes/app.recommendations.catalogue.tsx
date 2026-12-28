@@ -5,7 +5,7 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { catalogueOverview } from "../lib/discovery/catalogue/overview.server";
-import { fullSync } from "../lib/discovery/catalogue/sync.server";
+import { fullSync, syncUnderWay } from "../lib/discovery/catalogue/sync.server";
 import { assertAllowedShop } from "../lib/guard.server";
 import { markCatalogueStale } from "../lib/discovery/reco/catalogue.server";
 import { RecoTabs } from "../lib/discovery/tabs";
@@ -24,7 +24,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const { session, admin } = await authenticate.admin(request);
   assertAllowedShop(session.shop);
   const state = await db.catalogueSync.findUnique({ where: { shop: session.shop } });
-  if (state?.running && state.startedAt && Date.now() - state.startedAt.getTime() < 30 * 60_000) {
+  if (syncUnderWay(state)) {
     return { started: false, message: "A sync is already running." };
   }
   // A large catalogue takes minutes: run in the background, the page polls.
@@ -67,6 +67,9 @@ export default function Catalogue() {
           stock). Last full sync: {when(data.sync.lastFullSyncAt)}
           {data.sync.running ? " · a sync is running now" : ""}. Product changes arrive by themselves within seconds.
         </s-paragraph>
+        {data.sync.interrupted && (
+          <s-banner tone="warning">The last copy stopped part-way, most likely because the server was restarted. Start it again to finish it.</s-banner>
+        )}
         {data.sync.lastError && <s-banner tone="critical">Last sync error: {data.sync.lastError}</s-banner>}
         <fetcher.Form method="post">
           <s-button type="submit" {...(busy ? { loading: true } : {})}>

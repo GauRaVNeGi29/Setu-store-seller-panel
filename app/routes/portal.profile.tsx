@@ -9,7 +9,7 @@ import {
 import { MAX_REQUEST_BYTES } from "../lib/files/files.server";
 import { updateStoreListing } from "../lib/storefront/update.server";
 import { FILE_RULES } from "../lib/files/rules";
-import { BUSINESS_FIELDS, BUSINESS_FILES, FIELD_LABEL, SHORT_DESCRIPTION_MAX, fileInputName, type BusinessField } from "../lib/vendors/fields";
+import { BUSINESS_FIELDS, BUSINESS_FILES, FIELD_LABEL, SHORT_DESCRIPTION_MAX, fileInputName, withPhone, type BusinessField } from "../lib/vendors/fields";
 import { inr } from "../lib/portal/format";
 import { BrandValuesField, DayRangeField, Field, FileField, FileLink, type PortalFile } from "../lib/portal/ui";
 import { daysText, rangeOf } from "../lib/vendors/shipping";
@@ -37,7 +37,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const want = url.searchParams.get("edit");
   const edit = (want === "seller" && !me.teamViewer) || (editable && (want === "business" || want === "brand")) ? want : null;
   return {
-    details, change, editable, edit, saved: url.searchParams.get("saved"), teamView: !!me.teamViewer, manageTeam: canManagePeople(me),
+    details: { ...details, missing: withPhone(details.missing, me.teamViewer ? "-" : person.phone) }, change, editable, edit, saved: url.searchParams.get("saved"), teamView: !!me.teamViewer, manageTeam: canManagePeople(me),
     me: { ...person, role: me.user.role, access: me.user.access },
   };
 };

@@ -227,3 +227,16 @@ describe("login page", () => {
     expect(r.headers.get("Location")).toBe("/portal/pending");
   });
 });
+
+describe("the phone number", () => {
+  it("is asked for on the dashboard and on My brand until the person has given one", async () => {
+    type Page = { data?: { brand?: { missing: string[] }; details?: { missing: string[] } } };
+    const missing = async () => {
+      const home = (await load(dashboard, "/portal", ashnurCookie)) as Page, brand = (await load(profile, "/portal/profile", ashnurCookie)) as Page;
+      return [home.data!.brand!.missing[0], brand.data!.details!.missing[0]];
+    };
+    expect(await missing()).toEqual(["company name", "company name"]);
+    await db.vendorUser.updateMany({ where: { shop, email: "nusrat@ashnur.example" }, data: { phone: null } }); // as someone just invited
+    expect(await missing()).toEqual(["phone number", "phone number"]);
+  });
+});
