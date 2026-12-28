@@ -1,0 +1,24 @@
+type = "web_pixel_extension"
+uid = "287b61c3-4ae0-9201-5d91-a5b80279e56c9b718baa"
+name = "setu-recommendations-pixel"
+runtime_context = "strict"
+
+# Shopify loads this pixel only for visitors whose consent allows every purpose
+# marked true here. Building an interest profile is analytics + preferences;
+# nothing is used for advertising or passed to anyone else.
+[customer_privacy]
+analytics = true
+marketing = false
+preferences = true
+sale_of_data = "disabled"
+
+[settings]
+type = "object"
+
+[settings.fields.ingestUrl]
+name = "Ingest URL"
+description = "Address of the Seller Panel app. Set by the app, not by hand."
+type = "single_line_text_field"
+validations = [
+  { name = "min", value = "1" }
+]

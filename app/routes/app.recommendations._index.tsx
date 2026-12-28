@@ -45,8 +45,9 @@ export default function Index() {
           </s-paragraph>
         )}
         <s-paragraph>
-          The bridge script is switched on separately: Online Store → Themes → Customize → App embeds → Setu Store
-          Discovery.
+          Two parts are switched on in the theme editor (Online Store → Themes → Customize): the app embed
+          &quot;Recommendation tracking&quot; under App embeds, and a &quot;Recommendations&quot; block on each page
+          that should show a row.
         </s-paragraph>
       </s-section>
 

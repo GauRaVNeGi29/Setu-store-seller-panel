@@ -1,0 +1,24 @@
+{% comment %}
+  Recommendation tracking (app embed).
+
+  Loads one small deferred script on every storefront page, which tells the
+  web pixel what it cannot see itself: filters, typed searches, chosen
+  variants and clicks on products. It edits no theme file and shows nothing.
+  Switch it on or off in the theme editor under App embeds.
+{% endcomment %}
+
+<script
+  src="{{ 'setu-tracking.js' | asset_url }}"
+  defer
+  data-setu-tracking
+  data-page-type="{{ request.page_type }}"
+  data-proxy="/apps/setu-seller"
+></script>
+
+{% schema %}
+{
+  "name": "Recommendation tracking",
+  "target": "body",
+  "settings": []
+}
+{% endschema %}

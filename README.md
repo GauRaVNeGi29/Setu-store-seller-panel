@@ -34,9 +34,9 @@ Custom Shopify app that will give Setu Store's vendors a secure place to see the
 | Store listing (vendor details, seller collections, Brands page) | `app/lib/storefront/`, `extensions/setu-vendor-details/`, `tests/storefront/` |
 | Reviews (rules, seller page, team controls) | `app/lib/reviews/`, `app/routes/portal.reviews.tsx`, `app/routes/app.vendor.tsx` |
 | Store settings (delivery time) | `app/routes/app.orders.tsx`, `app/lib/settings/`, `app/lib/vendors/shipping.ts` |
-| Recommendations on the storefront (see *Recommendations* below) | `app/lib/discovery/`, `app/routes/app.recommendations.*`, `api.events`, `proxy.recs`, `proxy.visitor` |
+| Recommendations on the storefront (see *Recommendations* below) | `app/lib/discovery/`, `app/routes/app.recommendations.*`, `api.events`, `proxy.recs`, `proxy.visitor`, `extensions/` |
 | Vendor products, step 1 of 7 (no pages yet): status rules, Shopify product layer, product index, product webhooks | `app/lib/products/`, `app/routes/webhooks.products.tsx` |
-| Tests (854): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list, CSV export, product form and CSV import, the team's product review | `tests/` |
+| Tests (926): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list, CSV export, product form and CSV import, the team's product review | `tests/` |
 
 ## The app in Shopify admin
 
@@ -338,6 +338,9 @@ Code: `app/lib/discovery/`.
 
 | Part | Where | What it does |
 | --- | --- | --- |
+| Web pixel | `extensions/setu-recommendations-pixel/` | Runs only for visitors who allow analytics and preferences. Creates the visitor and visit ids and sends Shopify's standard events and our own to the app |
+| Tracking script | `extensions/setu-vendor-details/blocks/recommendation-tracking.liquid`, `assets/setu-tracking.js` | App embed. Tells the pixel what it cannot see: filters, typed searches, variants, clicks on products. Has a visitor who withdraws consent erased |
+| The rows | `extensions/setu-vendor-details/blocks/recommendations.liquid`, `assets/setu-recs.js`, `assets/setu-recs.css`, `snippets/setu-rec-card.liquid`, `reco/cards.server.ts` | App block for the theme editor. Prices, pictures and availability are filled in by Shopify when the page is shown |
 | Receiving events | `app/routes/api.events.tsx`, `ingest/` | Checks, de-duplicates and stores what the web pixel sends; drops bots. Public by nature, so everything is validated and rate-limited, and the answer is always an empty 204 |
 | Catalogue copy | `catalogue/sync.server.ts`, `catalogue/normalise.ts` | Every product of the store with a cleaned-up category, type, material, stone, style and price band (`CatalogueProduct`). Read-only towards Shopify |
 | Interest profile | `reco/profile.ts` | A visitor's events as scores. They halve every 7 days; the visit in progress counts double |
@@ -354,6 +357,25 @@ Code: `app/lib/discovery/`.
 - A product that is not on sale in Shopify (Draft while it waits for approval, sold out, unpublished) is never recommended.
 - **Sellers never see any of it.** The pages are in Shopify admin only and nothing under `/portal` reads these tables.
 - **Two scheduled jobs** besides the inventory reconcile, with the same secret (`Authorization: Bearer <SYNC_JOB_SECRET>`): `POST /jobs/catalogue` nightly (re-reads the catalogue, repairs what a missed webhook left behind) and `POST /jobs/retention` daily (events older than 90 days, visitors not seen for 12 months).
+
+**Switching it on in a store**
+
+1. Open the app once and accept its permissions (`write_pixels` and `read_customer_events` are for the tracking pixel).
+2. *Recommendations → Catalogue → Sync the whole catalogue now.*
+3. *Recommendations → Tracking*: opening it switches the pixel on and points it at this server. With `npm run dev` the address changes at every start, so open it once after each restart.
+4. Theme editor: under *App embeds* switch on **Recommendation tracking**; on the pages that should show a row, *Add block → Apps →* **Recommendations**.
+5. Set the headings and hand-picked products under *First-time visitors* and *Logged-in customers*.
+
+If the old app "Setu Store Discovery" is still installed, take its blocks and its app embed out of the theme and uninstall it: with both embeds on, the older script answers first and a visitor who withdraws consent is erased only there.
+
+**The rows**
+
+- *What to show* is automatic by default: Recommended for you on the home page, Similar products on product pages, Popular on collections, Goes well with this in the cart. Any list can be chosen instead, *Ordered or added to the cart before* included.
+- *Lines*: 1 is one line that scrolls sideways (up to 12 products); 2 to 4 is that many lines of four products (a phone shows two in a line).
+- *Fallback collection* (optional): its products are shown at once and stay if the app does not answer within 4 seconds. Without one the row hides in that case. The page never waits for the app.
+- Several rows on a page never repeat a product. A row further down loads when the visitor scrolls near it.
+- An app can have only one theme extension, so these blocks live in the *Vendor details* one. Shopify allows 100 KB of Liquid and 30 blocks in it; `tests/discovery/storefront-files.test.ts` watches both.
+- The rows ask for their list with `list=`, never `sections=`: Shopify reads `sections` itself on storefront addresses and would answer in the app's place.
 
 **The rules** (tested on ten scripted buyer journeys, `tests/discovery/journeys.test.ts`)
 
