@@ -8,8 +8,9 @@ embedded = true
 application_url = "https://shopify.dev/apps/default-app-home"
 
 [access_scopes]
-# Read-only. Stage 1 needs no write access and no theme access.
-scopes = "read_orders,write_inventory,write_app_proxy,write_products,read_publications,write_publications,read_merchant_managed_fulfillment_orders,write_metaobjects,write_metaobject_definitions,write_files"
+# write_pixels + read_customer_events: switch the recommendations' tracking
+# pixel on. No theme access.
+scopes = "read_orders,write_inventory,write_app_proxy,write_products,read_publications,write_publications,read_merchant_managed_fulfillment_orders,write_metaobjects,write_metaobject_definitions,write_files,write_pixels,read_customer_events"
 
 [webhooks]
 api_version = "2026-10"

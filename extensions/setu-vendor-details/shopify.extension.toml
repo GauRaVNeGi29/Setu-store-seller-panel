@@ -2,6 +2,10 @@
 # value at the top of the product details, and the seller's description.
 # Data comes from the store's marketplace_seller entries, which the app keeps
 # up to date (app/lib/storefront/listing.server.ts).
+#
+# Also the recommendation rows (block "Recommendations") and their tracking
+# script (app embed "Recommendation tracking"): an app can have only one theme
+# extension, so everything the app shows on the storefront is in this one.
 name = "Vendor details"
 type = "theme"
 handle = "setu-vendor-details"

@@ -1,0 +1,208 @@
+/*
+ * Setu Store Discovery – recommendation rows.
+ * Made to sit beside the theme's own product rows: the same type styles (taken
+ * from the theme's variables, with plain values for themes that have none),
+ * tall images, a number of whole cards and a slice of the next one, which
+ * runs off the right edge.
+ */
+
+/*
+ * Where the row sits. Shopify wraps every app block in a .shopify-app-block, and
+ * themes of the Horizon family (Dwell) put that wrapper in a column that hugs its
+ * content, so without this the row would be only as wide as its heading.
+ */
+.shopify-app-block:has(> .setu-rec) {
+  width: 100%;
+  min-width: 0;
+  align-self: stretch;
+}
+/* In a page-width section the row starts at the page margin and, like the theme's own product rows, runs on to the right edge. */
+.section--page-width > .custom-section-content:has(.setu-rec) {
+  grid-column: 2 / 4;
+}
+.section--page-width .setu-rec {
+  --setu-rec-end: var(--page-margin, 16px);
+}
+.section--full-width .setu-rec {
+  --setu-rec-start: var(--page-margin, 16px);
+  --setu-rec-end: var(--page-margin, 16px);
+}
+
+.setu-rec {
+  --setu-rec-start: 0px;
+  --setu-rec-end: 0px;
+  --setu-rec-gap: 4px;
+  --setu-rec-columns: 2;
+  --setu-rec-peek: 32px;
+  --setu-rec-card: calc((100% - (var(--setu-rec-columns) - 1) * var(--setu-rec-gap) - var(--setu-rec-peek)) / var(--setu-rec-columns));
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 24px 0;
+  box-sizing: border-box;
+}
+.setu-rec[hidden] {
+  display: none;
+}
+.setu-rec__head {
+  padding: 0 var(--setu-rec-end) 0 var(--setu-rec-start);
+  margin-bottom: 16px;
+}
+.setu-rec__heading {
+  margin: 0;
+}
+.setu-rec__viewport {
+  position: relative;
+}
+.setu-rec__track {
+  display: flex;
+  gap: var(--setu-rec-gap);
+  padding: 0 var(--setu-rec-end) 0 var(--setu-rec-start);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding: 0 var(--setu-rec-end) 0 var(--setu-rec-start);
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.setu-rec__track::-webkit-scrollbar {
+  display: none;
+}
+/* The space is kept while the products load, so the page below does not jump. */
+.setu-rec[data-loading] .setu-rec__track:empty {
+  min-height: calc((100vw - 2 * var(--page-margin, 16px) - var(--setu-rec-peek)) / var(--setu-rec-columns) * 1.25 + 5rem);
+}
+.setu-rec__card {
+  flex: 0 0 var(--setu-rec-card);
+  min-width: 0;
+  /* A card never sets the width of the row, whatever the size of its picture or the length of its title. */
+  contain: inline-size;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: inherit;
+  text-decoration: none;
+}
+.setu-rec__media {
+  display: block;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background: rgba(127, 127, 127, 0.08);
+}
+.setu-rec__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.setu-rec__title,
+.setu-rec__vendor {
+  font-family: var(--font-paragraph--family, inherit);
+  font-size: var(--font-paragraph--size, 0.875rem);
+  font-weight: var(--font-paragraph--weight, inherit);
+  line-height: var(--font-paragraph--line-height, 1.4);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.setu-rec__title {
+  padding-top: 4px;
+}
+.setu-rec--no-vendor .setu-rec__vendor {
+  display: none;
+}
+.setu-rec__price {
+  font-family: var(--font-h6--family, inherit);
+  font-size: var(--font-h6--size, 0.75rem);
+  font-weight: var(--font-h6--weight, 500);
+  line-height: var(--font-h6--line-height, 1.1);
+  letter-spacing: var(--font-h6--letter-spacing, 0.03em);
+  text-transform: var(--font-h6--case, uppercase);
+  padding: 2px 0;
+}
+.setu-rec__msrp {
+  font-size: 0.85em;
+  opacity: 0.8;
+  white-space: nowrap;
+}
+/* Arrows lie over the pictures, like the theme's; touch screens swipe instead. */
+.setu-rec__arrow {
+  display: none;
+  position: absolute;
+  top: 40%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  cursor: pointer;
+  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.9));
+  -webkit-appearance: none;
+  appearance: none;
+}
+.setu-rec__arrow--previous {
+  left: 8px;
+}
+.setu-rec__arrow--next {
+  right: 8px;
+}
+/*
+ * Several lines instead of one: a grid of four products in a line (two on a
+ * phone). Nothing scrolls sideways, so there are no arrows.
+ */
+.setu-rec--grid .setu-rec__track {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px var(--setu-rec-gap);
+  overflow: visible;
+  scroll-snap-type: none;
+}
+.setu-rec--grid .setu-rec__arrow {
+  display: none;
+}
+.setu-rec--grid[data-loading] .setu-rec__track:empty {
+  min-height: calc(((100vw - 2 * var(--page-margin, 16px)) / 2 * 1.25 + 5rem) * var(--setu-rec-lines, 3) * 2);
+}
+.setu-rec__note {
+  margin: 8px var(--setu-rec-end) 0 var(--setu-rec-start);
+  font-size: 0.85em;
+  opacity: 0.7;
+}
+@media (min-width: 750px) {
+  .setu-rec {
+    --setu-rec-columns: 3;
+    --setu-rec-peek: 44px;
+    padding: 32px 0;
+  }
+  .setu-rec__arrow {
+    display: flex;
+  }
+  .setu-rec[data-loading] .setu-rec__arrow,
+  .setu-rec[data-at-start] .setu-rec__arrow--previous,
+  .setu-rec[data-at-end] .setu-rec__arrow--next {
+    display: none;
+  }
+}
+@media (min-width: 990px) {
+  .setu-rec {
+    --setu-rec-columns: 4;
+  }
+}
+@media (min-width: 750px) {
+  .setu-rec--grid .setu-rec__track {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 32px var(--setu-rec-gap);
+  }
+  .setu-rec--grid[data-loading] .setu-rec__track:empty {
+    min-height: calc(((100vw - 2 * var(--page-margin, 16px)) / 4 * 1.25 + 5rem) * var(--setu-rec-lines, 3));
+  }
+}

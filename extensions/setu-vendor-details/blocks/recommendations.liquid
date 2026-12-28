@@ -1,0 +1,177 @@
+{% comment %}
+  Recommendations (app block).
+
+  A row of product cards. The block itself only draws the frame and, when a
+  fallback collection is chosen, that collection's first products. A small
+  script (assets/setu-recs.js) then asks the app which products to show to this
+  visitor and swaps them in. If the app does not answer in time the fallback
+  stays; without a fallback the row disappears. The page never waits for it.
+
+  Lines: 1 is one line that scrolls sideways; 2 to 4 is that many lines of
+  four products (two on a phone, so twice as many lines there).
+
+  Add it in the theme editor: Add block → Apps → Recommendations.
+{% endcomment %}
+
+{%- liquid
+  assign placement = 'home'
+  assign automatic = 'for_you'
+  case request.page_type
+    when 'product'
+      assign placement = 'product'
+      assign automatic = 'similar'
+    when 'collection'
+      assign placement = 'collection'
+      assign automatic = 'popular'
+    when 'cart'
+      assign placement = 'cart'
+      assign automatic = 'complementary'
+    when 'search'
+      assign placement = 'search'
+      assign automatic = 'search'
+  endcase
+
+  assign list = block.settings.list
+  if list == 'auto'
+    assign list = automatic
+  endif
+
+  assign title = block.settings.heading
+  if title == blank
+    case list
+      when 'for_you'
+        assign title = 'Recommended for you'
+      when 'similar'
+        assign title = 'Similar products'
+      when 'complementary'
+        assign title = 'Goes well with this'
+      when 'more_from_seller'
+        assign title = 'More from this seller'
+      when 'sellers'
+        assign title = 'More from sellers you like'
+      when 'new'
+        assign title = 'New arrivals'
+      when 'popular'
+        assign title = 'Popular right now'
+      when 'search'
+        assign title = 'Related to your searches'
+      when 'again'
+        assign title = 'Pick up where you left off'
+    endcase
+  endif
+
+  assign fallback = block.settings.fallback_collection
+
+  assign limit = block.settings.limit
+  assign grid = false
+  if block.settings.lines > 1
+    assign grid = true
+    assign limit = block.settings.lines | times: 4
+  endif
+-%}
+
+<div
+  class="setu-rec{% if grid %} setu-rec--grid{% endif %}{% unless block.settings.show_vendor %} setu-rec--no-vendor{% endunless %}"
+  {% if grid %}style="--setu-rec-lines: {{ block.settings.lines }};"{% endif %}
+  data-setu-rec="{{ placement }}"
+  data-list="{{ list }}"
+  data-limit="{{ limit }}"
+  data-proxy="/apps/setu-seller"
+  data-loading
+  {% if block.settings.heading != blank %}data-own-heading{% endif %}
+  {% if request.page_type == 'product' and product %}data-product="{{ product.id }}"{% endif %}
+  {% if request.page_type == 'collection' and collection %}data-collection-title="{{ collection.title | escape }}"{% endif %}
+  {% if request.page_type == 'cart' %}data-cart="{{ cart.items | map: 'product_id' | uniq | join: ',' }}"{% endif %}
+  {{ block.shopify_attributes }}
+>
+  <div class="setu-rec__head">
+    <h2 class="setu-rec__heading h2" data-heading>{{ title | escape }}</h2>
+  </div>
+  <div class="setu-rec__viewport">
+    <div class="setu-rec__track" data-track>
+      {%- if fallback != blank -%}
+        {%- for product in fallback.products limit: limit -%}
+          {%- if product.available -%}
+            {%- render 'setu-rec-card', product: product -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endif -%}
+    </div>
+    <button type="button" class="setu-rec__arrow setu-rec__arrow--previous" data-setu-rec-step="-1" aria-label="Previous products">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button type="button" class="setu-rec__arrow setu-rec__arrow--next" data-setu-rec-step="1" aria-label="More products">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+  {%- if request.design_mode -%}
+    <p class="setu-rec__note">Recommendations appear here for visitors. This row hides itself when there is nothing to show.</p>
+  {%- endif -%}
+</div>
+
+{% schema %}
+{
+  "name": "Recommendations",
+  "target": "section",
+  "javascript": "setu-recs.js",
+  "stylesheet": "setu-recs.css",
+  "settings": [
+    {
+      "type": "select",
+      "id": "list",
+      "label": "What to show",
+      "default": "auto",
+      "options": [
+        { "value": "auto", "label": "Automatic for this page" },
+        { "value": "for_you", "label": "Recommended for you" },
+        { "value": "similar", "label": "Similar products" },
+        { "value": "complementary", "label": "Goes well with this" },
+        { "value": "more_from_seller", "label": "More from this seller" },
+        { "value": "sellers", "label": "More from sellers you like" },
+        { "value": "new", "label": "New arrivals" },
+        { "value": "popular", "label": "Popular" },
+        { "value": "search", "label": "Related to your searches" },
+        { "value": "again", "label": "Ordered or added to the cart before" }
+      ],
+      "info": "Automatic: home page shows Recommended for you, product pages Similar products, collections Popular, the cart Goes well with this."
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "info": "Leave empty to use the name of the list."
+    },
+    {
+      "type": "range",
+      "id": "lines",
+      "label": "Lines",
+      "min": 1,
+      "max": 4,
+      "step": 1,
+      "default": 1,
+      "info": "1: one line that scrolls sideways. 2 to 4: that many lines of four products, nothing to scroll (a phone shows two in a line, so twice as many lines)."
+    },
+    {
+      "type": "range",
+      "id": "limit",
+      "label": "Products when there is one line",
+      "min": 4,
+      "max": 12,
+      "step": 1,
+      "default": 12
+    },
+    {
+      "type": "collection",
+      "id": "fallback_collection",
+      "label": "Fallback collection",
+      "info": "Shown at once, and kept if the recommendations cannot be loaded. Without one, the row stays hidden in that case."
+    },
+    {
+      "type": "checkbox",
+      "id": "show_vendor",
+      "label": "Show the seller's name",
+      "default": true
+    }
+  ]
+}
+{% endschema %}
