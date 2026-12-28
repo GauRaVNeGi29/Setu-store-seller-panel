@@ -1,0 +1,32 @@
+{%- comment -%}
+  One product card of a Setu Store Discovery list. Expects `product`.
+
+  This one file draws every card: the app block renders it for the fallback
+  collection, and the app's server sends it back for the recommended products,
+  where Shopify fills it in. Either way the price and image come from Shopify
+  at the moment the page is shown.
+{%- endcomment -%}
+{%- assign setu_image = product.featured_image -%}
+<a class="setu-rec__card" href="{{ product.url }}" data-setu-rec-item data-product-id="{{ product.id }}">
+  <span class="setu-rec__media">
+    {%- if setu_image -%}
+      <img
+        class="setu-rec__image"
+        src="{{ setu_image | image_url: width: 480 }}"
+        srcset="{{ setu_image | image_url: width: 240 }} 240w, {{ setu_image | image_url: width: 480 }} 480w, {{ setu_image | image_url: width: 720 }} 720w, {{ setu_image | image_url: width: 960 }} 960w"
+        sizes="(min-width: 990px) 24vw, (min-width: 750px) 31vw, 46vw"
+        alt="{{ setu_image.alt | default: product.title | escape }}"
+        width="{{ setu_image.width | default: 480 }}"
+        height="{{ setu_image.height | default: 480 }}"
+        loading="lazy"
+      >
+    {%- endif -%}
+  </span>
+  <span class="setu-rec__title">{{ product.title | escape }}</span>
+  <span class="setu-rec__price">
+    {%- if product.price_varies %}From {% endif -%}
+    <span class="money">{{ product.price | money }}</span>
+    {%- if product.compare_at_price > product.price %} <span class="setu-rec__msrp">MSRP <span class="money">{{ product.compare_at_price | money }}</span></span>{% endif -%}
+  </span>
+  <span class="setu-rec__vendor">{{ product.vendor | escape }}</span>
+</a>

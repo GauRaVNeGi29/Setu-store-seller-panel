@@ -1090,3 +1090,247 @@ model PortalText {
 
   @@id([shop, id])
 }
+
+// ===========================================================================
+// Recommendations on the storefront (moved here from the separate app
+// "Setu Store Discovery", December 2026). Code: app/lib/discovery.
+//
+//   Visitor ──< VisitorSession ──< VisitorEvent
+//   CatalogueProduct ──< CatalogueAttribute
+//   RecRequest ──< RecItem
+//
+// A visitor is one browser, known only by a random id kept in a first-party
+// cookie. Nothing here holds a name, an email address or an IP address, and
+// rows are written only for visitors whose consent let the web pixel load.
+// Interest profiles are not stored: they are worked out from the events each
+// time (app/lib/discovery/reco/profile.ts).
+//
+// CatalogueProduct is not MarketplaceProduct: it covers every product of the
+// store with cleaned-up attributes for ranking, and holds nothing a vendor or
+// the team edits. Sellers never see any of these tables.
+// ===========================================================================
+
+// ---------------------------------------------------------------------------
+// Recommendations: visitors, their visits and what they did
+// ---------------------------------------------------------------------------
+
+/// One browser. `id` is the random UUID from the `_setu_vid` cookie.
+model Visitor {
+  shop String
+  id   String
+
+  /// Shopify's own per-browser id (event.clientId), kept as a second key.
+  clientId   String?
+  /// Shopify customer id once the visitor has been seen logged in.
+  customerId BigInt?
+
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+  eventCount  Int      @default(0)
+
+  /// Set when behaviour looks automated; such visitors are ignored by ranking.
+  isBot     Boolean @default(false)
+  botReason String?
+
+  sessions VisitorSession[]
+  events   VisitorEvent[]
+
+  @@id([shop, id])
+  @@index([shop, customerId])
+  @@index([shop, lastSeenAt])
+}
+
+/// One visit: ends after 30 minutes without activity (the pixel starts a new id).
+model VisitorSession {
+  shop      String
+  id        String
+  visitorId String
+  visitor   Visitor @relation(fields: [shop, visitorId], references: [shop, id], onDelete: Cascade)
+
+  startedAt   DateTime @default(now())
+  lastEventAt DateTime @default(now())
+  eventCount  Int      @default(0)
+
+  landingPath String?
+  referrer    String? // origin + path only, no query string
+  utm         Json? // { source, medium, campaign, term, content }
+
+  events VisitorEvent[]
+
+  @@id([shop, id])
+  @@index([shop, visitorId, startedAt])
+}
+
+/// One thing a visitor did. `id` is the pixel's event id, so a repeat delivery
+/// of the same event cannot be stored twice.
+model VisitorEvent {
+  shop String
+  id   String
+
+  visitorId String
+  visitor   Visitor        @relation(fields: [shop, visitorId], references: [shop, id], onDelete: Cascade)
+  sessionId String
+  session   VisitorSession @relation(fields: [shop, sessionId], references: [shop, id], onDelete: Cascade)
+
+  name       String // page_viewed, product_viewed, setu:search_update, …
+  occurredAt DateTime // the browser's clock
+  receivedAt DateTime @default(now()) // our clock; used for scoring
+  path       String
+
+  // Pulled out of the payload so they can be indexed.
+  productId    BigInt?
+  variantId    BigInt?
+  collectionId BigInt?
+  seller       String? // vendor name, or the handle from a seller page URL
+  query        String? // cleaned search text, at most 100 characters
+
+  payload Json
+
+  @@id([shop, id])
+  @@index([shop, visitorId, receivedAt])
+  @@index([shop, name, receivedAt])
+  @@index([shop, productId, receivedAt])
+  @@index([receivedAt])
+}
+
+// ---------------------------------------------------------------------------
+// Recommendations: the catalogue copy
+// ---------------------------------------------------------------------------
+
+/// Our copy of one Shopify product, with the cleaned-up category and type.
+/// Shopify stays the source of truth: every row can be rebuilt by re-reading
+/// the product. Prices and images shown to visitors always come from Shopify,
+/// never from here; `minPrice` is only used to place a product in a price band.
+model CatalogueProduct {
+  shop String
+  id   BigInt // numeric part of gid://shopify/Product/…
+
+  handle  String
+  title   String
+  vendor  String // the seller
+  rawType String // Shopify's productType, as entered
+  status  String // ACTIVE | DRAFT | ARCHIVED | UNLISTED
+  tags    String[]
+
+  /// Published on the Online Store channel.
+  published Boolean @default(false)
+  /// Active, published and in stock (or stock not tracked): may be recommended.
+  available Boolean @default(false)
+
+  minPrice Decimal? @db.Decimal(14, 2)
+  currency String?
+
+  category String // cleaned: Jewellery, Home & Living, …
+  type     String // cleaned: Earrings, Candles, …
+
+  shopifyCreatedAt DateTime
+  shopifyUpdatedAt DateTime
+  /// When the product went on sale in the Online Store. Decides what counts as new.
+  publishedAt      DateTime?
+  syncedAt         DateTime  @default(now())
+
+  attributes CatalogueAttribute[]
+
+  @@id([shop, id])
+  @@index([shop, available, category, type])
+  @@index([shop, vendor])
+  @@index([shop, syncedAt])
+}
+
+/// One cleaned attribute of a product: category, type, material, stone, style,
+/// price_band. `source` says which field it was read from.
+model CatalogueAttribute {
+  shop      String
+  productId BigInt
+  product   CatalogueProduct @relation(fields: [shop, productId], references: [shop, id], onDelete: Cascade)
+  dimension String
+  value     String
+  source    String
+
+  @@id([shop, productId, dimension, value])
+  @@index([shop, dimension, value])
+}
+
+/// One row per shop: when the catalogue was last copied in full.
+model CatalogueSync {
+  shop           String    @id
+  running        Boolean   @default(false)
+  startedAt      DateTime?
+  lastFullSyncAt DateTime?
+  lastError      String?
+  products       Int       @default(0)
+  removed        Int       @default(0)
+}
+
+// ---------------------------------------------------------------------------
+// Recommendations: the log
+// ---------------------------------------------------------------------------
+
+/// One answer of the recommendations API. `id` is sent to the storefront, which
+/// reports back which of the products were seen and clicked.
+model RecRequest {
+  id   String @id
+  shop String
+
+  /// No relation on purpose: the first request of a new visitor arrives before their first event.
+  visitorId String?
+  sessionId String?
+
+  placement        String // home | product | collection | cart | search
+  contextProductId BigInt?
+  algorithm        String // version of the ranking, to compare results after a change
+  personalShare    Float    @default(0)
+  createdAt        DateTime @default(now())
+
+  items RecItem[]
+
+  @@index([shop, visitorId, createdAt])
+  @@index([createdAt])
+}
+
+/// One recommended product in one answer.
+model RecItem {
+  requestId String
+  request   RecRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  section   String // for_you | similar | …
+  position  Int
+  productId BigInt
+  source    String // personal | explore | popular | new | similar | complement | seller | search | curated
+
+  impressedAt DateTime? // the visitor saw it
+  clickedAt   DateTime?
+
+  @@id([requestId, section, position])
+  @@index([productId])
+}
+
+/// What the team set by hand for visitors we know nothing about yet: the
+/// heading of their main row and the products shown first in it.
+/// Also holds the heading of the main row for logged-in customers.
+model FirstVisitList {
+  shop            String   @id
+  /// Empty: the usual heading ("Popular and new").
+  heading         String?
+  /// In display order.
+  productIds      BigInt[]
+  /// Fill the places after the picked products automatically.
+  fill            Boolean  @default(true)
+  /// Heading of the main row for a logged-in customer. "{name}" marks the place of their first name.
+  loggedInHeading String?
+  updatedAt       DateTime @updatedAt
+}
+
+/// Proof that an erasure or export request was handled. Never holds the erased
+/// data: `subjectHash` is a SHA-256 of the visitor or customer id.
+model DeletionLog {
+  id          Int      @id @default(autoincrement())
+  shop        String
+  subjectType String // visitor | customer | shop
+  subjectHash String
+  reason      String // consent_withdrawn | customers/redact | shop/redact | customers/data_request | retention
+  visitors    Int      @default(0)
+  events      Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  @@index([shop, createdAt])
+}

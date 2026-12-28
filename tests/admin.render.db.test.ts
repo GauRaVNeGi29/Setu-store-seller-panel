@@ -4,6 +4,9 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ShopifyOrder } from "../app/lib/orders/map";
+import { forgetCatalogue } from "../app/lib/discovery/reco/catalogue.server";
+import { forgetFirstVisit } from "../app/lib/discovery/reco/first-visit.server";
+import { catalogueRow } from "./discovery/fixtures/rows";
 import fixture from "./fixtures/dev-orders-2026-11-20.json";
 import { fakeShopify } from "./helpers/fake-shopify";
 
@@ -30,6 +33,7 @@ vi.mock("react-router", async (original) => {
   return {
     ...(await original<typeof import("react-router")>()),
     useLoaderData: () => who.data,
+    useRevalidator: () => ({ state: "idle", revalidate() {} }),
     useFetcher: () => ({ state: "idle", data: undefined, formData: undefined, Form: form, submit() {} }),
     Link: link,
     Form: form,
@@ -47,6 +51,11 @@ const pages = {
   mail: await import("../app/routes/app.mail"),
   settings: await import("../app/routes/app.settings"),
   translations: await import("../app/routes/app.translations"),
+  tracking: await import("../app/routes/app.recommendations._index"),
+  recoCatalogue: await import("../app/routes/app.recommendations.catalogue"),
+  recoVisitors: await import("../app/routes/app.recommendations.visitors._index"),
+  recoFirstVisit: await import("../app/routes/app.recommendations.first-visit"),
+  recoLoggedIn: await import("../app/routes/app.recommendations.logged-in"),
 };
 
 const db = new PrismaClient();
@@ -267,6 +276,40 @@ describe("the team's pages draw from real data", () => {
       expect(open).toMatch(/Keep \{[a-zA-Z]+\}/); // a text with a value says which to keep
     } finally {
       await db.portalText.deleteMany({ where: { shop } });
+    }
+  });
+
+  it("Recommendations: the same five tabs on every page, tracking figures, visitors, hand-picked products and the catalogue's coverage", async () => {
+    const clear = async () => {
+      await db.catalogueProduct.deleteMany({ where: { shop } });
+      await db.visitor.deleteMany({ where: { shop } });
+      await db.firstVisitList.deleteMany({ where: { shop } });
+      forgetCatalogue(shop);
+      forgetFirstVisit(shop);
+    };
+    await clear();
+    try {
+      await db.catalogueProduct.create({ data: { ...catalogueRow(shop, 11n, "Bubble Candle"), attributes: { create: [{ dimension: "material", value: "Soy wax", source: "title" }] } } });
+      await db.catalogueProduct.create({ data: catalogueRow(shop, 12n, "Turquoise Ring", { vendor: "Art Palace", category: "Jewellery", type: "Rings" }) });
+      await db.firstVisitList.create({ data: { shop, heading: "Our picks this week", productIds: [12n], loggedInHeading: "Picked for you, {name}" } });
+      const vid = "11111111-1111-4111-8111-111111111111";
+      await db.visitor.create({ data: { shop, id: vid, customerId: 777n, eventCount: 1 } });
+      await db.visitorSession.create({ data: { shop, id: "22222222-2222-4222-8222-222222222222", visitorId: vid } });
+      await db.visitorEvent.create({ data: { shop, id: "ev-00000001", visitorId: vid, sessionId: "22222222-2222-4222-8222-222222222222", name: "product_viewed", occurredAt: new Date(), path: "/products/p-12", productId: 12n, payload: {} } });
+      const TABS = "Tracking Visitors First-time visitors Logged-in customers Catalogue";
+
+      const tracking = await draw("tracking", "/app/recommendations", "reco-tracking");
+      for (const part of [TABS, "1 visitors (1 seen logged in, 0 marked as bots)", "product_viewed", "/products/p-12"]) expect(tracking, part).toContain(part);
+      const visitors = await draw("recoVisitors", "/app/recommendations/visitors", "reco-visitors");
+      for (const part of [TABS, "logged-in customer", "Interests and recommendations", "Our picks this week", "Turquoise Ring", "Hand-picked"]) expect(visitors, part).toContain(part);
+      const first = await draw("recoFirstVisit", "/app/recommendations/first-visit", "reco-first-visit");
+      for (const part of [TABS, "Products shown first (1 of at most 24)", "Turquoise Ring", "Art Palace"]) expect(first, part).toContain(part);
+      const loggedIn = await draw("recoLoggedIn", "/app/recommendations/logged-in", "reco-logged-in");
+      for (const part of [TABS, "a customer called Priya reads", "Picked for you, Priya"]) expect(loggedIn, part).toContain(part);
+      const catalogue = await draw("recoCatalogue", "/app/recommendations/catalogue", "reco-catalogue");
+      for (const part of [TABS, "2 products copied, 2 of them available", "Art Palace", "Soy wax"]) expect(catalogue, part).toContain(part);
+    } finally {
+      await clear();
     }
   });
 
