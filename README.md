@@ -6,7 +6,7 @@ Custom Shopify app that will give Setu Store's vendors a secure place to see the
 
 - **Stage 1:** the app copies every order line into its own database, filed by vendor, kept current by order webhooks.
 - **Stage 2:** the team sets up vendors and invites the emails allowed in (Shopify admin → the app → a vendor → *Vendor portal access*), and approves self sign-ups (*Vendors → Sign-ups*).
-- **Stage 3:** vendors create an account at `/portal/signup` and sign in with email + password at `/portal/login`; *Forgot password* emails a reset link. Invited emails get in straight away; anyone else waits for approval.
+- **Stage 3:** vendors create an account at `/portal/signup` and sign in with email + password at `/portal/login`; *Forgot password* emails a reset link. Someone the team invites gets a mail with a link to choose a password; anyone else signs up and waits for approval.
 - **Stage 4:** vendors see *My orders*, each order's detail (their items only), *What to ship* and *My brand*.
 
 ## Safety rules
@@ -36,7 +36,7 @@ Custom Shopify app that will give Setu Store's vendors a secure place to see the
 | Store settings (delivery time) | `app/routes/app.orders.tsx`, `app/lib/settings/`, `app/lib/vendors/shipping.ts` |
 | Recommendations on the storefront (see *Recommendations* below) | `app/lib/discovery/`, `app/routes/app.recommendations.*`, `api.events`, `proxy.recs`, `proxy.visitor`, `extensions/` |
 | Vendor products, step 1 of 7 (no pages yet): status rules, Shopify product layer, product index, product webhooks | `app/lib/products/`, `app/routes/webhooks.products.tsx` |
-| Tests (926): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list, CSV export, product form and CSV import, the team's product review | `tests/` |
+| Tests (943): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list, CSV export, product form and CSV import, the team's product review | `tests/` |
 
 ## The app in Shopify admin
 
@@ -85,7 +85,7 @@ Shared pieces (tabs, number tiles, the review row) are in `app/lib/admin/ui.tsx`
 
 1. In `.env`: `PORTAL_SHOP=seller-panel-dev.myshopify.com` and `PORTAL_DEV_SHOW_EMAILS=true` (shows the would-be reset email on the page, since no email service is set up yet).
 2. `npm run dev`, open the app in the dev store admin.
-3. **Invited vendor:** click a vendor (e.g. Ashnur) → *Set up portal access* → add an email. Then open `<trycloudflare address>/portal/signup` in a private window, use that email, fill the form → straight into *My orders*.
+3. **Invited vendor:** click a vendor (e.g. Ashnur) → *Set up portal access* → add an email. They are mailed a link to choose a password; after that they sign in and see *My orders*. While mail is in Test and the address isn't on the test list, open `<trycloudflare address>/portal/signup` in a private window and fill in the form with that email: the page shows the link (development only).
 4. **New vendor:** sign up with an email nobody invited → *under review*. In the app, *Vendors → Sign-ups* → choose the Shopify vendor name → *Approve*. Refresh the portal → their orders appear.
 5. **Forgot password:** `/portal/forgot` → the page shows the reset link (development only) → choose a new password.
 
@@ -234,7 +234,8 @@ order value. The cart already reads the minimum from there. Business documents n
 ### Security rules (enforced on the server, covered by tests)
 
 - Passwords: at least 10 characters, not all digits, not the email name; stored as scrypt hashes with a random salt.
-- 5 wrong passwords lock that email for 15 minutes; 30 failures per IP per hour block the IP; 5 sign-ups per IP per hour.
+- 5 wrong passwords lock that email for 15 minutes; 30 failures per IP per hour block the IP; 5 sign-ups per IP per hour. The visitor's address is read from the end of `X-Forwarded-For`, or only from the header named in `CLIENT_IP_HEADER`, because anything earlier in that list is whatever the visitor sent (`app/lib/portal/client-ip.server.ts`).
+- An invited account opens only through the link mailed to its address. Filling in the sign-up form with an invited email opens nothing: it sends that link again. Links last 7 days, and all of them stop working once a password is set.
 - The vendor link (which Shopify vendor's orders someone sees) is set only by the team: by inviting the email, or by approving a sign-up. Nothing a vendor types can set it.
 - Reset links: random token (only its hash stored), single use, 30 minutes; a reset ends every session. "Forgot password" answers the same for unknown emails.
 - Sessions: random token in an `HttpOnly; Secure; SameSite=Lax` cookie, only its hash stored; end after 12 h idle, 7 days, sign-out, password reset, or when the team pauses the vendor, declines the sign-up or removes the person.
@@ -347,7 +348,7 @@ Code: `app/lib/discovery/`.
 | Ranking | `reco/rank.ts`, `reco/config.ts` | Builds the lists. Every weight and limit is in `config.ts` |
 | Recommendations API | `app/routes/proxy.recs.tsx`, `reco/recommend.server.ts` | `/apps/setu-seller/recs`: product ids in display order, or the product cards themselves |
 | Log | `reco/log.server.ts` | What was recommended, seen and clicked |
-| Privacy | `privacy.server.ts`, `app/routes/proxy.visitor.tsx`, `webhooks.compliance.tsx`, `jobs.retention.tsx` | Erases a visitor who withdraws consent, a customer or the store on Shopify's request, and old data |
+| Privacy | `privacy.server.ts`, `app/routes/proxy.visitor.tsx`, `webhooks.compliance.tsx`, `jobs.retention.tsx` | Erases a visitor who withdraws consent, a customer or the store on Shopify's request, and old data. A review an erased customer wrote keeps its stars and words but no longer says who wrote it |
 | The team's settings | `reco/first-visit.server.ts` | Heading and hand-picked products for first-time visitors, heading for logged-in customers |
 
 **How it joins the rest of the app**
@@ -386,6 +387,21 @@ If the old app "Setu Store Discovery" is still installed, take its blocks and it
 - A visitor with fewer than three interactions gets the team's hand-picked products first, then the most popular and newest.
 - A visitor who has not accepted tracking gets the general lists, and no visitor id is sent for them.
 - No names, email addresses or IP addresses are stored. Search text that looks like an email address or a phone number is thrown away. A logged-in customer's first name in a heading is filled in by Shopify; the app never receives it.
+
+## Running it on a server
+
+`npm run build`, then `npx prisma migrate deploy` and `npm start`; the `Dockerfile` does all three. `npm start` runs `server.mjs`, not React Router's own server, because the internet reaches it (`server/app.mjs`):
+
+- **Size limits on what is sent:** 1 MB on public pages, 8 MB on webhooks, 27 MB on the upload pages of signed-in people. Without them one large request fills the server's memory.
+- **https:** the host's proxy must send `X-Forwarded-Proto` (Fly.io, Render, Railway and Caddy do). Without it every form is refused with "Bad Request", because the page's address and the server's differ.
+- **The log** leaves out everything after `?`, where one-time links carry their code.
+- **Stopping:** on SIGTERM the server finishes requests and queued orders, up to 20 seconds. Give the host's stop time at least 25 seconds (Fly.io: `kill_timeout`).
+- **`CLIENT_IP_HEADER`:** set it to the header the host fills in with the visitor's address (Fly.io: `fly-client-ip`). Check it after the first deployment: two people on different networks must show different addresses in the sign-in records, or one person's wrong passwords count against everyone.
+- **Health check:** `/healthz` (never touches the database).
+
+What runs by itself inside the server, so it must never sleep and there must be exactly one of it: the mail queue (every minute), the daily mails and the clearing of old records (sign-in tries after 90 days; ended sessions, used links and delivery ids after 30), and the order catch-up (20 seconds after a start and every 15 minutes: re-reads orders whose webhook was missed).
+
+Shopify shows an app only the orders of the last 60 days unless it also has `read_all_orders`. Orders older than that stay in the sellers' records and are never removed by *Resync all orders*.
 
 ## Tests
 

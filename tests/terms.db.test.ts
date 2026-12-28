@@ -7,6 +7,7 @@ import { parseTerms, TERMS_BODY_MAX, TERMS_STARTER, termsDate, termsHeadings } f
 import { acceptTerms, currentTerms, owesAcceptance, publishTerms, requiredVersion, saveTermsDraft, termsOverview, termsVersionText } from "../app/lib/terms/terms.server";
 import { addVendorUser, enableVendor } from "../app/lib/vendors/vendors.server";
 import { recentActivity } from "../app/lib/orders/admin.server";
+import { joinInvited } from "./helpers/invited";
 
 /**
  * Seller Terms and Conditions (written and published in the app, accepted in
@@ -76,8 +77,7 @@ async function seller(email = "owner@ashnur.example", vendorName = "Ashnur") {
   const v = await enableVendor(db, shop, vendorName, "test");
   await addVendorUser(db, shop, v.id, email, "Asha", ADMIN);
   const terms = await currentTerms(db, shop);
-  const r = await signUp(db, person(email, terms ? { termsVersion: String(terms.version) } : {}), { shop });
-  if (!r.ok) throw new Error(JSON.stringify(r.errors));
+  const r = await joinInvited(db, person(email, terms ? { termsVersion: String(terms.version) } : {}), { shop });
   const user = await db.vendorUser.findFirstOrThrow({ where: { shop, email } });
   return { id: user.id, cookie: cookie(r.token), token: r.token };
 }
@@ -177,13 +177,16 @@ describe("registering", () => {
     expect((await db.auditLog.findFirstOrThrow({ where: { shop, action: "terms.accepted" } })).detail).toEqual({ version: 1, via: "signup" });
   });
 
-  it("someone the team invited accepts the terms too when they create their account", async () => {
+  it("someone the team invited accepts the terms when they first sign in, not by filling in the sign-up form", async () => {
     await publishTerms(db, shop, "", TEXT, true, ADMIN);
     const v = await enableVendor(db, shop, "Ashnur", "test");
     await addVendorUser(db, shop, v.id, "owner@ashnur.example", "Asha", ADMIN);
     expect(await signUp(db, person("owner@ashnur.example"), { shop })).toMatchObject({ ok: false, errors: { terms: expect.any(String) } });
-    expect(await signUp(db, person("owner@ashnur.example", { termsVersion: "1" }), { shop })).toMatchObject({ ok: true, status: "active" });
-    expect((await db.vendorUser.findFirstOrThrow({ where: { shop, email: "owner@ashnur.example" } })).termsVersion).toBe(1);
+    expect(await signUp(db, person("owner@ashnur.example", { termsVersion: "1" }), { shop })).toMatchObject({ ok: true, status: "invited" });
+    // Whoever typed the address hasn't shown it is theirs, so nothing is recorded in that person's name.
+    expect((await db.vendorUser.findFirstOrThrow({ where: { shop, email: "owner@ashnur.example" } })).termsVersion).toBeNull();
+    const s = await joinInvited(db, { email: "owner@ashnur.example", password: PW }, { shop });
+    expect(location(await run(portalLayout.loader, get("/portal", cookie(s.token))))).toBe("/portal/terms/accept");
   });
 
   it("the registration page: shows the terms, counts the version only with the tick, and keeps what was typed", async () => {
@@ -215,8 +218,12 @@ describe("registering", () => {
     // Someone the team invited to a vendor already has a brand: they are not asked again.
     const v = await enableVendor(db, shop, "Urban Store", "test");
     await addVendorUser(db, shop, v.id, "owner@urban.example", "Owner", ADMIN);
-    expect(location(await run(signupPage.action, post("/portal/signup", { ...fields, email: "owner@urban.example" })))).not.toBe("/portal/pending");
-    expect((await db.vendorUser.findFirstOrThrow({ where: { shop, email: "owner@urban.example" } })).status).toBe("active");
+    // The page signs nobody in: it mails the link to that address and says so.
+    const invited = (await signupPage.action(args(post("/portal/signup", { ...fields, email: "owner@urban.example" })))) as { invited?: string };
+    expect(invited).toMatchObject({ invited: "owner@urban.example" });
+    expect(invited).not.toBeInstanceOf(Response);
+    expect((await db.vendorUser.findFirstOrThrow({ where: { shop, email: "owner@urban.example" } })).status).toBe("invited");
+    expect(await db.mailMessage.count({ where: { shop, template: "person_added", toEmail: "owner@urban.example" } })).toBe(1);
   });
 
   it("terms published while someone is filling in the form: they are asked to read the new version", async () => {
@@ -268,7 +275,7 @@ describe("people who already have an account", () => {
     expect((await acceptPage.loader(args(get("/portal/terms/accept", s.cookie)))) as { returning: boolean }).toMatchObject({ returning: true, terms: { version: 3 } });
     await acceptTerms(db, shop, s.id, 3, "sign-in");
     await acceptTerms(db, shop, s.id, 3, "sign-in"); // twice is still one record
-    expect((await db.termsAcceptance.findMany({ where: { vendorUserId: s.id }, orderBy: { version: "asc" } })).map((a) => [a.version, a.via])).toEqual([[1, "signup"], [3, "sign-in"]]);
+    expect((await db.termsAcceptance.findMany({ where: { vendorUserId: s.id }, orderBy: { version: "asc" } })).map((a) => [a.version, a.via])).toEqual([[1, "sign-in"], [3, "sign-in"]]);
     expect((await getIdentity(db, shop, s.token))!.user.termsVersion).toBe(3);
   });
 
@@ -276,7 +283,7 @@ describe("people who already have an account", () => {
     await publishTerms(db, shop, "", TEXT, true, ADMIN);
     expect(location(await run(acceptPage.loader, get("/portal/terms/accept")))).toBe("/portal/login");
     const pending = await signUp(db, person("new@seller.example", { termsVersion: "1" }), { shop });
-    if (!pending.ok) throw new Error("sign-up failed");
+    if (!pending.ok || pending.status !== "pending") throw new Error("sign-up failed");
     expect(location(await run(acceptPage.loader, get("/portal/terms/accept", cookie(pending.token))))).toBe("/portal/pending");
 
     // A team member looking at a seller's portal isn't the seller and accepts nothing on their behalf.

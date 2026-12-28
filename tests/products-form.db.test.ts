@@ -3,7 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { COOKIE_NAME, createInviteLink, createTeamHandoff, getIdentity, resetPassword, signIn, signUp } from "../app/lib/portal/auth.server";
+import { COOKIE_NAME, createInviteLink, createTeamHandoff, getIdentity, resetPassword, signIn } from "../app/lib/portal/auth.server";
 import { addVendorUser, enableVendor } from "../app/lib/vendors/vendors.server";
 import { addStaff } from "../app/lib/vendors/team.server";
 import { blankForm, variantsFor, type ProductForm } from "../app/lib/products/form";
@@ -13,6 +13,7 @@ import { configureProductAdmin, resetVendorReads, vendorReadSettled } from "../a
 import { APP_NAMESPACE, CUSTOM_ID_KEY, STATUS_KEY, configureProductCalls, configureUploadPost, resetChannelCache } from "../app/lib/products/shopify.server";
 import { applyForm, deleteMyProduct, isVideoLink, loadMyProduct, moveMyProduct, movesFor, saveMyProduct, uploadTicket, type Me } from "../app/lib/products/vendor.server";
 import { ONLINE, RINGS, fakeProductStore } from "./helpers/fake-products";
+import { joinInvited } from "./helpers/invited";
 
 /**
  * Vendor products, step 3: the product form. Checks, what needs approval,
@@ -74,8 +75,7 @@ const cookieOf = (token: string) => `${COOKIE_NAME}=${encodeURIComponent(token)}
 async function owner(vendorName: string, email: string) {
   const vendor = await enableVendor(db, shop, vendorName, "test");
   await addVendorUser(db, shop, vendor.id, email, "Owner", "test");
-  const r = await signUp(db, { name: "Owner", email, password: PW, phone: "+91 98765 43210" }, ctx);
-  if (!r.ok) throw new Error(JSON.stringify(r.errors));
+  const r = await joinInvited(db, { name: "Owner", email, password: PW, phone: "+91 98765 43210" }, ctx);
   const id = await getIdentity(db, shop, r.token);
   if (!id?.vendor) throw new Error("not active");
   return { vendor, cookie: cookieOf(r.token), me: { shop, user: id.user, vendor: id.vendor } as Me };

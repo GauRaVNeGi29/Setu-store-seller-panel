@@ -17,6 +17,18 @@ export type AdminGraphql = (
 ) => Promise<{ json: () => Promise<{ data?: unknown; errors?: unknown }> }>;
 
 const LINE_PAGE = 50;
+const DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * Without the extra permission read_all_orders, Shopify shows an app only the
+ * orders of the last 60 days and answers "no such order" for older ones. So
+ * for an order from before this moment, "Shopify doesn't have it" proves
+ * nothing, and the seller's record of it is kept. One day is held back so an
+ * order on the edge is never lost to a few minutes' difference. An order that
+ * is really deleted is removed by the orders/delete webhook, whatever its age.
+ */
+export const SHOPIFY_SHOWS_DAYS = 60;
+const outOfReach = (now: Date) => new Date(now.getTime() - (SHOPIFY_SHOWS_DAYS - 1) * DAY);
 
 const ORDER_FIELDS = `
   id name createdAt updatedAt cancelledAt currencyCode
@@ -52,12 +64,37 @@ export const ORDERS_PAGE_QUERY = `#graphql
 type Page<T> = { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: T[] };
 type RawOrder = Omit<ShopifyOrder, "lineItems"> & { lineItems: Page<ShopifyOrder["lineItems"]["nodes"][number]> };
 
-async function call<T>(graphql: AdminGraphql, query: string, variables: Record<string, unknown>): Promise<T> {
-  const res = await graphql(query, { variables });
-  const body = (await res.json()) as { data?: T; errors?: unknown };
-  if (body.errors) throw new Error(`Shopify GraphQL error: ${JSON.stringify(body.errors).slice(0, 500)}`);
-  if (!body.data) throw new Error("Shopify GraphQL returned no data");
-  return body.data;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let pauseMs = 2000;
+/** Test hook. */
+export const configureOrderReads = (o: { pauseMs?: number }) => { pauseMs = o.pauseMs ?? 2000; };
+const TRIES = 6;
+const throttled = (e: unknown) => /throttled/i.test(e instanceof Error ? `${e.message} ${JSON.stringify((e as { body?: unknown }).body ?? "")}` : JSON.stringify(e ?? ""));
+
+/**
+ * One question to Shopify. When Shopify asks the app to slow down
+ * ("Throttled": its allowance refills by the second) it waits a little longer
+ * each time and asks again, half a minute in all, so a long read of the order
+ * history isn't thrown away for being quick.
+ */
+export async function call<T>(graphql: AdminGraphql, query: string, variables: Record<string, unknown>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    let body: { data?: T; errors?: unknown };
+    try {
+      body = (await (await graphql(query, { variables })).json()) as { data?: T; errors?: unknown };
+    } catch (e) {
+      // Shopify's library throws the answer's errors instead of returning them.
+      if (!throttled(e) || attempt >= TRIES) throw e;
+      await wait(pauseMs * attempt);
+      continue;
+    }
+    if (body.errors) {
+      if (throttled(body.errors) && attempt < TRIES) { await wait(pauseMs * attempt); continue; }
+      throw new Error(`Shopify GraphQL error: ${JSON.stringify(body.errors).slice(0, 500)}`);
+    }
+    if (!body.data) throw new Error("Shopify GraphQL returned no data");
+    return body.data;
+  }
 }
 
 /** Reads the remaining line items of an order with more than LINE_PAGE lines. */
@@ -110,10 +147,15 @@ export async function removeOrder(db: PrismaClient, shop: string, orderId: bigin
   return count;
 }
 
-/** Re-reads one order; removes it locally if Shopify no longer has it. */
-export async function syncOrder(db: PrismaClient, graphql: AdminGraphql, shop: string, orderGid: string, actor: string) {
+/** Re-reads one order; removes it locally if Shopify no longer has it (and would show it if it did). */
+export async function syncOrder(db: PrismaClient, graphql: AdminGraphql, shop: string, orderGid: string, actor: string, now = new Date()) {
   const order = await fetchOrder(graphql, orderGid);
-  if (!order) return { removed: await removeOrder(db, shop, gidToId(orderGid), actor) };
+  if (!order) {
+    const id = gidToId(orderGid);
+    const old = await db.vendorOrderLine.count({ where: { shop, orderId: id, orderCreatedAt: { lt: outOfReach(now) } } });
+    if (old) return { kept: old };
+    return { removed: await removeOrder(db, shop, id, actor) };
+  }
   // This is the path a single order takes when Shopify reports a change, so it is
   // where vendors are mailed. The full resync below saves orders without mailing.
   const orderId = gidToId(order.id);
@@ -121,16 +163,17 @@ export async function syncOrder(db: PrismaClient, graphql: AdminGraphql, shop: s
   const before = await db.vendorOrderLine.findMany({ where: { shop, orderId }, select: pick });
   const lines = await saveOrder(db, shop, order, actor);
   const after = await db.vendorOrderLine.findMany({ where: { shop, orderId }, select: pick });
-  await mailOrderChanges(db, shop, { id: orderId, name: order.name }, before, after);
+  await mailOrderChanges(db, shop, { id: orderId, name: order.name }, before, after, now);
   return { lines: lines.length };
 }
 
 /**
  * Reads every order and rebuilds the table: used on first install, by the
  * "Resync all orders" button, and to repair anything a missed webhook left
- * behind. Orders that exist locally but not in Shopify are removed.
+ * behind. Orders that exist locally but not in Shopify are removed, except
+ * those too old for Shopify to show this app.
  */
-export async function fullSync(db: PrismaClient, graphql: AdminGraphql, shop: string, actor: string) {
+export async function fullSync(db: PrismaClient, graphql: AdminGraphql, shop: string, actor: string, now = new Date()) {
   const seen = new Set<bigint>();
   let cursor: string | null = null;
   try {
@@ -144,7 +187,7 @@ export async function fullSync(db: PrismaClient, graphql: AdminGraphql, shop: st
       cursor = data.orders.pageInfo.hasNextPage ? data.orders.pageInfo.endCursor : null;
     } while (cursor);
 
-    const stored = await db.vendorOrderLine.findMany({ where: { shop }, select: { orderId: true }, distinct: ["orderId"] });
+    const stored = await db.vendorOrderLine.findMany({ where: { shop, orderCreatedAt: { gte: outOfReach(now) } }, select: { orderId: true }, distinct: ["orderId"] });
     for (const { orderId } of stored) if (!seen.has(orderId)) await removeOrder(db, shop, orderId, actor);
 
     await db.syncState.upsert({

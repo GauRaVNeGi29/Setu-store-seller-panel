@@ -1,10 +1,10 @@
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
-  LOCK_FAILS, LOCK_WINDOW_MS, RESET_TTL_MS, SESSION_IDLE_MS, SESSION_MAX_MS,
-  checkPassword, endSession, getIdentity, hashPassword, hashToken, passwordProblem,
-  requestPasswordReset, resetPassword, resetTokenValid, signIn, signUp, type SignupInput, RESETS_PER_EMAIL_PER_HOUR } from "../app/lib/portal/auth.server";
+  checkPassword, createInviteLink, endSession, getIdentity, hashPassword, hashToken, LOCK_FAILS, LOCK_WINDOW_MS, passwordProblem, requestPasswordReset, RESET_TTL_MS, resetPassword, RESETS_PER_EMAIL_PER_HOUR, resetTokenValid, SESSION_IDLE_MS, SESSION_MAX_MS, signIn, signUp, type SignupInput,
+} from "../app/lib/portal/auth.server";
 import { addVendorUser, approveSignup, enableVendor, rejectSignup, removeVendorUser, setVendorStatus } from "../app/lib/vendors/vendors.server";
+import { joinInvited } from "./helpers/invited";
 
 const db = new PrismaClient();
 const shop = "seller-panel-auth-test.myshopify.com";
@@ -29,9 +29,8 @@ beforeEach(async () => {
 
 async function invitedActive(email = "owner@urban.example") {
   const v = await enableVendor(db, shop, "Urban Store", "test");
-  expect(await addVendorUser(db, shop, v.id, email, "Owner", "test")).toEqual({ ok: true });
-  const r = await signUp(db, form({ email }), ctx);
-  if (!r.ok) throw new Error(JSON.stringify(r.errors));
+  expect(await addVendorUser(db, shop, v.id, email, "Owner", "test")).toMatchObject({ ok: true });
+  const r = await joinInvited(db, form({ email }), ctx);
   return { vendor: v, ...r };
 }
 
@@ -58,10 +57,32 @@ describe("passwords", () => {
 });
 
 describe("sign-up", () => {
-  it("an invited email becomes active at once, keeping the team's vendor link", async () => {
+  it("typing an invited address into the sign-up form opens nothing: no session, no password, nothing changed", async () => {
+    const v = await enableVendor(db, shop, "Urban Store", "test");
+    await addVendorUser(db, shop, v.id, "owner@urban.example", "Owner", "test");
+    const before = await db.vendorUser.findFirstOrThrow({ where: { shop, email: "owner@urban.example" } });
+    const r = await signUp(db, form({ email: "owner@urban.example", name: "A stranger" }), ctx);
+    expect(r).toEqual({ ok: true, status: "invited", userId: before.id, email: "owner@urban.example" });
+    expect(await db.vendorUser.findFirstOrThrow({ where: { shop, email: "owner@urban.example" } })).toEqual(before);
+    expect(await db.portalSession.count({ where: { vendorUser: { shop } } })).toBe(0);
+    expect((await signIn(db, "owner@urban.example", PW, ctx)).ok).toBe(false);
+  });
+
+  it("the mailed link opens an invited account, once, with the team's vendor link kept; every other link then stops working", async () => {
+    const v = await enableVendor(db, shop, "Urban Store", "test");
+    await addVendorUser(db, shop, v.id, "owner@urban.example", "Owner", "test");
+    const u = await db.vendorUser.findFirstOrThrow({ where: { shop, email: "owner@urban.example" } });
+    const first = await createInviteLink(db, u.id, ctx);
+    const second = await createInviteLink(db, u.id, ctx); // asked for by someone else: the first still works
+    expect(await resetPassword(db, first, PW, ctx)).toEqual({ ok: true });
+    expect(await resetPassword(db, second, "Another-password-9", ctx)).toMatchObject({ ok: false });
+    expect(await signIn(db, "owner@urban.example", PW, ctx)).toMatchObject({ ok: true, status: "active" });
+  });
+
+  it("an invited person who has set a password is active for the vendor the team chose", async () => {
     const r = await invitedActive();
-    expect(r.ok && r.status).toBe("active");
-    const me = await getIdentity(db, shop, r.ok ? r.token : null);
+    expect(r.status).toBe("active");
+    const me = await getIdentity(db, shop, r.token);
     expect(me?.user.status).toBe("active");
     expect(me?.vendor?.vendorName).toBe("Urban Store");
     const u = await db.vendorUser.findFirstOrThrow({ where: { shop, email: "owner@urban.example" } });
@@ -71,7 +92,7 @@ describe("sign-up", () => {
   it("an unknown email becomes pending, with no vendor and no order access", async () => {
     const r = await signUp(db, form(), ctx);
     expect(r.ok && r.status).toBe("pending");
-    const me = await getIdentity(db, shop, r.ok ? r.token : null);
+    const me = await getIdentity(db, shop, r.ok && "token" in r ? r.token : null);
     expect(me?.user.status).toBe("pending");
     expect(me?.vendor).toBeNull();
     const u = await db.vendorUser.findFirst({ where: { shop, email: "nusrat@ashnur.example" } });
@@ -142,7 +163,7 @@ describe("team approval", () => {
     const r = await signUp(db, form(), ctx);
     const u = await db.vendorUser.findFirst({ where: { shop, email: "nusrat@ashnur.example" } });
     expect(await approveSignup(db, shop, u!.id, "Ashnur", "test")).toEqual({ ok: true });
-    const me = await getIdentity(db, shop, r.ok ? r.token : null); // same session, now active
+    const me = await getIdentity(db, shop, r.ok && "token" in r ? r.token : null); // same session, now active
     expect(me?.user.status).toBe("active");
     expect(me?.vendor?.vendorName).toBe("Ashnur");
     const v = await db.vendor.findFirst({ where: { shop, vendorName: "Ashnur" } });
@@ -153,7 +174,7 @@ describe("team approval", () => {
     const r = await signUp(db, form(), ctx);
     const u = await db.vendorUser.findFirst({ where: { shop, email: "nusrat@ashnur.example" } });
     await rejectSignup(db, shop, u!.id, "test");
-    expect(await getIdentity(db, shop, r.ok ? r.token : null)).toBeNull();
+    expect(await getIdentity(db, shop, r.ok && "token" in r ? r.token : null)).toBeNull();
   });
 
   it("requires a vendor name and only works on pending sign-ups", async () => {

@@ -7,8 +7,8 @@ import { syncOrder, type AdminGraphql } from "./sync.server";
  * only queue the order; after a short pause each queued order is re-read
  * once. Shopify gets its 200 straight away.
  *
- * In-memory: anything lost on a restart is repaired by the next webhook for
- * that order or by "Resync all orders".
+ * In-memory: anything lost on a restart, or given up on, is picked up by the
+ * catch-up that runs when the app starts and every 15 minutes (catch-up.server.ts).
  */
 
 type Job = { gid: string; actor: string; attempts: number; notBefore: number };

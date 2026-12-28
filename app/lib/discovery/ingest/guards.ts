@@ -54,8 +54,3 @@ export class RateLimiter {
     }
   }
 }
-
-/** First address in X-Forwarded-For (set by the host's proxy), for rate limiting only. */
-export function clientIp(headers: Headers): string {
-  return headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-}

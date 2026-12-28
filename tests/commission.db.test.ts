@@ -2,12 +2,13 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { saveOrder } from "../app/lib/orders/sync.server";
 import { commissionHistory, rateAt, setCommissionRate, vendorEarnings } from "../app/lib/commission/commission.server";
-import { COOKIE_NAME, createTeamHandoff, redeemTeamHandoff, signUp } from "../app/lib/portal/auth.server";
+import { COOKIE_NAME, createTeamHandoff, redeemTeamHandoff } from "../app/lib/portal/auth.server";
 import { addVendorUser, enableVendor } from "../app/lib/vendors/vendors.server";
 import type { ShopifyOrder } from "../app/lib/orders/map";
 import fixture from "./fixtures/dev-orders-2026-11-20.json";
 import * as earningsPage from "../app/routes/portal.earnings";
 import * as dashboard from "../app/routes/portal._index";
+import { joinInvited } from "./helpers/invited";
 
 /**
  * Commission, worked out by hand from the dev store's orders (all placed 20 Nov 2026, 13:xx IST):
@@ -47,8 +48,7 @@ beforeEach(async () => {
 
 async function cookieFor(vendorId: string, email: string) {
   await addVendorUser(db, shop, vendorId, email, "Owner", "test");
-  const r = await signUp(db, { name: "Owner", email, password: PW, phone: "+91 98765 43210" }, { shop });
-  if (!r.ok) throw new Error(JSON.stringify(r.errors));
+  const r = await joinInvited(db, { name: "Owner", email, password: PW, phone: "+91 98765 43210" }, { shop });
   return `${COOKIE_NAME}=${encodeURIComponent(r.token)}`;
 }
 type Fn = (a: { request: Request; params: Record<string, string>; context: unknown }) => Promise<unknown>;

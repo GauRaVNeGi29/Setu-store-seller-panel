@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { botReason, clientIp, RateLimiter } from "../../app/lib/discovery/ingest/guards";
+import { botReason, RateLimiter } from "../../app/lib/discovery/ingest/guards";
 
 describe("botReason", () => {
   it("lets ordinary browsers through", () => {
@@ -40,12 +40,5 @@ describe("RateLimiter", () => {
     const limiter = new RateLimiter(1, 1000, 100);
     for (let i = 0; i < 1000; i++) limiter.allow(`k${i}`, 1, 0);
     expect((limiter as unknown as { hits: Map<string, unknown> }).hits.size).toBeLessThanOrEqual(100);
-  });
-});
-
-describe("clientIp", () => {
-  it("takes the first forwarded address", () => {
-    expect(clientIp(new Headers({ "x-forwarded-for": "203.0.113.7, 10.0.0.1" }))).toBe("203.0.113.7");
-    expect(clientIp(new Headers())).toBe("unknown");
   });
 });

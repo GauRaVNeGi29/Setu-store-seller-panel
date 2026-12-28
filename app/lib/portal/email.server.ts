@@ -28,7 +28,8 @@ export type Sent = { delivered: "email" | "console"; devPreview?: DevPreview };
 
 type Target = { shop: string; to: string; name: string | null; vendorId?: string | null };
 
-async function finish(r: { delivered: boolean; note: string | null; subject: string; link: string | null }, to: string, env: Env): Promise<Sent> {
+/** What the page is told about a mail that carried a link, wherever it was handed over. */
+export async function finishSecret(r: { delivered: boolean; note: string | null; subject: string; link: string | null }, to: string, env: Env): Promise<Sent> {
   if (r.delivered) return { delivered: "email" };
   if (env.NODE_ENV === "production") throw new Error(r.note ?? "The mail couldn't be sent");
   console.log(`\n[vendor-portal] not sent – mail to ${to}: ${r.subject}${r.link ? `\n  ${r.link}` : ""}\n`);
@@ -36,9 +37,5 @@ async function finish(r: { delivered: boolean; note: string | null; subject: str
 }
 
 export async function sendPasswordReset(db: PrismaClient, t: Target, link: string, env: Env = process.env) {
-  return finish(await sendSecret(db, t.shop, "password_reset", { email: t.to, name: t.name }, { link }, { vendorId: t.vendorId, env }), t.to, env);
-}
-
-export async function sendStaffInvite(db: PrismaClient, t: Target, brand: string, invitedBy: string, link: string, env: Env = process.env) {
-  return finish(await sendSecret(db, t.shop, "staff_invite", { email: t.to, name: t.name }, { brand, invitedBy, link }, { vendorId: t.vendorId, env }), t.to, env);
+  return finishSecret(await sendSecret(db, t.shop, "password_reset", { email: t.to, name: t.name }, { link }, { vendorId: t.vendorId, env }), t.to, env);
 }

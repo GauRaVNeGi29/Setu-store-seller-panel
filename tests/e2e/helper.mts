@@ -5,7 +5,7 @@ import { saveOrder } from "../../app/lib/orders/sync.server";
 import { enableVendor, addVendorUser, approveSignup, setVendorStatus } from "../../app/lib/vendors/vendors.server";
 import { reviewBusinessChange } from "../../app/lib/vendors/team.server";
 import { setCommissionRate } from "../../app/lib/commission/commission.server";
-import { signUp, signIn, createTeamHandoff } from "../../app/lib/portal/auth.server";
+import { signIn, createTeamHandoff } from "../../app/lib/portal/auth.server";
 import { submitReview, setReviewHidden } from "../../app/lib/reviews/reviews.server";
 import { publishTerms } from "../../app/lib/terms/terms.server";
 import { TERMS_STARTER } from "../../app/lib/terms/format";
@@ -29,9 +29,6 @@ if (cmd === "seed") {
   const v = await db.vendor.findFirstOrThrow({ where: { shop, vendorName: a } });
   const r = await db.vendorChangeRequest.findFirstOrThrow({ where: { vendorId: v.id, status: "pending" } });
   console.log(JSON.stringify(await reviewBusinessChange(db, shop, r.id, b === "approve" ? "approve" : "reject", b === "approve" ? null : "Please send proof of the new address.", "admin:e2e")));
-} else if (cmd === "mkowner") {
-  const r = await signUp(db, { name: "Harpreet", email: "owner@urban.example", password: "Demo-password-2026", phone: "+91 98140 12345", brandName: "Urban Store", city: "Ludhiana", state: "Punjab" }, { shop });
-  console.log(JSON.stringify({ ok: r.ok }));
 } else if (cmd === "signin") {
   const r = await signIn(db, a, b, { shop });
   console.log(JSON.stringify(r.ok ? { ok: true, status: r.status } : r));

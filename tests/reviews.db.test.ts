@@ -2,6 +2,8 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ShopifyOrder } from "../app/lib/orders/map";
 import fixture from "./fixtures/dev-orders-2026-11-20.json";
+import { deleteCustomer } from "../app/lib/discovery/privacy.server";
+import { joinInvited } from "./helpers/invited";
 
 /**
  * Buyers' reviews of vendors, on the dev store's five test orders:
@@ -58,7 +60,7 @@ const { submitReview, reviewSummary, vendorReviews, setReviewHidden, eligibleOrd
 const { COMMENT_MAX, REVIEWS_PER_PAGE } = await import("../app/lib/reviews/rules");
 const { forgetProductCards } = await import("../app/lib/reviews/products.server");
 const { enableVendor, addVendorUser, setVendorStatus } = await import("../app/lib/vendors/vendors.server");
-const { signUp, createTeamHandoff, redeemTeamHandoff, COOKIE_NAME } = await import("../app/lib/portal/auth.server");
+const { createTeamHandoff, redeemTeamHandoff, COOKIE_NAME } = await import("../app/lib/portal/auth.server");
 const { listAllVendors } = await import("../app/lib/vendors/team.server");
 const { syncListing, resetDefinitionCache } = await import("../app/lib/storefront/listing.server");
 const reviewsPage = await import("../app/routes/portal.reviews");
@@ -253,8 +255,7 @@ async function run(fn: unknown, request: Request) {
 }
 async function signedIn(vendorId: string, email: string) {
   await addVendorUser(db, shop, vendorId, email, "Owner", "test");
-  const su = await signUp(db, { name: "Owner", email, password: PW, phone: "+91 98765 43210" }, { shop });
-  if (!su.ok) throw new Error("sign-up failed");
+  const su = await joinInvited(db, { name: "Owner", email, password: PW, phone: "+91 98765 43210" }, { shop });
   return `${COOKIE_NAME}=${encodeURIComponent(su.token)}`;
 }
 const portal = (path: string, cookie?: string, init: RequestInit = {}) =>
@@ -527,5 +528,19 @@ describe("storefront reviews", () => {
     const p2 = (await get("seller=urban-store&logged_in_customer_id=501&page=2")).body;
     expect([p2.reviews.length, p2.more, "me" in p2]).toEqual([3, false, false]);
     expect(proxy.asked).toEqual([]);
+  });
+});
+
+describe("a customer Shopify asks us to erase", () => {
+  it("disappears from the reviews they wrote; the stars, the words and everyone else's reviews stay", async () => {
+    const v = await enableVendor(db, shop, "Ashnur", "test");
+    const review = (customerId: bigint, authorName: string) => db.vendorReview.create({ data: { shop, vendorId: v.id, customerId, orderId: 1n, orderName: "#1003", authorName, rating: 4, comment: "Lovely candles", buyerLocation: "Bengaluru, India" } });
+    const gone = await review(777n, "Asha"), other = await review(778n, "Meera");
+    await deleteCustomer(db, shop, 777n, "customers/redact");
+    const after = await db.vendorReview.findUniqueOrThrow({ where: { id: gone.id } });
+    expect(after).toMatchObject({ rating: 4, comment: "Lovely candles", authorName: "Verified buyer", buyerLocation: null });
+    expect(after.customerId).toBeLessThan(0n); // no real customer has a number like it
+    expect(await db.vendorReview.findUniqueOrThrow({ where: { id: other.id } })).toMatchObject({ customerId: 778n, authorName: "Meera", buyerLocation: "Bengaluru, India" });
+    expect((await reviewSummary(db, shop, v.id)).count).toBe(2);
   });
 });

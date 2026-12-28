@@ -5,7 +5,7 @@ Run (from the repo root, with a throwaway database):
   E2E_DATABASE_URL=… npx tsx tests/e2e/helper.mts seed
   npm run build && NODE_ENV=development DATABASE_URL=$E2E_DATABASE_URL PORTAL_SHOP=seller-panel-dev.myshopify.com \
     ALLOWED_SHOPS=seller-panel-dev.myshopify.com PORTAL_DEV_SHOW_EMAILS=true SHOPIFY_API_KEY=x SHOPIFY_API_SECRET=y \
-    SHOPIFY_APP_URL=http://localhost:3999 SCOPES=read_orders PORT=3999 npx react-router-serve build/server/index.js
+    SHOPIFY_APP_URL=http://localhost:3999 SCOPES=read_orders PORT=3999 node server.mjs
   python3 tests/e2e/walk.py        (needs: pip install playwright; optional E2E_CHROME=/path/to/chrome)
 Never point it at the Neon dev database or production: "seed" wipes the vendor tables.
 
@@ -186,13 +186,27 @@ async def main():
               r.headers.get("x-frame-options") == "DENY" and "no-store" in r.headers.get("cache-control", "") and r.headers.get("referrer-policy") == "same-origin")
         await c.close()
 
-        # ------------------------------------------------------------ invited owner signs up → straight in
+        # ------------------------------------------------------------ invited owner: only the mailed link lets them in
         c = await browser.new_context(**desk); owner = await c.new_page(); watch(owner, "owner")
         await go(owner, "/portal/signup")
         await owner.fill("#name", "Harpreet Singh"); await owner.fill("#brandName", "Urban Store"); await owner.fill("#email", "owner@urban.example"); await owner.fill("#phone", "+91 98140 12345")
         await owner.fill("#password", PW)
         await submit(owner, "button:has-text('Create account')")
-        check("Sign-up", "an email the team invited goes straight to its orders", owner.url.endswith("/portal"), owner.url)
+        body = await text(owner)
+        check("Sign-up", "typing an invited email signs nobody in: a link goes to that address", "Check your email" in body and "owner@urban.example" in body and not await c.cookies(), owner.url)
+        check("Sign-up", "and the invited account is untouched", (admin("user", "owner@urban.example") or {}).get("status") == "invited")
+        await owner.screenshot(path=f"{SHOTS}/signup-invited.png")
+        invite = await dev_link(owner)
+        await go(owner, "/portal/orders")
+        check("Sign-up", "without the link the orders stay closed", owner.url.endswith("/portal/login"), owner.url)
+        await owner.goto(invite); await ready(owner)
+        check("Sign-up", "the link asks for a password for that email", "choose your password" in await text(owner) and "owner@urban.example" in await text(owner))
+        await owner.fill("#password", PW); await owner.fill("#confirm", PW); await submit(owner, "button:has-text('Set password')")
+        await login(owner, "owner@urban.example")
+        check("Sign-up", "then signing in opens their orders", owner.url.endswith("/portal"), owner.url)
+        await go(owner, "/portal/profile?edit=seller"); await owner.wait_for_selector("#phone")
+        await owner.fill("#name", "Harpreet Singh"); await owner.fill("#phone", "+91 98140 12345"); await submit(owner, "button:has-text('Save')")
+        await go(owner, "/portal")
         cookies = {x["name"]: x for x in await c.cookies()}
         ck = cookies.get("__Host-vp_session", {})
         check("Security", "session cookie is HttpOnly, Secure, SameSite=Lax", ck.get("httpOnly") and ck.get("secure") and ck.get("sameSite") == "Lax", str(ck)[:120])

@@ -6112,6 +6112,18 @@
    "text": "Please check the highlighted fields."
   },
   {
+   "key": "signin.the_setu_store_team_has_already_added",
+   "section": "signin",
+   "group": "Registration",
+   "text": "The Setu Store team has already added"
+  },
+  {
+   "key": "signin.weve_sent_a_link_to_that_address",
+   "section": "signin",
+   "group": "Registration",
+   "text": ". We've sent a link to that address. Open it to choose your password, then sign in. It works once and expires in 7 days."
+  },
+  {
    "key": "signin.your_own_full_name",
    "section": "signin",
    "group": "Registration",
@@ -6139,7 +6151,7 @@
    "key": "signin.if_the_setu_store_team_invited_your",
    "section": "signin",
    "group": "Registration",
-   "text": "If the Setu Store team invited your email, you'll go straight to your orders. Otherwise the team will review your account first."
+   "text": "If the Setu Store team invited your email, we'll send you a link to finish. Otherwise the team will review your account first."
   },
   {
    "key": "signin.already_have_an_account",
@@ -6704,6 +6716,36 @@
    "section": "shared",
    "group": "Used in more than one place",
    "text": "State"
+  },
+  {
+   "key": "shared.page_not_found",
+   "section": "shared",
+   "group": "When a page can't be shown",
+   "text": "Page not found"
+  },
+  {
+   "key": "shared.something_went_wrong",
+   "section": "shared",
+   "group": "When a page can't be shown",
+   "text": "Something went wrong"
+  },
+  {
+   "key": "shared.there_is_no_page_at_this_address",
+   "section": "shared",
+   "group": "When a page can't be shown",
+   "text": "There is no page at this address. The link may be old or mistyped."
+  },
+  {
+   "key": "shared.the_page_couldnt_be_shown_just_now",
+   "section": "shared",
+   "group": "When a page can't be shown",
+   "text": "The page couldn't be shown just now. What you saved before is safe. Wait a minute, then load the page again."
+  },
+  {
+   "key": "shared.go_to_the_dashboard",
+   "section": "shared",
+   "group": "When a page can't be shown",
+   "text": "Go to the dashboard"
   },
   {
    "key": "shared.my_brand",

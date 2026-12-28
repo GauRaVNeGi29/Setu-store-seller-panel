@@ -54,9 +54,6 @@ export const mailSignupApproved = (db: PrismaClient, shop: string, user: Person,
 export const mailSignupDeclined = (db: PrismaClient, shop: string, user: Person) =>
   safely("sign-up declined", () => queueMail(db, shop, "signup_declined", [to(user)], {}));
 
-export const mailPersonAdded = (db: PrismaClient, shop: string, vendorId: string, brand: string, user: Person, role: "owner" | "staff") =>
-  safely("person added", () => queueMail(db, shop, "person_added", [to(user)], { brand, role }, { vendorId }));
-
 export const mailPasswordChanged = (db: PrismaClient, shop: string, user: Person) =>
   safely("password changed", () => queueMail(db, shop, "password_changed", [to(user)], {}));
 

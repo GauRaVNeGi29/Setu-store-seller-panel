@@ -3,7 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { getIdentity, signUp } from "../app/lib/portal/auth.server";
+import { getIdentity } from "../app/lib/portal/auth.server";
 import { addVendorUser, enableVendor } from "../app/lib/vendors/vendors.server";
 import { blankForm, variantsFor, type ProductForm } from "../app/lib/products/form";
 import { fillIndex, indexSummary } from "../app/lib/products/index.server";
@@ -15,6 +15,7 @@ import {
 import { deleteMyProduct, loadMyProduct, saveMyProduct, type Me } from "../app/lib/products/vendor.server";
 import { dashboard } from "../app/lib/admin/dashboard.server";
 import { ONLINE, POS, fakeProductStore } from "./helpers/fake-products";
+import { joinInvited } from "./helpers/invited";
 
 /**
  * Vendor products, step 4: the team's side. Approval records a product as on
@@ -72,8 +73,7 @@ afterAll(async () => {
 async function owner(vendorName: string, email: string) {
   const vendor = await enableVendor(db, shop, vendorName, "test");
   await addVendorUser(db, shop, vendor.id, email, "Owner", "test");
-  const r = await signUp(db, { name: "Owner", email, password: "Strong-test-password-1", phone: "+91 98765 43210" }, { shop });
-  if (!r.ok) throw new Error(JSON.stringify(r.errors));
+  const r = await joinInvited(db, { name: "Owner", email, password: "Strong-test-password-1", phone: "+91 98765 43210" }, { shop });
   const id = await getIdentity(db, shop, r.token);
   return { vendor, me: { shop, user: id!.user, vendor: id!.vendor! } as Me };
 }

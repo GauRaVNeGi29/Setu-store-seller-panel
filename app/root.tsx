@@ -1,7 +1,7 @@
-import { Links, Meta, Outlet, Scripts, ScrollRestoration, useRouteLoaderData } from "react-router";
+import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useLocation, useRouteError, useRouteLoaderData } from "react-router";
 import db from "./db.server";
 import { ensureTexts } from "./lib/i18n/texts.server";
-import { setTexts } from "./lib/i18n/t";
+import { setTexts, tr } from "./lib/i18n/t";
 
 /**
  * The Setu Store team's own wording for the Vendor Panel's texts (Language /
@@ -44,6 +44,39 @@ export default function App() {
         <Outlet key={wording} />
         <ScrollRestoration />
         <Scripts />
+      </body>
+    </html>
+  );
+}
+
+/**
+ * Shown in place of any page that has no error page of its own: an address
+ * that doesn't exist, or a fault on the server (the database out of reach,
+ * say). It never shows the technical message; that is in the server's log.
+ * It loads nothing, so it works when little else does.
+ */
+export function ErrorBoundary() {
+  const error = useRouteError();
+  const inPortal = useLocation().pathname.startsWith("/portal");
+  const missing = isRouteErrorResponse(error) && error.status === 404;
+  return (
+    <html lang="en">
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <meta name="robots" content="noindex" />
+        <title>{missing ? tr("Page not found") : tr("Something went wrong")}</title>
+      </head>
+      <body style={{ margin: 0, fontFamily: "system-ui, sans-serif", color: "#1f1f1f", background: "#fff" }}>
+        <main style={{ maxWidth: 480, margin: "18vh auto 0", padding: "0 20px", textAlign: "center" }}>
+          <h1 style={{ fontSize: 22 }}>{missing ? tr("Page not found") : tr("Something went wrong")}</h1>
+          <p style={{ fontSize: 15, lineHeight: 1.6, color: "#444" }}>
+            {missing
+              ? tr("There is no page at this address. The link may be old or mistyped.")
+              : tr("The page couldn't be shown just now. What you saved before is safe. Wait a minute, then load the page again.")}
+          </p>
+          {inPortal && <p style={{ fontSize: 15 }}><a href="/portal">{tr("Go to the dashboard")}</a></p>}
+        </main>
       </body>
     </html>
   );

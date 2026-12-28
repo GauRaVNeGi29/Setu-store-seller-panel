@@ -2,7 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { COOKIE_NAME, createInviteLink, getIdentity, resetPassword, signIn, signUp } from "../app/lib/portal/auth.server";
+import { COOKIE_NAME, createInviteLink, getIdentity, resetPassword, signIn } from "../app/lib/portal/auth.server";
 import { addVendorUser, enableVendor } from "../app/lib/vendors/vendors.server";
 import { addStaff, type Me } from "../app/lib/vendors/team.server";
 import { EXPORT_COLUMNS, SHOPIFY_COLUMNS, cell, csvHeader, parseCsv, productRows, toCsv } from "../app/lib/products/csv";
@@ -11,6 +11,7 @@ import { configureProductAdmin, listMyProducts, resetVendorReads, vendorReadSett
 import { configureProductCalls, resetChannelCache } from "../app/lib/products/shopify.server";
 import type { ProductContent } from "../app/lib/products/rules";
 import { RINGS, fakeProductStore } from "./helpers/fake-products";
+import { joinInvited } from "./helpers/invited";
 
 /**
  * Vendor products, step 2: the vendor's product list in the seller panel and
@@ -63,8 +64,7 @@ const cookieOf = (token: string) => `${COOKIE_NAME}=${encodeURIComponent(token)}
 async function owner(vendorName: string, email: string) {
   const vendor = await enableVendor(db, shop, vendorName, "test");
   await addVendorUser(db, shop, vendor.id, email, "Owner", "test");
-  const r = await signUp(db, { name: "Owner", email, password: PW, phone: "+91 98765 43210" }, ctx);
-  if (!r.ok) throw new Error(JSON.stringify(r.errors));
+  const r = await joinInvited(db, { name: "Owner", email, password: PW, phone: "+91 98765 43210" }, ctx);
   const id = await getIdentity(db, shop, r.token);
   if (!id?.vendor) throw new Error("not active");
   return { vendor, cookie: cookieOf(r.token), me: { shop, user: id.user, vendor: id.vendor } as Me };

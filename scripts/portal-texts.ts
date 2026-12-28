@@ -39,6 +39,7 @@ type SectionId = (typeof SECTIONS)[number]["id"];
 
 /** Which section and group each file's texts belong to. */
 const WHERE: Record<string, [SectionId, string]> = {
+  "root.tsx": ["shared", "When a page can't be shown"],
   "routes/portal.tsx": ["menu", "Menu and page frame"],
   "routes/portal._index.tsx": ["dashboard", "Dashboard page"],
   "lib/portal/charts.tsx": ["dashboard", "Charts"],
