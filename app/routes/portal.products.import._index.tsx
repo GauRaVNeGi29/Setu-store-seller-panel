@@ -1,11 +1,10 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { Form, Link, redirect, useActionData, useLoaderData, useNavigation } from "react-router";
 import db from "../db.server";
-import { isFilePicked } from "../lib/files/files.server";
 import { requireVendor } from "../lib/portal/context.server";
 import { day } from "../lib/portal/format";
 import { IconBack, IconDownload } from "../lib/portal/icons";
-import { IMPORT_MAX_BYTES, IMPORT_MAX_MB, IMPORT_MAX_PRODUCTS, IMPORT_MODES, listImports, resumeImports, startImport, type ImportMode } from "../lib/products/import.server";
+import { IMPORT_MAX_BYTES, IMPORT_MAX_MB, IMPORT_MAX_PRODUCTS, listImports, resumeImports, startPostedImport } from "../lib/products/import.server";
 import { canEdit } from "../lib/vendors/team.server";
 import { tr } from "../lib/i18n/t";
 
@@ -24,24 +23,13 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 export const action = async ({ request }: ActionFunctionArgs) => {
   const me = await requireVendor(request);
   if (Number(request.headers.get("Content-Length") ?? 0) > IMPORT_MAX_BYTES + 64 * 1024) return { error: tr("The file is larger than {max} MB. Split it into smaller files.", { max: IMPORT_MAX_MB }) };
-  let file: FormDataEntryValue | null, mode: string;
-  try {
-    const form = await request.formData();
-    file = form.get("file");
-    mode = String(form.get("mode") ?? "overwrite");
-  } catch {
-    return { error: tr("The file did not arrive whole. Try again.") };
-  }
-  if (!isFilePicked(file)) return { error: tr("Choose a CSV or Excel file first.") };
-  // The choice is checked here, on the server: anything but the two known answers is refused.
-  if (!IMPORT_MODES.includes(mode as ImportMode)) return { error: tr("Choose what to do with products you already have.") };
-  const r = await startImport(db, me, { name: file.name, bytes: Buffer.from(await file.arrayBuffer()) }, mode as ImportMode);
+  const r = await startPostedImport(db, me, request);
   if (!r.ok) return { error: r.error };
   // A file with its own column names goes to the matching step first.
   throw redirect(`/portal/products/import/${r.jobId}${r.mapping ? "/map" : ""}`);
 };
 
-const STATE_TEXT: Record<string, string> = { get mapping() { return tr("Waiting for you to match the columns"); }, get checking() { return tr("Being checked"); }, get ready() { return tr("Checked, waiting for you"); }, get running() { return tr("Importing"); }, get done() { return tr("Finished"); }, get stopped() { return tr("Stopped"); } };
+const STATE_TEXT: Record<string, string> = { get reading() { return tr("Being read"); }, get mapping() { return tr("Waiting for you to match the columns"); }, get checking() { return tr("Being checked"); }, get ready() { return tr("Checked, waiting for you"); }, get running() { return tr("Importing"); }, get done() { return tr("Finished"); }, get stopped() { return tr("Stopped"); } };
 
 export default function ImportProducts() {
   const d = useLoaderData<typeof loader>();
@@ -113,7 +101,7 @@ export default function ImportProducts() {
                   <td><Link to={`/portal/products/import/${j.id}`}><b>{j.fileName}</b></Link>{j.mode === "add_new" && <div className="vp-small">{tr("Added as new products")}</div>}</td>
                   <td>{day(j.createdAt)}<div className="vp-small">{j.uploadedBy}</div></td>
                   <td>{STATE_TEXT[j.state] ?? j.state}</td>
-                  <td className="r">{j.total}</td>
+                  <td className="r">{j.state === "reading" || j.state === "mapping" ? "–" : j.total}</td>
                   <td>{j.state === "done" || j.created + j.updated + j.failed > 0 ? tr("{created} added, {updated} updated, {unchanged} unchanged", { created: j.created, updated: j.updated, unchanged: j.unchanged }) + (j.failed + j.invalid ? tr(", {count} not imported", { count: j.failed + j.invalid }) : "") : "–"}</td>
                 </tr>
               ))}

@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { canEdit } from "../vendors/team.server";
-import { kick, knownColumn, mineJob, readImportRecords, recordsOf, storeGroups } from "./import.server";
-import { MOD_TEXT_MAX, PERCENT_MAX, PERCENT_MIN, YES_QTY_MAX, applyMapping, checkMapping, modsFor, targetOf, type ColumnMap, type Modifier } from "./mapping";
+import { knownColumn, mineJob, readNow } from "./import.server";
+import { MOD_TEXT_MAX, PERCENT_MAX, PERCENT_MIN, YES_QTY_MAX, checkMapping, modsFor, targetOf, type ColumnMap, type Modifier } from "./mapping";
 import type { Me } from "./vendor.server";
 import { tm, tr } from "../i18n/t";
 
@@ -9,9 +9,9 @@ import { tm, tr } from "../i18n/t";
  * The matching step of a product import (see mapping.ts for the rules).
  *
  * An upload whose columns the import does not know waits in the state
- * "mapping". Saving a matching rewrites the kept file into the import's own
- * layout and hands it to the import as it is: the same check, the same
- * preview, the same approval rules. Everything here is the vendor's own:
+ * "mapping". Saving a matching has the kept file read again, each row rewritten
+ * into the import's own layout, and hands it to the import as it is: the same
+ * check, the same preview, the same approval rules. Everything here is the vendor's own:
  * uploads and saved matchings are found by shop and vendor, and changing
  * anything needs edit access, checked here and not only on the page.
  */
@@ -119,13 +119,14 @@ export async function loadMapping(db: PrismaClient, scope: Scope, jobId: string)
   return {
     id: job.id, fileName: job.fileName, mode: job.mode, rows: upload.rows, headers: upload.headers, sample: upload.sample as string[][], columns,
     filledFrom: sameColumns(upload.headers, mine) ? null : saved?.name ?? null, presets,
+    /** why the file could not be taken with the columns as matched last */ error: job.error,
   };
 }
 
 export type MappingSaved = { ok: true } | { ok: false; errors: string[] };
 
 /**
- * Takes the seller's matching, rewrites the kept file with it and starts the
+ * Takes the seller's matching, has the kept file read with it and starts the
  * import's own check. Nothing is written to the store here; the seller still
  * sees the preview and confirms. `saveAs` keeps the matching under a name.
  */
@@ -133,7 +134,7 @@ export async function saveMapping(db: PrismaClient, me: Me, jobId: string, form:
   if (!canEdit(me)) return { ok: false, errors: [tr(DENIED)] };
   const scope = { shop: me.shop, vendorId: me.vendor.id };
   const job = await mineJob(db, scope, jobId);
-  const upload = job?.state === "mapping" ? await db.productImportUpload.findUnique({ where: { jobId } }) : null;
+  const upload = job?.state === "mapping" ? await db.productImportUpload.findUnique({ where: { jobId }, select: { headers: true } }) : null;
   if (!job || !upload) return { ok: false, errors: [tr("This upload is not waiting for its columns to be matched.")] };
 
   const { columns, errors } = parseMappingForm(form, upload.headers);
@@ -145,10 +146,6 @@ export async function saveMapping(db: PrismaClient, me: Me, jobId: string, form:
   }
   if (errors.length) return { ok: false, errors: [...new Set(errors)] };
 
-  const parsed = recordsOf(upload.bytes);
-  if (!parsed.ok) return { ok: false, errors: [parsed.error] };
-  const read = readImportRecords(applyMapping(parsed.records, columns));
-  if (!read.ok) return { ok: false, errors: [read.error] };
   if (await db.productImportJob.count({ where: { ...scope, state: { in: ["checking", "running"] } } })) {
     return { ok: false, errors: [tr("Another import of yours is still running. Wait for it to finish, or stop it, before you start this one.")] };
   }
@@ -161,13 +158,11 @@ export async function saveMapping(db: PrismaClient, me: Me, jobId: string, form:
   const claimed = await db.productImportJob.updateMany({
     where: { id: job.id, ...scope, state: "mapping" },
     data: {
-      state: "checking", headers: read.headers, notes, total: read.groups.length, mapping: columns as unknown as Prisma.InputJsonValue,
+      state: "reading", readingSince: null, readTries: 0, notes, total: 0, mapping: columns as unknown as Prisma.InputJsonValue,
       checked: 0, valid: 0, invalid: 0, created: 0, updated: 0, unchanged: 0, failed: 0, error: null, finishedAt: null,
     },
   });
   if (claimed.count === 0) return { ok: false, errors: [tr("This upload is already being checked.")] };
-  await db.productImportRow.deleteMany({ where: { jobId: job.id } });
-  await storeGroups(db, job.id, read.groups);
   if (saveAs) {
     await db.productImportPreset.upsert({
       where: { shop_vendorId_name: { ...scope, name: saveAs } },
@@ -175,9 +170,10 @@ export async function saveMapping(db: PrismaClient, me: Me, jobId: string, form:
       update: { columns: columns as unknown as Prisma.InputJsonValue },
     });
   }
-  await db.auditLog.create({ data: { shop: me.shop, actor: `portal:${me.user.email}`, action: "product.import", target: `vendor:${me.vendor.id}`, detail: { job: job.id, file: job.fileName, step: "columns matched", products: read.groups.length, matched: columns.filter((c) => c.field).length, ...(saveAs ? { savedAs: saveAs } : {}) } } });
-  kick(db, job.id);
-  return { ok: true };
+  await db.auditLog.create({ data: { shop: me.shop, actor: `portal:${me.user.email}`, action: "product.import", target: `vendor:${me.vendor.id}`, detail: { job: job.id, file: job.fileName, step: "columns matched", matched: columns.filter((c) => c.field).length, ...(saveAs ? { savedAs: saveAs } : {}) } } });
+  const read = await readNow(db, job.id);
+  // Refused: the upload waits for its columns again, with the reason.
+  return read !== "later" && read.error !== null ? { ok: false, errors: [read.error] } : { ok: true };
 }
 
 /** Back to the matching step, for an upload that has been checked but not imported. What the check found is discarded when a new matching is saved. */

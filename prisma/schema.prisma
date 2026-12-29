@@ -840,8 +840,11 @@ model SyncWebhookEvent {
   vendorDomain String
   topic        String
   receivedAt   DateTime @default(now())
+  itemId       BigInt? // the vendor's inventory item, for inventory_levels/update
+  pending      Boolean  @default(false) // answered, but what it asks for is not done yet
 
   @@index([shop, receivedAt])
+  @@index([pending, receivedAt])
 }
 
 enum RecaptchaVersion {
@@ -977,8 +980,10 @@ model ProductSubmission {
 }
 
 enum ImportJobState {
-  mapping // uploaded; waiting for the vendor to match the file's columns to product fields
-  checking // the file is being read and checked
+  receiving // the file is still arriving; not shown to anyone, and gone if it never arrives whole
+  reading // uploaded; the file is being read, or waits for its turn (readingSince is empty until then)
+  mapping // read; waiting for the vendor to match the file's columns to product fields
+  checking // its products are being checked
   ready // checked; waiting for the vendor to start it
   running
   done
@@ -1014,6 +1019,12 @@ model ProductImportJob {
   rows         ProductImportRow[]
   mapping      Json? // how the file's columns were matched to product fields, when the vendor matched them
   upload       ProductImportUpload?
+  readingSince DateTime? // when the file was last begun to be read
+  readTries    Int                  @default(0) // how often reading it was begun; a file that keeps bringing the reader down is given up on
+  // Which running copy of the app works on the job, and until when it may be taken to be alive. Renewed while it
+  // works; once the time has passed another copy (or the same app after a restart) takes the job over.
+  leaseOwner   String?
+  leaseUntil   DateTime?
 
   @@index([shop, vendorId, createdAt])
 }
@@ -1022,11 +1033,23 @@ model ProductImportJob {
 model ProductImportUpload {
   jobId     String           @id
   job       ProductImportJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  bytes     Bytes
+  bytes     Bytes? // files uploaded before they were kept in parts
+  parts     ProductImportPart[]
   headers   String[]         @default([]) // the file's own header row
   sample    Json // its first rows of data, for the matching page
   rows      Int              @default(0)
   createdAt DateTime         @default(now())
+}
+
+/// An uploaded file in pieces of a megabyte, written as they arrive and read
+/// one at a time, so that neither the web server nor the reader holds the file.
+model ProductImportPart {
+  jobId  String
+  upload ProductImportUpload @relation(fields: [jobId], references: [jobId], onDelete: Cascade)
+  n      Int // from 0
+  bytes  Bytes
+
+  @@id([jobId, n])
 }
 
 /// A column matching a vendor saved, to use again for files of the same layout.

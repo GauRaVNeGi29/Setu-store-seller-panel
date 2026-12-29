@@ -3,6 +3,8 @@ import { PrismaClient } from "@prisma/client";
 declare global {
   // eslint-disable-next-line no-var
   var prismaGlobal: PrismaClient;
+  // eslint-disable-next-line no-var
+  var prismaJobs: PrismaClient | undefined;
 }
 
 /**
@@ -21,8 +23,29 @@ export function isConnectionClosed(e: unknown): boolean {
   return !!err && (err.code === "P1017" || RETRYABLE.test(String(err.message ?? "")));
 }
 
-function createClient(): PrismaClient {
-  const base = new PrismaClient();
+/** The database address with a limit on how many connections are opened to it. A limit already in the address stays unless `replace`. */
+export function withConnections(url: string | undefined, limit: number, replace = true): string | undefined {
+  if (!url) return url;
+  try {
+    const u = new URL(url);
+    if (replace || !u.searchParams.has("connection_limit")) u.searchParams.set("connection_limit", String(limit));
+    return u.toString();
+  } catch {
+    return url; // not a web-style address: used as it is
+  }
+}
+
+/**
+ * Connections of the web server. Prisma's own default goes by the number of
+ * processors, which on a small server is three: a page that asks for several
+ * things at once would hold up everybody else.
+ */
+const WEB_CONNECTIONS = 10;
+/** Background work (imports) has its own few, so it can never take the ones a page is waiting for. */
+const JOB_CONNECTIONS = 3;
+
+function createClient(url: string | undefined): PrismaClient {
+  const base = new PrismaClient(url ? { datasourceUrl: url } : undefined);
   return base.$extends({
     name: "retry-closed-connection",
     query: {
@@ -40,12 +63,17 @@ function createClient(): PrismaClient {
   }) as unknown as PrismaClient; // same model API; typed as PrismaClient for the rest of the app
 }
 
+const webClient = () => createClient(withConnections(process.env.DATABASE_URL, WEB_CONNECTIONS, false));
+
 if (process.env.NODE_ENV !== "production") {
   if (!global.prismaGlobal) {
-    global.prismaGlobal = createClient();
+    global.prismaGlobal = webClient();
   }
 }
 
-const prisma = global.prismaGlobal ?? createClient();
+const prisma = global.prismaGlobal ?? webClient();
+
+/** The client for background work, made when it is first needed. */
+export const jobsDb = (): PrismaClient => (global.prismaJobs ??= createClient(withConnections(process.env.DATABASE_URL, JOB_CONNECTIONS)));
 
 export default prisma;

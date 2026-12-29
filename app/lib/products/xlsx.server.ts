@@ -1,4 +1,6 @@
-import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { Readable } from "node:stream";
+import { crc32, createInflateRaw } from "node:zlib";
+import { strToU8, zipSync } from "fflate";
 
 /**
  * Excel workbooks (.xlsx), read and written without a spreadsheet engine:
@@ -8,14 +10,22 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
  * Reading gives the same rows of text a CSV file gives, so the import has
  * one path for both. Numbers come out as Excel holds them (a long barcode
  * stays whole), true/false as TRUE/FALSE, and a formula as its last result.
+ *
+ * The sheet is unpacked and read a piece at a time. Unpacked it can be many
+ * times the size of the file, and it is never held as a whole.
  */
 
-/** Largest unpacked size of one part. A packed file can claim to be small and unpack to gigabytes. */
+/** Largest unpacked size of one part. A packed file can claim to be small and unpack to gigabytes, so what really comes out is counted. */
 const MAX_PART_BYTES = 200 * 1024 * 1024;
+/** Largest single row, as XML. */
+const MAX_ROW_CHARS = 8 * 1024 * 1024;
 const MAX_COLUMNS = 600;
 
+/** The file can't be read; the message is for the person who uploaded it. */
+export class XlsxProblem extends Error {}
 export type XlsxRead = { ok: true; records: string[][]; sheet: string } | { ok: false; error: string };
 const NOT_EXCEL = "This Excel file could not be read. Save it again as an Excel workbook (.xlsx) or as “CSV UTF-8”, and upload that.";
+const TOO_LARGE = "This workbook is too large to read. Split it into smaller files.";
 
 const ENTITY: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 const text = (s: string) =>
@@ -24,7 +34,7 @@ const text = (s: string) =>
     .replace(/_x([0-9A-Fa-f]{4})_/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
 const attr = (tag: string, name: string) => new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(tag)?.[1];
 /** The words of a string item: its <t> parts joined, without phonetic guides. */
-const words = (xml: string) => [...xml.replace(/<rPh[\s>][\s\S]*?<\/rPh>/g, "").matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((m) => text(m[1])).join("");
+const words = (xml: string) => [...xml.replace(/<rPh[\s>][\s\S]*?<\/rPh>/g, "").matchAll(/<t(?:\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/t>)/g)].map((m) => text(m[1] ?? "")).join("");
 /** "C7" → 2 */
 function column(ref: string): number {
   let n = 0;
@@ -38,69 +48,182 @@ function number(v: string): string {
   return String(Number(n.toPrecision(15)));
 }
 
-/** The first visible sheet of a workbook, as rows of text. Row 1 of the sheet is records[0]; an empty sheet row is an empty row here, so row numbers stay true. */
-export function readXlsx(bytes: Uint8Array, maxRows: number): XlsxRead {
-  let parts: Record<string, Uint8Array>;
-  let tooBig = false;
-  try {
-    parts = unzipSync(bytes, {
-      filter: (f) => {
-        if (!/^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/i.test(f.name)) return false;
-        if (f.originalSize > MAX_PART_BYTES) { tooBig = true; return false; }
-        return true;
-      },
-    });
-  } catch {
-    return { ok: false, error: NOT_EXCEL };
+// --------------------------------------------------------------------------
+// The zip around it
+// --------------------------------------------------------------------------
+
+type Part = { method: number; packed: number; at: number; /** the checksum of what it unpacks to */ sum: number };
+
+/** The list of parts at the end of a zip file, by lower-case name. */
+function partsOf(zip: Buffer): Map<string, Part> {
+  // The list's own address is in the last record, which a comment of up to 65,535 bytes may follow.
+  let end = zip.length - 22;
+  while (end >= 0 && end > zip.length - 22 - 65_536 && zip.readUInt32LE(end) !== 0x06054b50) end--;
+  if (end < 0 || zip.readUInt32LE(end) !== 0x06054b50) throw new XlsxProblem(NOT_EXCEL);
+  const parts = new Map<string, Part>();
+  let at = zip.readUInt32LE(end + 16);
+  for (let n = zip.readUInt16LE(end + 10); n > 0; n--) {
+    if (zip.readUInt32LE(at) !== 0x02014b50) throw new XlsxProblem(NOT_EXCEL);
+    const name = zip.readUInt16LE(at + 28), extra = zip.readUInt16LE(at + 30), comment = zip.readUInt16LE(at + 32);
+    const part = { method: zip.readUInt16LE(at + 10), sum: zip.readUInt32LE(at + 16), packed: zip.readUInt32LE(at + 20), at: zip.readUInt32LE(at + 42) };
+    // Some programs write sizes in the long form (zip64) even for small files.
+    const unpacked = zip.readUInt32LE(at + 24);
+    for (let x = at + 46 + name; x + 4 <= at + 46 + name + extra; x += 4 + zip.readUInt16LE(x + 2)) {
+      if (zip.readUInt16LE(x) !== 1) continue;
+      let v = x + 4;
+      if (unpacked === 0xffffffff) v += 8;
+      if (part.packed === 0xffffffff) { part.packed = Number(zip.readBigUInt64LE(v)); v += 8; }
+      if (part.at === 0xffffffff) part.at = Number(zip.readBigUInt64LE(v));
+    }
+    parts.set(zip.toString("utf8", at + 46, at + 46 + name).toLowerCase(), part);
+    at += 46 + name + extra + comment;
   }
-  if (tooBig) return { ok: false, error: "This workbook is too large to read. Split it into smaller files." };
-  const part = (name: string) => { const k = Object.keys(parts).find((x) => x.toLowerCase() === name.toLowerCase()); return k ? strFromU8(parts[k]) : null; };
-  const workbook = part("xl/workbook.xml");
-  if (!workbook) return { ok: false, error: NOT_EXCEL };
+  return parts;
+}
+
+const PIECE = 64 * 1024;
+function* pieces(bytes: Buffer) { for (let i = 0; i < bytes.length; i += PIECE) yield bytes.subarray(i, i + PIECE); }
+
+/** The text of one part, a piece at a time. */
+async function* textOf(zip: Buffer, part: Part): AsyncGenerator<string> {
+  if (zip.readUInt32LE(part.at) !== 0x04034b50 || (part.method !== 0 && part.method !== 8)) throw new XlsxProblem(NOT_EXCEL);
+  const from = part.at + 30 + zip.readUInt16LE(part.at + 26) + zip.readUInt16LE(part.at + 28);
+  const packed = zip.subarray(from, from + part.packed);
+  const decoder = new TextDecoder("utf-8");
+  let size = 0, sum = 0;
+  const source: AsyncIterable<Buffer> | Iterable<Buffer> = part.method === 0 ? pieces(packed) : Readable.from(pieces(packed)).pipe(createInflateRaw({ chunkSize: PIECE }));
+  for await (const chunk of source) {
+    size += chunk.length;
+    if (size > MAX_PART_BYTES) throw new XlsxProblem(TOO_LARGE);
+    sum = crc32(chunk, sum);
+    yield decoder.decode(chunk, { stream: true });
+  }
+  // A damaged file can unpack without complaint, to something else than was packed.
+  if (sum !== part.sum) throw new XlsxProblem(NOT_EXCEL);
+}
+async function whole(zip: Buffer, part: Part): Promise<string> {
+  let all = "";
+  for await (const t of textOf(zip, part)) all += t;
+  return all;
+}
+
+/** Every <name …>…</name> (or empty <name …/>) of a text, in order, holding no more than the one being read. */
+async function* elements(source: AsyncIterable<string>, name: string): AsyncGenerator<{ tag: string; inner: string }> {
+  const open = new RegExp(`<${name}(?=[\\s/>])`, "g"), close = `</${name}>`;
+  let held = "";
+  for await (const piece of source) {
+    held += piece;
+    let at = 0;
+    for (;;) {
+      open.lastIndex = at;
+      const start = open.exec(held)?.index;
+      // Nothing more here, but the last few letters may be the start of the next one.
+      if (start === undefined) { at = Math.max(at, held.length - name.length - 1); break; }
+      const tagEnd = held.indexOf(">", start);
+      if (tagEnd < 0) { at = start; break; }
+      const tag = held.slice(start + name.length + 1, tagEnd);
+      if (tag.endsWith("/")) { yield { tag: tag.slice(0, -1), inner: "" }; at = tagEnd + 1; continue; }
+      const end = held.indexOf(close, tagEnd);
+      if (end < 0) { at = start; break; }
+      yield { tag, inner: held.slice(tagEnd + 1, end) };
+      at = end + close.length;
+    }
+    held = held.slice(at);
+    if (held.length > MAX_ROW_CHARS) throw new XlsxProblem(TOO_LARGE);
+  }
+}
+
+// --------------------------------------------------------------------------
+// Reading
+// --------------------------------------------------------------------------
+
+/** The cells of one row of the sheet. */
+function cellsOf(row: string, shared: string[]): string[] {
+  const cells: string[] = [];
+  let at = 0;
+  // An empty cell that only has a format is written <c r="B2" s="3"/>: it ends there, and must not run on into the next one.
+  for (const c of row.matchAll(/<c(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+    const tag = c[1] ?? "";
+    const ref = attr(tag, "r");
+    const i = ref ? column(ref) : at;
+    at = i + 1;
+    if (i < 0 || i >= MAX_COLUMNS) continue;
+    const type = attr(tag, "t") ?? "n";
+    const inner = c[2] ?? "";
+    const v = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/.exec(inner)?.[1];
+    let value = "";
+    if (type === "inlineStr") value = words(inner);
+    else if (v === undefined) value = "";
+    else if (type === "s") value = shared[Number(v)] ?? "";
+    else if (type === "b") value = v.trim() === "1" ? "TRUE" : "FALSE";
+    else if (type === "e") value = ""; // #N/A and the like
+    else if (type === "str") value = text(v);
+    else value = number(text(v).trim());
+    while (cells.length < i) cells.push("");
+    cells[i] = value;
+  }
+  return cells.length ? cells : [""];
+}
+
+/**
+ * The first visible sheet of a workbook: its name, and its rows as text, one
+ * at a time. The first row given is row 1 of the sheet; an empty sheet row is
+ * an empty row here, so row numbers stay true. Throws XlsxProblem.
+ */
+export async function openXlsx(bytes: Uint8Array, maxRows: number): Promise<{ sheet: string; rows: AsyncGenerator<string[]> }> {
+  const zip = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let parts: Map<string, Part>, workbook: string, rels: string;
+  try {
+    parts = partsOf(zip);
+    const book = parts.get("xl/workbook.xml"), links = parts.get("xl/_rels/workbook.xml.rels");
+    if (!book) throw new XlsxProblem(NOT_EXCEL);
+    workbook = await whole(zip, book);
+    rels = links ? await whole(zip, links) : "";
+  } catch (e) {
+    throw e instanceof XlsxProblem ? e : new XlsxProblem(NOT_EXCEL);
+  }
 
   // The first sheet that isn't hidden, and the file it lives in.
   const sheets = [...workbook.matchAll(/<sheet\s[^>]*>/g)].map((m) => ({ name: text(attr(m[0], "name") ?? ""), rid: attr(m[0], "r:id") ?? attr(m[0], "id") ?? "", hidden: /^(hidden|veryHidden)$/.test(attr(m[0], "state") ?? "") }));
   const chosen = sheets.find((s) => !s.hidden) ?? sheets[0];
-  const rels = part("xl/_rels/workbook.xml.rels") ?? "";
   const target = chosen && [...rels.matchAll(/<Relationship\s[^>]*>/g)].map((m) => m[0]).find((r) => attr(r, "Id") === chosen.rid);
   const path = target ? (attr(target, "Target") ?? "").replace(/^\/?(xl\/)?/, "xl/") : "xl/worksheets/sheet1.xml";
-  const sheet = part(path) ?? part("xl/worksheets/sheet1.xml");
-  if (!sheet) return { ok: false, error: NOT_EXCEL };
+  const sheet = parts.get(path.toLowerCase()) ?? parts.get("xl/worksheets/sheet1.xml");
+  if (!sheet) throw new XlsxProblem(NOT_EXCEL);
 
-  const shared = [...(part("xl/sharedStrings.xml") ?? "").matchAll(/<si(?:\s[^>]*)?>([\s\S]*?)<\/si>|<si\s*\/>/g)].map((m) => words(m[1] ?? ""));
-
-  const records: string[][] = [];
-  let next = 0;
-  for (const row of sheet.matchAll(/<row(\s[^>]*)?>([\s\S]*?)<\/row>|<row(\s[^>]*)?\/>/g)) {
-    const r = Number(attr(row[1] ?? row[3] ?? "", "r")) || next + 1;
-    if (r > maxRows + 1) return { ok: false, error: `The sheet has more than ${maxRows.toLocaleString("en-IN")} rows. Split it into smaller files.` };
-    next = r;
-    const cells: string[] = [];
-    let at = 0;
-    for (const c of (row[2] ?? "").matchAll(/<c(\s[^>]*)?(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-      const tag = c[1] ?? "";
-      const ref = attr(tag, "r");
-      const i = ref ? column(ref) : at;
-      at = i + 1;
-      if (i < 0 || i >= MAX_COLUMNS) continue;
-      const type = attr(tag, "t") ?? "n";
-      const inner = c[2] ?? "";
-      const v = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/.exec(inner)?.[1];
-      let value = "";
-      if (type === "inlineStr") value = words(inner);
-      else if (v === undefined) value = "";
-      else if (type === "s") value = shared[Number(v)] ?? "";
-      else if (type === "b") value = v.trim() === "1" ? "TRUE" : "FALSE";
-      else if (type === "e") value = ""; // #N/A and the like
-      else if (type === "str") value = text(v);
-      else value = number(text(v).trim());
-      while (cells.length < i) cells.push("");
-      cells[i] = value;
+  async function* rows(): AsyncGenerator<string[]> {
+    try {
+      const shared: string[] = [];
+      const strings = parts.get("xl/sharedstrings.xml");
+      if (strings) for await (const s of elements(textOf(zip, strings), "si")) shared.push(words(s.inner));
+      let done = 0;
+      for await (const row of elements(textOf(zip, sheet as Part), "row")) {
+        const r = Math.max(Number(attr(row.tag, "r")) || done + 1, done + 1);
+        if (r > maxRows + 1) throw new XlsxProblem(`The sheet has more than ${maxRows.toLocaleString("en-IN")} rows. Split it into smaller files.`);
+        while (done < r - 1) { done++; yield [""]; }
+        done++;
+        yield cellsOf(row.inner, shared);
+      }
+    } catch (e) {
+      // A damaged file shows itself only while it is unpacked.
+      const code = (e as { code?: unknown } | null)?.code;
+      throw (typeof code === "string" && code.startsWith("Z_")) || e instanceof RangeError ? new XlsxProblem(NOT_EXCEL) : e;
     }
-    while (records.length < r - 1) records.push([""]);
-    records[r - 1] = cells.length ? cells : [""];
   }
-  return { ok: true, records, sheet: chosen?.name ?? "" };
+  return { sheet: chosen?.name ?? "", rows: rows() };
+}
+
+/** A whole sheet at once, for small files and tests. */
+export async function readXlsx(bytes: Uint8Array, maxRows: number): Promise<XlsxRead> {
+  try {
+    const book = await openXlsx(bytes, maxRows);
+    const records: string[][] = [];
+    for await (const row of book.rows) records.push(row);
+    return { ok: true, records, sheet: book.sheet };
+  } catch (e) {
+    if (e instanceof XlsxProblem) return { ok: false, error: e.message };
+    throw e;
+  }
 }
 
 /** XML has no way to write most control characters, so they are left out (tab and line breaks stay). */

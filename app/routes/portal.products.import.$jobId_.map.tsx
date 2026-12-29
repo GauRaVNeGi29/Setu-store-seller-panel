@@ -82,6 +82,7 @@ export default function MapColumns() {
             {tr("Your file has {rows} and {columns} columns.", { rows: `${map.rows.toLocaleString("en-IN")} ${map.rows === 1 ? tr("row") : tr("rows")}`, columns: map.headers.length })}{" "}{tr("For each column, choose the product field it holds, or leave it at “Don't import”. The last column shows what will be imported from your first rows. Nothing is changed in the store here: after this the file is checked and you see every product before you import.")}
           </p>
           {map.filledFrom && <p className="vp-msg vp-msg--ok">{tr("Filled in from your saved matching “{filledFrom}”. Check it against the examples.", { filledFrom: map.filledFrom })}</p>}
+          {map.error && !a?.errors?.length && <p className="vp-msg vp-msg--error" role="alert">{map.error}</p>}
           {a?.errors && a.errors.length > 0 && <div className="vp-msg vp-msg--error" role="alert"><ul className="vp-map-list">{a.errors.map((e) => <li key={e}>{e}</li>)}</ul></div>}
 
           {map.presets.length > 0 && (

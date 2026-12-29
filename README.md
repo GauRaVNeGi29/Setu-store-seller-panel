@@ -36,7 +36,7 @@ Custom Shopify app that will give Setu Store's vendors a secure place to see the
 | Store settings (delivery time) | `app/routes/app.orders.tsx`, `app/lib/settings/`, `app/lib/vendors/shipping.ts` |
 | Recommendations on the storefront (see *Recommendations* below) | `app/lib/discovery/`, `app/routes/app.recommendations.*`, `api.events`, `proxy.recs`, `proxy.visitor`, `extensions/` |
 | Vendor products, step 1 of 7 (no pages yet): status rules, Shopify product layer, product index, product webhooks | `app/lib/products/`, `app/routes/webhooks.products.tsx` |
-| Tests (943): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list, CSV export, product form and CSV import, the team's product review | `tests/` |
+| Tests (968): order mapping, sync, passwords, sign-up, approval, reset, sessions, vendor isolation through the real pages, vendor status and delete, vendor products, the vendor's product list, CSV export, product form and CSV import, the team's product review | `tests/` |
 
 ## The app in Shopify admin
 
@@ -399,7 +399,22 @@ If the old app "Setu Store Discovery" is still installed, take its blocks and it
 - **`CLIENT_IP_HEADER`:** set it to the header the host fills in with the visitor's address (Fly.io: `fly-client-ip`). Check it after the first deployment: two people on different networks must show different addresses in the sign-in records, or one person's wrong passwords count against everyone.
 - **Health check:** `/healthz` (never touches the database).
 
-What runs by itself inside the server, so it must never sleep and there must be exactly one of it: the mail queue (every minute), the daily mails and the clearing of old records (sign-in tries after 90 days; ended sessions, used links and delivery ids after 30), and the order catch-up (20 seconds after a start and every 15 minutes: re-reads orders whose webhook was missed).
+- **Memory: 2 GB.** Everyday use takes 200 to 350 MB. The largest product import takes about 200 MB more, in a process of its own.
+
+### What an import may not do to the rest
+
+Product imports are the one heavy thing sellers can start. They are kept apart from everything else (`app/lib/products/import-queue.server.ts`):
+
+- The upload is written to the database in pieces of a megabyte while it arrives (`app/lib/files/multipart.server.ts`); the web server never holds the file.
+- The file is read by a **program of its own** (`import-reader.ts`, built into `build/import-reader/` by `npm run build`), piece by piece, with its own memory limit (`IMPORT_READER_MB`, 384 by default), two database connections and a lower priority. If a file brings it down, that import says so and nothing else notices.
+- **One file is read at a time**, the oldest first; the others wait their turn.
+- Checking and importing go on in the web server, but mostly wait for Shopify: three products at a time over *all* imports together, on three database connections of their own.
+- Imports **leave half of Shopify's request allowance free** (`productAdmin(shop, { givesWay: true })`), so orders, stock changes and pages are never refused because of one.
+- An import that was under way when the server stopped **carries on by itself** within a minute of the next start. Each job is held by one running copy of the app at a time (`leaseOwner`, `leaseUntil`), so two copies side by side during an update never do the same work twice.
+
+Notices from the vendors' stores (stock sync) are answered at once and worked on afterwards (`app/lib/sync/notices.server.ts`); what was not done when the server stopped is done after the next start.
+
+What runs by itself inside the server, so it must never sleep and there must be exactly one of it: the mail queue (every minute), the daily mails and the clearing of old records (sign-in tries after 90 days; ended sessions, used links and delivery ids after 30), the order catch-up (20 seconds after a start and every 15 minutes: re-reads orders whose webhook was missed), and unfinished imports and stock notices (5 seconds after a start; imports again every minute).
 
 Shopify shows an app only the orders of the last 60 days unless it also has `read_all_orders`. Orders older than that stay in the sellers' records and are never removed by *Resync all orders*.
 

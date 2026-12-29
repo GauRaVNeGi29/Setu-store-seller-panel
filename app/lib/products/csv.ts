@@ -101,25 +101,65 @@ export const csvHeader = () => BOM + EXPORT_COLUMNS.map((col) => cell(col, false
 /** A whole file from finished rows (tests and small exports; large exports stream line by line). */
 export const toCsv = (rows: CsvRow[]) => csvHeader() + rows.map(csvLine).join("");
 
-/** Reads CSV text into rows of cells. Quoted cells may hold commas, quotes ("") and line breaks. */
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [], cur = "", quoted = false;
-  const src = text.startsWith(BOM) ? text.slice(1) : text;
-  for (let i = 0; i < src.length; i++) {
-    const ch = src[i];
-    if (quoted) {
-      if (ch === '"') { if (src[i + 1] === '"') { cur += '"'; i++; } else quoted = false; }
-      else cur += ch;
-    } else if (ch === '"') quoted = true;
-    else if (ch === ",") { row.push(cur); cur = ""; }
-    else if (ch === "\n" || ch === "\r") {
-      if (ch === "\r" && src[i + 1] === "\n") i++;
-      row.push(cur); cur = "";
-      if (row.length > 1 || row[0] !== "") rows.push(row);
-      row = [];
-    } else cur += ch;
+/**
+ * Reads CSV text into rows of cells, piece by piece: `push` takes the next
+ * part of the text and gives back the rows that are complete, so a large file
+ * is never held as a whole. Quoted cells may hold commas, quotes ("") and
+ * line breaks. A blank line is not a row.
+ */
+export class CsvReader {
+  private row: string[] = [];
+  private cell = "";
+  private quoted = false;
+  private begun = false;
+  /** A quote or a carriage return at the end of a part: what it means depends on the character after it. */
+  private held = "";
+
+  push(part: string, last = false): string[][] {
+    let src = this.held + part;
+    this.held = "";
+    if (!this.begun && src) {
+      this.begun = true;
+      if (src.startsWith(BOM)) src = src.slice(1);
+    }
+    const rows: string[][] = [];
+    const special = /[",\r\n]/g;
+    let i = 0;
+    while (i < src.length) {
+      if (this.quoted) {
+        const q = src.indexOf('"', i);
+        if (q < 0) { this.cell += src.slice(i); break; }
+        if (q + 1 === src.length && !last) { this.cell += src.slice(i, q); this.held = '"'; break; }
+        if (src[q + 1] === '"') { this.cell += src.slice(i, q + 1); i = q + 2; }
+        else { this.cell += src.slice(i, q); this.quoted = false; i = q + 1; }
+        continue;
+      }
+      special.lastIndex = i;
+      const at = special.exec(src)?.index ?? src.length;
+      if (at > i) this.cell += src.slice(i, at);
+      if (at === src.length) break;
+      const ch = src[at];
+      i = at + 1;
+      if (ch === '"') this.quoted = true;
+      else if (ch === ",") { this.row.push(this.cell); this.cell = ""; }
+      else {
+        if (ch === "\r") {
+          if (i === src.length && !last) { this.held = "\r"; break; }
+          if (src[i] === "\n") i++;
+        }
+        this.row.push(this.cell); this.cell = "";
+        if (this.row.length > 1 || this.row[0] !== "") rows.push(this.row);
+        this.row = [];
+      }
+    }
+    if (last && (this.cell !== "" || this.row.length)) {
+      this.row.push(this.cell);
+      rows.push(this.row);
+      this.row = []; this.cell = "";
+    }
+    return rows;
   }
-  if (cur !== "" || row.length) { row.push(cur); rows.push(row); }
-  return rows;
 }
+
+/** Reads a whole CSV text at once. */
+export const parseCsv = (text: string): string[][] => new CsvReader().push(text, true);
