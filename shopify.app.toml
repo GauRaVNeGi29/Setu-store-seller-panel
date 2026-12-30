@@ -5,7 +5,9 @@
 client_id = "185145b192ded387f20a25d50419653a"
 name = "Setu Store Seller Panel"
 embedded = true
-application_url = "https://shopify.dev/apps/default-app-home"
+# The hosted development app (Fly.io). `npm run dev` puts the dev store on your
+# own computer instead, until `npx shopify app dev clean`.
+application_url = "https://setu-seller-panel.fly.dev"
 
 [access_scopes]
 # write_pixels + read_customer_events: switch the recommendations' tracking
@@ -52,7 +54,7 @@ subpath = "setu-seller"
 prefix = "apps"
 
 [auth]
-redirect_urls = [ "https://shopify.dev/apps/default-app-home/api/auth" ]
+redirect_urls = [ "https://setu-seller-panel.fly.dev/auth/callback" ]
 
 [build]
 include_config_on_deploy = true
