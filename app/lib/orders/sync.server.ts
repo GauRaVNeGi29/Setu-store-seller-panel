@@ -147,8 +147,23 @@ export async function removeOrder(db: PrismaClient, shop: string, orderId: bigin
   return count;
 }
 
+const underWay = new Map<string, Promise<unknown>>();
+/** The webhooks and the catch-up can ask for the same order at the same moment: the second waits for the first, then reads what is new. */
+async function oneAtATime<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const mine = (underWay.get(key) ?? Promise.resolve()).then(work, work);
+  underWay.set(key, mine);
+  try {
+    return await mine;
+  } finally {
+    if (underWay.get(key) === mine) underWay.delete(key);
+  }
+}
+
 /** Re-reads one order; removes it locally if Shopify no longer has it (and would show it if it did). */
-export async function syncOrder(db: PrismaClient, graphql: AdminGraphql, shop: string, orderGid: string, actor: string, now = new Date()) {
+export const syncOrder = (db: PrismaClient, graphql: AdminGraphql, shop: string, orderGid: string, actor: string, now = new Date()) =>
+  oneAtATime(`${shop}|${orderGid}`, () => readOrder(db, graphql, shop, orderGid, actor, now));
+
+async function readOrder(db: PrismaClient, graphql: AdminGraphql, shop: string, orderGid: string, actor: string, now: Date) {
   const order = await fetchOrder(graphql, orderGid);
   if (!order) {
     const id = gidToId(orderGid);

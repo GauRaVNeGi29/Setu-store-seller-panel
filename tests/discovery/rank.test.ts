@@ -7,7 +7,7 @@
  * These tests keep the switch working for the day it is turned back on.
  */
 import { describe, expect, it } from "vitest";
-import { buildIndex as build, hash01, slug, tokenise, type CatalogueIndex, type PopularityRow, type ProductRow } from "../../app/lib/discovery/reco/catalogue";
+import { buildIndex as build, hash01, hashAfter, slug, tokenise, type CatalogueIndex, type PopularityRow, type ProductRow } from "../../app/lib/discovery/reco/catalogue";
 import { buildProfile, type EventRow } from "../../app/lib/discovery/reco/profile";
 import { DEFAULT_SECTIONS, recommend as engine, sellerLimit, sellerSpread, similarity, type Context, type Reco, type Result, type SectionKey } from "../../app/lib/discovery/reco/rank";
 import { DAY, SPREAD_INDEX as INDEX, MINUTE, NOW, POPULARITY, ROWS, addToCart, checkout, event, product as plain, removeFromCart, search, silverEarringsVisit, view } from "./fixtures/catalogue";
@@ -48,6 +48,11 @@ describe("building blocks", () => {
     expect(slug("  Pyramid and Precious ")).toBe("pyramid-and-precious");
     expect(tokenise("Turquoise Stud Earrings 925 Sterling Silver for Women")).toEqual(["turquoise", "stud", "earring", "925", "sterling", "silver"]);
     expect(tokenise("Glass Décor")).toEqual(["glass", "decor"]);
+  });
+
+  it("draws the same number when the beginning of the text is read only once", () => {
+    const draw = hashAfter("visitor|20817|");
+    for (const id of ["1", "10040", "", "é"]) expect(draw(id)).toBe(hash01(`visitor|20817|${id}`));
   });
 
   it("gives every text a steady number between 0 and 1", () => {

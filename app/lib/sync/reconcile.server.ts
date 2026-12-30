@@ -16,6 +16,9 @@ import { liveSetuWriter } from "./writer.server";
  *    nothing, and the team is mailed (once a day per vendor);
  *  - a pair whose vendor variant is missing from the catalogue is skipped and
  *    counted, never zeroed;
+ *  - reading two large catalogues takes a while. An item whose stock changed in
+ *    the meantime is left alone: the live update (realtime.server.ts) has the
+ *    newer number, and this run would put the old one back;
  *  - only a real difference becomes a change row;
  *  - the cap: when more than CAP_SHARE of the pairs differ, something is off.
  *    A dry run records them all and flags the run; a live run stops before
@@ -108,6 +111,8 @@ export async function reconcileVendor(
   const vendorBy = new Map(fromVendor.variants.map((v) => [v.variantId, v]));
   const setuBy = new Map(fromSetu.map((v) => [v.variantId, v]));
 
+  const during = await changedSince(db, shop, app.vendorDomain, run.at);
+
   const wanted: { title: string; sku: string | null; setuInventoryItemId: bigint; oldQty: number; newQty: number }[] = [];
   let missing = 0;
   let checked = 0;
@@ -122,7 +127,7 @@ export async function reconcileVendor(
     checked += 1;
     const oldQty = s.available ?? 0;
     const newQty = Math.max(v.available - app.safetyBuffer, 0);
-    if (newQty !== oldQty) {
+    if (newQty !== oldQty && !during.has(pair.vendorInventoryItemId)) {
       wanted.push({ title: pair.setuTitle, sku: pair.setuSku ?? pair.vendorSku, setuInventoryItemId: pair.setuInventoryItemId, oldQty, newQty });
     }
   }
@@ -165,6 +170,15 @@ export async function reconcileVendor(
   }
 
   return { vendorId, vendorName: name, ran: true, runId: run.id, checked, changes: wanted.length, missing, capTriggered, error: error ?? undefined };
+}
+
+/** The vendor's items a stock notice came in for since `at` (and the few seconds before, to be on the safe side). */
+async function changedSince(db: PrismaClient, shop: string, vendorDomain: string, at: Date): Promise<Set<bigint>> {
+  const notices = await db.syncWebhookEvent.findMany({
+    where: { shop, vendorDomain, itemId: { not: null }, receivedAt: { gte: new Date(at.getTime() - 5000) } },
+    select: { itemId: true },
+  });
+  return new Set(notices.map((n) => n.itemId as bigint));
 }
 
 /** One pass over every connected vendor. Vendors never block each other. */

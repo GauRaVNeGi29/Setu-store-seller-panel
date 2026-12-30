@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { AdminGraphql } from "../orders/sync.server";
+import { shopAdmin } from "../shopify-admin.server";
 import type { SetuWriter } from "./reconcile.server";
 
 /**
@@ -38,12 +39,26 @@ export async function primaryLocationId(graphql: AdminGraphql): Promise<string> 
   return id;
 }
 
+/** A store's main location as good as never changes, so a burst of stock changes, or an import of thousands of products, asks for it once. */
+const LOCATION_KEPT_MS = 10 * 60 * 1000;
+const locations = new Map<string, { id: string; until: number }>();
+/** Test hook. */
+export const forgetLocations = () => locations.clear();
+
+export async function knownLocation(shop: string, graphql: AdminGraphql): Promise<string> {
+  const known = locations.get(shop);
+  if (known && known.until > Date.now()) return known.id;
+  const id = await primaryLocationId(graphql);
+  locations.set(shop, { id, until: Date.now() + LOCATION_KEPT_MS });
+  return id;
+}
+
 /** The real writer. `graphql` speaks to Setu Store (injectable for tests). */
 export function makeSetuWriter(adminFor: (shop: string) => Promise<AdminGraphql>): SetuWriter {
   return async (shop, changes) => {
     try {
       const graphql = await adminFor(shop);
-      const locationId = await primaryLocationId(graphql);
+      const locationId = await knownLocation(shop, graphql);
       const problems: string[] = [];
       for (let i = 0; i < changes.length; i += BATCH) {
         const batch = changes.slice(i, i + BATCH);
@@ -76,18 +91,15 @@ export function makeSetuWriter(adminFor: (shop: string) => Promise<AdminGraphql>
         // not a fault, just this run's turn being over for that item.
         if (errs.length) problems.push(errs.map((e) => e.message).join("; "));
       }
-      return problems.length ? { ok: false, error: problems.join(" / ") } : { ok: true };
+      if (problems.length) {
+        locations.delete(shop); // in case the location is what was wrong
+        return { ok: false, error: problems.join(" / ") };
+      }
+      return { ok: true };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
   };
 }
 
-/** Setu Store's Admin API through the portal app's own offline session. */
-export async function setuAdmin(shop: string): Promise<AdminGraphql> {
-  const { unauthenticated } = await import("../../shopify.server");
-  const { admin } = await unauthenticated.admin(shop);
-  return admin.graphql as unknown as AdminGraphql;
-}
-
-export const liveSetuWriter: SetuWriter = (shop, changes) => makeSetuWriter(setuAdmin)(shop, changes);
+export const liveSetuWriter: SetuWriter = makeSetuWriter((shop) => shopAdmin(shop));

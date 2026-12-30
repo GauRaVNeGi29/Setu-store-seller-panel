@@ -1,5 +1,6 @@
 import type { PrismaClient, VendorSyncApp } from "@prisma/client";
 import type { AdminGraphql } from "../orders/sync.server";
+import { shopAdmin } from "../shopify-admin.server";
 import type { CatalogVariant } from "./match";
 import { vendorAccessToken } from "./tokens.server";
 import type { Fetcher } from "./oauth.server";
@@ -82,13 +83,10 @@ export const SYNC_API_VERSION = "2026-10";
 
 /** Setu Store's variants for one vendor name, via the portal app's own session. */
 export async function setuCatalog(shop: string, vendorName: string): Promise<CatalogVariant[]> {
-  // Imported lazily: shopify.server needs the app's env at import time, which
-  // tests that never touch Setu Store's side don't have.
-  const { unauthenticated } = await import("../../shopify.server");
-  const { admin } = await unauthenticated.admin(shop);
+  const graphql = await shopAdmin(shop);
   // Quotes in the vendor name would break out of the filter; drop them.
   const safe = vendorName.replace(/["']/g, "");
-  return pullCatalog(admin.graphql as unknown as AdminGraphql, `vendor:'${safe}'`);
+  return pullCatalog(graphql, `vendor:'${safe}'`);
 }
 
 /**

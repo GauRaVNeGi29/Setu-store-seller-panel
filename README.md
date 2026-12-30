@@ -412,9 +412,18 @@ Product imports are the one heavy thing sellers can start. They are kept apart f
 - Imports **leave half of Shopify's request allowance free** (`productAdmin(shop, { givesWay: true })`), so orders, stock changes and pages are never refused because of one.
 - An import that was under way when the server stopped **carries on by itself** within a minute of the next start. Each job is held by one running copy of the app at a time (`leaseOwner`, `leaseUntil`), so two copies side by side during an update never do the same work twice.
 
+### When it gets busy
+
+One process does everything, so what can wait must not stand in front of what can't:
+
+- **Visitors take turns** (`server/app.mjs`): six recommendation rows and three batches of visitor events are worked on at a time, the others wait outside. A row that would come too late is answered with "nothing": the page then keeps the block's fallback collection (chosen in the theme editor), or hides the row if there is none. Orders, stock, mails and the sellers' pages never wait behind visitors.
+- **Shopify's "Throttled" is not a failure.** Everything the app asks for by itself goes through `shopAdmin(shop)` (`app/lib/shopify-admin.server.ts`), which waits until there is room again and asks once more.
+- **Orders** are read three at a time, one order never twice at once. An order whose webhook was answered just before the server died is found right after the next start.
+- **The full stock check never undoes a live change.** Reading two large catalogues takes a while; an item whose stock changed in the meantime is left to the live update.
+
 Notices from the vendors' stores (stock sync) are answered at once and worked on afterwards (`app/lib/sync/notices.server.ts`); what was not done when the server stopped is done after the next start.
 
-What runs by itself inside the server, so it must never sleep and there must be exactly one of it: the mail queue (every minute), the daily mails and the clearing of old records (sign-in tries after 90 days; ended sessions, used links and delivery ids after 30), the order catch-up (20 seconds after a start and every 15 minutes: re-reads orders whose webhook was missed), and unfinished imports and stock notices (5 seconds after a start; imports again every minute).
+What runs by itself inside the server, so it must never sleep and there must be exactly one of it: the mail queue (every minute), the daily mails and the clearing of old records (sign-in tries after 90 days; ended sessions, used links and delivery ids after 30), the order catch-up (10 seconds and 3 minutes after a start, then every 15 minutes: re-reads orders whose webhook was missed), and unfinished imports and stock notices (5 seconds after a start; imports again every minute).
 
 Shopify shows an app only the orders of the last 60 days unless it also has `read_all_orders`. Orders older than that stay in the sellers' records and are never removed by *Resync all orders*.
 

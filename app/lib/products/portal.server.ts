@@ -4,6 +4,7 @@ import { MARKET_STATUSES, isMarketStatus, type MarketStatus } from "./rules";
 import { csvHeader, csvLine, productRows } from "./csv";
 import { fillIndex } from "./index.server";
 import { readProduct } from "./shopify.server";
+import { shopAdmin } from "../shopify-admin.server";
 import { tr } from "../i18n/t";
 
 /**
@@ -92,10 +93,7 @@ export async function listMyProducts(db: PrismaClient, scope: ProductScope, quer
 // --------------------------------------------------------------------------
 
 /** The shop's Admin API, from the app's stored offline session. Tests put a fake in its place. */
-let adminFor = async (shop: string): Promise<AdminGraphql> => {
-  const { unauthenticated } = await import("../../shopify.server");
-  return (await unauthenticated.admin(shop)).admin.graphql as unknown as AdminGraphql;
-};
+let adminFor = (shop: string): Promise<AdminGraphql> => shopAdmin(shop);
 const realAdminFor = adminFor;
 let renewMs = 2 * 60 * 1000;
 export const configureProductAdmin = (f: ((shop: string) => Promise<AdminGraphql>) | null, o: { renewMs?: number } = {}) => {
