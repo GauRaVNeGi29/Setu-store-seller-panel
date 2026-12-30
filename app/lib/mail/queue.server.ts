@@ -100,8 +100,9 @@ export async function deliverDue(
   db: PrismaClient, env: Env = process.env, now = new Date(), fetcher: typeof fetch = fetch, only?: string,
 ): Promise<{ sent: number; logged: number; failed: number; later: number }> {
   const out = { sent: 0, logged: 0, failed: 0, later: 0 };
-  // A mail left in "sending" by a process that stopped is picked up again after ten minutes.
-  await db.mailMessage.updateMany({ where: { status: "sending", updatedAt: { lt: new Date(now.getTime() - 10 * 60000) } }, data: { status: "queued" } });
+  // A mail left in "sending" by a process that stopped is picked up again after two minutes (handing one over takes
+  // 15 seconds at most). If it had gone out after all, the mail service knows it by its id and doesn't send it twice.
+  await db.mailMessage.updateMany({ where: { status: "sending", updatedAt: { lt: new Date(now.getTime() - 2 * 60000) } }, data: { status: "queued" } });
   const due = await db.mailMessage.findMany({ where: { status: "queued", nextAttemptAt: { lte: now }, ...(only ? { id: only } : {}) }, orderBy: { createdAt: "asc" }, take: BATCH });
   // Each shop sends with its own settings (Mail → Settings in the app), read once per run.
   const settings = new Map<string, Env>();

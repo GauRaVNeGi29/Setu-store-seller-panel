@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { mailStoreCopyFailed } from "../mail/notify.server";
+import { shopAdmin } from "../shopify-admin.server";
 import { friendly, syncListing, type ListingResult } from "./listing.server";
 
 /**
@@ -31,8 +32,7 @@ async function update(db: PrismaClient, shop: string, vendorId: string): Promise
   if (process.env.STORE_LISTING_SYNC === "off") return { ok: false, error: "Store listing updates are switched off (STORE_LISTING_SYNC=off)." };
   let graphql;
   try {
-    const { unauthenticated } = await import("../../shopify.server");
-    ({ admin: { graphql } } = await unauthenticated.admin(shop));
+    graphql = await shopAdmin(shop);
   } catch (e) {
     const error = friendly(e);
     await db.vendor.updateMany({ where: { id: vendorId, shop }, data: { storeSyncError: error } });

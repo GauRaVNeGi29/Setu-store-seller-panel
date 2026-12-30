@@ -12,6 +12,10 @@ import { call, syncOrder, type AdminGraphql } from "./sync.server";
  * It asks Shopify only for the ids of recently changed orders and when they
  * changed, and re-reads those that differ from what is stored, the same way a
  * webhook does: sellers are mailed about a new order they missed, once.
+ *
+ * Right after a start it leaves nothing out, not even a change of seconds ago:
+ * whoever was in line when the app stopped is in nobody's memory any more. It
+ * looks twice then, because Shopify lists a change only some moments later.
  */
 
 const MINUTE = 60 * 1000;
@@ -20,8 +24,10 @@ export const CATCH_UP_EVERY_MS = 15 * MINUTE;
 /** After a start the app may have been away for a while, so it looks further back. */
 export const FIRST_LOOK_DAYS = 14;
 export const LOOK_DAYS = 2;
-/** A change this fresh is the webhook's to deal with. */
+/** While the app is running, a change this fresh is the webhook's to deal with. */
 const SETTLE_MS = 2 * MINUTE;
+/** When it looks after a start. */
+const FIRST_LOOKS_MS = [10 * 1000, 3 * MINUTE];
 
 export const CHANGED_ORDERS_QUERY = `#graphql
   query SetuChangedOrders($query: String!, $cursor: String) {
@@ -36,13 +42,13 @@ type Changed = { orders: { pageInfo: { hasNextPage: boolean; endCursor: string |
 /** Orders read here that left nothing to store (no items), with the change they were read at: not read again until they change. */
 const settled = new Map<string, string>();
 
-export async function catchUpOrders(db: PrismaClient, graphql: AdminGraphql, shop: string, days = LOOK_DAYS, now = new Date()) {
+export async function catchUpOrders(db: PrismaClient, graphql: AdminGraphql, shop: string, days = LOOK_DAYS, now = new Date(), settleMs = SETTLE_MS) {
   const since = new Date(now.getTime() - days * DAY).toISOString();
   const out = { checked: 0, read: 0, failed: 0 };
   let cursor: string | null = null;
   do {
     const data: Changed = await call<Changed>(graphql, CHANGED_ORDERS_QUERY, { query: `updated_at:>='${since}'`, cursor });
-    const nodes = data.orders.nodes.filter((o) => new Date(o.updatedAt).getTime() <= now.getTime() - SETTLE_MS);
+    const nodes = data.orders.nodes.filter((o) => new Date(o.updatedAt).getTime() <= now.getTime() - settleMs);
     const stored = new Map((await db.vendorOrderLine.findMany({
       where: { shop, orderId: { in: nodes.map((o) => gidToId(o.id)) } }, distinct: ["orderId"], select: { orderId: true, orderUpdatedAt: true },
     })).map((l) => [l.orderId, l.orderUpdatedAt.getTime()]));
@@ -74,7 +80,7 @@ export function startOrderClock(db: PrismaClient, env: Record<string, string | u
   if (!shop || !isAllowedShop(shop, env)) return;
   let days = FIRST_LOOK_DAYS;
   let busy = false;
-  const tick = async () => {
+  const tick = async (settleMs?: number) => {
     if (busy) return;
     busy = true;
     try {
@@ -82,7 +88,7 @@ export function startOrderClock(db: PrismaClient, env: Record<string, string | u
       const ready = (await db.session.count({ where: { shop } })) && (await db.syncState.findUnique({ where: { shop } }))?.lastFullSyncAt;
       if (!ready) return;
       const { productAdmin } = await import("../products/portal.server");
-      await catchUpOrders(db, await productAdmin(shop), shop, days);
+      await catchUpOrders(db, await productAdmin(shop), shop, days, new Date(), settleMs);
       days = LOOK_DAYS;
     } catch (e) {
       console.error("[vendor-portal] catching up on orders failed:", e);
@@ -90,7 +96,8 @@ export function startOrderClock(db: PrismaClient, env: Record<string, string | u
       busy = false;
     }
   };
-  clock = setInterval(tick, CATCH_UP_EVERY_MS);
+  clock = setInterval(() => tick(), CATCH_UP_EVERY_MS);
   clock.unref?.();
-  setTimeout(tick, 20 * 1000).unref?.();
+  // The clocks of Shopify and this server may differ a little: "nothing is too fresh" includes a change stamped a minute ahead.
+  for (const ms of FIRST_LOOKS_MS) setTimeout(() => tick(-MINUTE), ms).unref?.();
 }

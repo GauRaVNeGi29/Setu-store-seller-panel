@@ -146,6 +146,21 @@ describe("live mode (stage 4 preview)", () => {
     expect(run.changes[0].applied).toBe(true);
   });
 
+  it("leaves an item alone whose stock changed while the catalogues were being read: the live update has the newer number", async () => {
+    const [sold, other, earlier] = [pair(50, 35, "Sold while reading"), pair(8, 2, "Other"), pair(9, 3, "Changed an hour ago")];
+    const vendor = await vendorWith({ dryRun: false, buffer: 0, pairs: [sold, other, earlier] });
+    const notice = (p: typeof sold, receivedAt: Date) => db.syncWebhookEvent.create({ data: { id: `during-${p.vendor.inventoryItemId}`, shop, vendorDomain: "wearzing-reconcile-test.myshopify.com", topic: "inventory_levels/update", itemId: p.vendor.inventoryItemId, receivedAt } });
+    await db.syncWebhookEvent.deleteMany({ where: { shop } });
+    await notice(earlier, new Date(Date.now() - 3600_000));
+    const written: bigint[] = [];
+    const d = deps([sold, other, earlier].map((p) => p.vendor), [sold, other, earlier].map((p) => p.setu), async (_s, changes) => { written.push(...changes.map((c) => c.inventoryItemId)); return { ok: true }; });
+    // The seller sold 15 after their catalogue was read here; the live update has already put 35 on Setu Store.
+    const slow = { ...d, pullSetu: async (...a: Parameters<typeof d.pullSetu>) => { await notice(sold, new Date()); return d.pullSetu(...a); } };
+    expect(await reconcileVendor(db, shop, vendor.id, "schedule", slow)).toMatchObject({ checked: 3, changes: 2 });
+    expect(written).toEqual([other.setu.inventoryItemId, earlier.setu.inventoryItemId]);
+    await db.syncWebhookEvent.deleteMany({ where: { shop } });
+  });
+
   it("a live run above the cap writes nothing", async () => {
     const pairs = Array.from({ length: CAP_MIN_PAIRS }, (_, i) => pair(10, 0, `Ring ${i}`));
     let wrote = 0;

@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { mailProductsWaiting } from "../mail/notify.server";
 import type { AdminGraphql } from "../orders/sync.server";
-import { primaryLocationId } from "../sync/writer.server";
+import { knownLocation } from "../sync/writer.server";
 import { canEdit, type Me as TeamMe } from "../vendors/team.server";
 import { changedFields, contentApproved, fingerprint, needsReview } from "./content.server";
 import { WEIGHT_UNITS, formFromContent, variantKey, type FormMedia, type FormVariant, type ProductForm } from "./form";
@@ -452,7 +452,7 @@ export async function saveMyProduct(
 
   let saved: Awaited<ReturnType<typeof saveProduct>>;
   try {
-    const locationId = applied.stockTouched.size ? await primaryLocationId(graphql) : null;
+    const locationId = applied.stockTouched.size ? await knownLocation(me.shop, graphql) : null;
     saved = await saveProduct(graphql, toWrite, {
       id: row.shopifyProductId, customId: row.shopifyProductId === null ? row.id : null, vendor: me.vendor.vendorName, status: shopifyStatus, locationId, writeQuantities: applied.stockTouched.size > 0,
     });

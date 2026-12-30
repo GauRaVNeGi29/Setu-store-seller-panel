@@ -229,12 +229,25 @@ export function freshness(product: IndexedProduct, now: number): number {
 
 /** A steady pseudo-random number from 0 to 1 for a text: the same text always gives the same number. */
 export function hash01(text: string): number {
-  let h = 0x811c9dc5;
+  return mixed(stirred(0x811c9dc5, text));
+}
+
+/** `hash01` for many texts that begin the same way: hashAfter("a|")("b") is hash01("a|b"), without reading "a|" each time. */
+export function hashAfter(start: string): (rest: string) => number {
+  const begun = stirred(0x811c9dc5, start);
+  return (rest) => mixed(stirred(begun, rest));
+}
+
+function stirred(h: number, text: string): number {
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);
     h = Math.imul(h, 0x01000193);
   }
-  // Final mixing, so that texts differing in one character land far apart.
+  return h;
+}
+
+/** Final mixing, so that texts differing in one character land far apart. */
+function mixed(h: number): number {
   h ^= h >>> 16;
   h = Math.imul(h, 0x85ebca6b);
   h ^= h >>> 13;

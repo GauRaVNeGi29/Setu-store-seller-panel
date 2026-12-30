@@ -2,6 +2,7 @@ import type { PrismaClient, VendorSyncApp } from "@prisma/client";
 import type { Fetcher } from "./oauth.server";
 import { vendorAccessToken } from "./tokens.server";
 import { SYNC_API_VERSION } from "./catalog.server";
+import { shopAdmin } from "../shopify-admin.server";
 import type { SetuWriter } from "./reconcile.server";
 import { liveSetuWriter } from "./writer.server";
 import { runMatching } from "./matching.server";
@@ -125,9 +126,8 @@ const realDeps = (): RealtimeDeps => ({
     return { ok: true, available: item.tracked ? (item.variant?.inventoryQuantity ?? null) : null };
   },
   readSetuQty: async (shop, variantId) => {
-    const { unauthenticated } = await import("../../shopify.server");
-    const { admin } = await unauthenticated.admin(shop);
-    const res = await admin.graphql(
+    const graphql = await shopAdmin(shop);
+    const res = await graphql(
       `#graphql
         query SetuSyncOwnQty($id: ID!) {
           productVariant(id: $id) { inventoryQuantity }

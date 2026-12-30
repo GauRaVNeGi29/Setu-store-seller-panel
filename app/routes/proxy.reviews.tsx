@@ -7,6 +7,7 @@ import { gidToId } from "../lib/orders/map";
 import { buyerState, eligibleOrder, publicReviews, submitReview } from "../lib/reviews/reviews.server";
 import { reviewSort } from "../lib/reviews/rules";
 import { productCards } from "../lib/reviews/products.server";
+import { patient } from "../lib/shopify-admin.server";
 import { updateStoreListing } from "../lib/storefront/update.server";
 
 /**
@@ -62,7 +63,7 @@ async function context(request: Request) {
   if (!session || !isAllowedShop(session.shop)) throw json({ ok: false, error: "Reviews aren't available right now." }, 404);
   const url = new URL(request.url);
   const id = url.searchParams.get("logged_in_customer_id") ?? "";
-  return { shop: session.shop, graphql: (admin?.graphql ?? null) as AdminGraphql | null, url, customerId: /^\d{1,19}$/.test(id) ? BigInt(id) : null };
+  return { shop: session.shop, graphql: admin ? patient(admin.graphql as unknown as AdminGraphql, 5000) : null, url, customerId: /^\d{1,19}$/.test(id) ? BigInt(id) : null };
 }
 
 /** The seller behind a store entry handle (what the theme knows the seller by). */

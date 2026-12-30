@@ -15,7 +15,7 @@
  * the same lists, so every rule can be tested.
  */
 import { describeText, OTHER } from "../catalogue/normalise";
-import { freshness, hash01, tokenise, wordMatch, type CatalogueIndex, type IndexedProduct } from "./catalogue";
+import { freshness, hash01, hashAfter, tokenise, wordMatch, type CatalogueIndex, type IndexedProduct } from "./catalogue";
 import {
   ATTRIBUTE_MAX_SHARE,
   CAROUSEL_SIZE,
@@ -146,6 +146,84 @@ const PAIRS: Record<string, [string, number][]> = {
 
 type Cand = { p: IndexedProduct; score: number; source: Source; reason: string };
 
+/** Candidates, best first. */
+type Stream = Iterable<Cand> & { readonly length: number };
+
+/**
+ * Candidates best first (equal ones by id), put in order only as far as
+ * someone looks. A row shows a dozen of thousands of products, so sorting them
+ * all, and writing the reason for each, was most of the work of answering a
+ * visitor. This is a heap: finding the next best takes a few steps.
+ */
+class Ranked implements Iterable<Cand> {
+  readonly length: number;
+  private readonly found: Cand[] = [];
+  /** Places in `pool`, and what each product scores. */
+  private readonly heap: number[] = [];
+  private readonly scores: Float64Array;
+
+  /** `score`: undefined leaves the product out. `make`: the candidate, asked for only when its turn comes. */
+  constructor(
+    private readonly pool: IndexedProduct[],
+    score: (p: IndexedProduct) => number | undefined,
+    private readonly make: (p: IndexedProduct, score: number) => Cand,
+  ) {
+    this.scores = new Float64Array(pool.length);
+    for (let i = 0; i < pool.length; i++) {
+      const s = score(pool[i]);
+      if (s === undefined) continue;
+      this.scores[i] = s;
+      this.heap.push(i);
+    }
+    this.length = this.heap.length;
+    for (let i = (this.heap.length >> 1) - 1; i >= 0; i--) this.sink(i);
+  }
+
+  private before(a: number, b: number): boolean {
+    const d = this.scores[a] - this.scores[b];
+    return d !== 0 ? d > 0 : this.pool[a].id.localeCompare(this.pool[b].id) < 0;
+  }
+
+  private sink(at: number): void {
+    const { heap } = this;
+    const moving = heap[at];
+    for (;;) {
+      let child = 2 * at + 1;
+      if (child >= heap.length) break;
+      if (child + 1 < heap.length && this.before(heap[child + 1], heap[child])) child++;
+      if (!this.before(heap[child], moving)) break;
+      heap[at] = heap[child];
+      at = child;
+    }
+    heap[at] = moving;
+  }
+
+  *[Symbol.iterator](): Iterator<Cand> {
+    for (let n = 0; ; n++) {
+      if (n === this.found.length) {
+        if (this.heap.length === 0) return;
+        const best = this.heap[0];
+        const last = this.heap.pop()!;
+        if (this.heap.length) {
+          this.heap[0] = last;
+          this.sink(0);
+        }
+        this.found.push(this.make(this.pool[best], this.scores[best]));
+      }
+      yield this.found[n];
+    }
+  }
+}
+
+/** One stream after the other. */
+const chained = (first: Stream, second: Stream): Stream => ({
+  length: first.length + second.length,
+  *[Symbol.iterator]() {
+    yield* first;
+    yield* second;
+  },
+});
+
 const short = (title: string) => (title.length > 48 ? `${title.slice(0, 45).trimEnd()}…` : title);
 
 /** Share of the smaller list that is also in the other: 1 when one contains the other, 0 when either is empty. */
@@ -243,7 +321,7 @@ class Picker {
   }
 
   /** Takes the first candidate of `stream` that fits. False when none does. */
-  take(stream: Cand[], level = 0): boolean {
+  take(stream: Stream, level = 0): boolean {
     if (this.full) return false;
     for (const c of stream) {
       if (!this.fits(c, level)) continue;
@@ -264,7 +342,7 @@ class Picker {
     return true;
   }
 
-  finish(...streams: Cand[][]): Cand[] {
+  finish(...streams: Stream[]): Cand[] {
     for (const stream of streams) while (this.take(stream));
     for (const level of [1, 2, 3]) {
       for (const stream of streams) while (this.items.length < Math.min(MIN_LIST_SIZE, this.size) && this.take(stream, level));
@@ -282,6 +360,8 @@ type State = {
   /** Seller spreading is on: limits per seller, sellers taking turns. */
   spread: boolean;
   seed: string;
+  /** This visitor's draw for a product today, 0 to 1: hash01 of the seed and the product's id. */
+  draw: (id: string) => number;
   /** Never shown: in the cart, bought, just removed, ignored, already on the page, the product being viewed. */
   hard: Set<string>;
   viewed: Set<string>;
@@ -292,35 +372,34 @@ type State = {
   known: Record<"material" | "stone" | "style", boolean>;
 };
 
-function personalScore(S: State, p: IndexedProduct): { score: number; affinity: number; matches: string[] } {
-  const type = S.aff("type", p.type);
-  const category = S.aff("category", p.category);
-  const categoryType = 0.4 * category + 0.6 * type;
-
-  const material = S.best("material", p.materials);
-  const stone = S.best("stone", p.stones);
-  const style = S.best("style", p.styles);
+function personalScore(S: State, p: IndexedProduct): { score: number; affinity: number } {
+  const categoryType = 0.4 * S.aff("category", p.category) + 0.6 * S.aff("type", p.type);
   // Averaged over the dimensions this visitor has shown any taste in, so that
   // someone with no interest in stones is not marked down for it.
   const tastes = Number(S.known.material) + Number(S.known.stone) + Number(S.known.style);
-  const materialStyle = tastes ? (material + stone + style) / tastes : 0;
-
+  const materialStyle = tastes ? (S.best("material", p.materials) + S.best("stone", p.stones) + S.best("style", p.styles)) / tastes : 0;
   const seller = S.aff("seller", p.vendor);
-  const band = S.aff("price_band", p.band);
 
   // A matching price band alone says too little to call a product a personal pick.
   const core = SCORE_WEIGHTS.categoryType * categoryType + SCORE_WEIGHTS.materialStyle * materialStyle + SCORE_WEIGHTS.seller * seller;
-  const affinity = core > 0 ? core + SCORE_WEIGHTS.priceBand * band : 0;
+  const affinity = core > 0 ? core + SCORE_WEIGHTS.priceBand * S.aff("price_band", p.band) : 0;
   const score = affinity + SCORE_WEIGHTS.popularity * p.popularity + SCORE_WEIGHTS.freshness * freshness(p, S.ctx.now);
+  return { score, affinity };
+}
 
+/** What a product has that this visitor likes, the strongest first, at most three: the reason on the team's preview page. */
+function matchesOf(S: State, p: IndexedProduct): string[] {
+  const type = S.aff("type", p.type);
+  const category = S.aff("category", p.category);
+  const seller = S.aff("seller", p.vendor);
   const strongest = (dim: Dim, values: string[]) => values.find((v) => S.aff(dim, v) > 0 && S.aff(dim, v) === S.best(dim, values));
-  const matches = (
+  return (
     [
       [type * 0.6, type > 0 ? p.type : null],
       [category * 0.4, type === 0 && category > 0 ? p.category : null],
-      [material * 0.5, strongest("material", p.materials)],
-      [stone * 0.5, strongest("stone", p.stones)],
-      [style * 0.4, strongest("style", p.styles)],
+      [S.best("material", p.materials) * 0.5, strongest("material", p.materials)],
+      [S.best("stone", p.stones) * 0.5, strongest("stone", p.stones)],
+      [S.best("style", p.styles) * 0.4, strongest("style", p.styles)],
       [seller * 0.45, seller > 0 ? p.vendor : null],
     ] as [number, string | null | undefined][]
   )
@@ -328,21 +407,22 @@ function personalScore(S: State, p: IndexedProduct): { score: number; affinity: 
     .sort((a, b) => b[0] - a[0])
     .slice(0, 3)
     .map((m) => m[1]);
-
-  return { score, affinity, matches };
 }
 
 /** Products ranked for this visitor, best first. Only those that match something in the profile. */
-function personalStream(S: State, pool: IndexedProduct[], source: Source = "personal"): Cand[] {
-  const out: Cand[] = [];
-  for (const p of pool) {
-    const { score, affinity, matches } = personalScore(S, p);
-    if (affinity <= 0) continue;
-    // Seen before: still eligible, but new products come first.
-    const seen = S.viewed.has(p.id);
-    out.push({ p, score: seen ? score * 0.3 : score, source, reason: `${seen ? "Viewed before. " : ""}Matches: ${matches.join(", ")}` });
-  }
-  return out.sort((a, b) => b.score - a.score || a.p.id.localeCompare(b.p.id));
+function personalStream(S: State, pool: IndexedProduct[], source: Source = "personal"): Stream {
+  // Without a profile nothing can match.
+  if (Object.values(S.profile.scores).every((scores) => scores.size === 0)) return [];
+  return new Ranked(
+    pool,
+    (p) => {
+      const { score, affinity } = personalScore(S, p);
+      if (affinity <= 0) return undefined;
+      // Seen before: still eligible, but new products come first.
+      return S.viewed.has(p.id) ? score * 0.3 : score;
+    },
+    (p, score) => ({ p, score, source, reason: `${S.viewed.has(p.id) ? "Viewed before. " : ""}Matches: ${matchesOf(S, p).join(", ")}` }),
+  );
 }
 
 /**
@@ -353,14 +433,9 @@ function personalStream(S: State, pool: IndexedProduct[], source: Source = "pers
  * With seller spreading on, the sellers take turns, so that the first places
  * hold as many different sellers as possible.
  */
-function discoveryStream(S: State, pool: IndexedProduct[], untouchedFirst: boolean): Cand[] {
+function discoveryStream(S: State, pool: IndexedProduct[], untouchedFirst: boolean, dress: Partial<Pick<Cand, "source" | "reason">> = {}): Stream {
   const { now } = S.ctx;
-  const values = new Map<string, number>();
-  const value = (p: IndexedProduct) => {
-    let v = values.get(p.id);
-    if (v === undefined) values.set(p.id, (v = 0.55 * p.popularity + 0.25 * freshness(p, now) + 0.2 * hash01(`${S.seed}|${p.id}`)));
-    return v;
-  };
+  const value = (p: IndexedProduct) => 0.55 * p.popularity + 0.25 * freshness(p, now) + 0.2 * S.draw(p.id);
   const touchedSeller = (p: IndexedProduct) => S.profile.scores.seller.has(p.vendor);
   const touchedCategory = (p: IndexedProduct) => S.profile.scores.category.has(p.category);
   const hasProfile = S.profile.scores.category.size + S.profile.scores.seller.size > 0;
@@ -378,10 +453,10 @@ function discoveryStream(S: State, pool: IndexedProduct[], untouchedFirst: boole
     return { source: "popular", reason: "From the wider catalogue" };
   };
 
-  const turns = (products: IndexedProduct[]): Cand[] => {
-    if (!S.spread) {
-      return [...products].sort((a, b) => value(b) - value(a) || a.id.localeCompare(b.id)).map((p) => ({ p, score: value(p), ...describe(p) }));
-    }
+  const cand = (p: IndexedProduct, score: number): Cand => ({ p, score, ...describe(p), ...dress });
+
+  const turns = (products: IndexedProduct[]): Stream => {
+    if (!S.spread) return new Ranked(products, value, cand);
     const bySeller = new Map<string, IndexedProduct[]>();
     for (const p of products) {
       const list = bySeller.get(p.vendor);
@@ -397,7 +472,7 @@ function discoveryStream(S: State, pool: IndexedProduct[], untouchedFirst: boole
     for (let round = 0; out.length < products.length; round++) {
       for (const lane of lanes) {
         const p = lane.list[round];
-        if (p) out.push({ p, score: value(p), ...describe(p) });
+        if (p) out.push(cand(p, value(p)));
       }
     }
     return out;
@@ -406,7 +481,7 @@ function discoveryStream(S: State, pool: IndexedProduct[], untouchedFirst: boole
   const fresh = pool.filter((p) => !S.viewed.has(p.id));
   if (!untouchedFirst || !hasProfile) return turns(fresh);
   // For exploration: products the visitor is not familiar with lead.
-  return [...turns(fresh.filter((p) => !familiar(p))), ...turns(fresh.filter(familiar))];
+  return chained(turns(fresh.filter((p) => !familiar(p))), turns(fresh.filter(familiar)));
 }
 
 /**
@@ -440,7 +515,7 @@ const toReco = (c: Cand): Reco => ({
 });
 
 /** Fills what is left of the list from `streams` and wraps it up. */
-function section(key: SectionKey, title: string, picker: Picker, ...streams: Cand[][]): Section {
+function section(key: SectionKey, title: string, picker: Picker, ...streams: Stream[]): Section {
   const items = picker.finish(...streams).map(toReco);
   return picker.toppedUp ? { key, title, items, toppedUp: true } : { key, title, items };
 }
@@ -527,21 +602,26 @@ function similar(S: State): Section {
 
   const weights = [1, 0.8, 0.65, 0.5, 0.4];
   const total = seeds.reduce((sum, _, i) => sum + weights[i], 0);
-  const out: Cand[] = [];
-  for (const p of S.index.available) {
+  const closestTo = (p: IndexedProduct) => {
     let sum = 0;
     let closest = 0;
     let like = seeds[0];
-    seeds.forEach((seed, i) => {
-      const s = similarity(p, seed);
+    for (let i = 0; i < seeds.length; i++) {
+      const s = similarity(p, seeds[i]);
       sum += weights[i] * s;
-      if (s > closest) [closest, like] = [s, seed];
-    });
-    if (closest < SIMILAR_ENOUGH) continue;
-    const score = sum / total + 0.03 * p.popularity + 0.02 * freshness(p, S.ctx.now) + 0.01 * hash01(`${S.seed}|${p.id}`);
-    out.push({ p, score, source: "similar", reason: `Like "${short(like.title)}"` });
-  }
-  out.sort((a, b) => b.score - a.score || a.p.id.localeCompare(b.p.id));
+      if (s > closest) [closest, like] = [s, seeds[i]];
+    }
+    return { sum, closest, like };
+  };
+  const out = new Ranked(
+    S.index.available,
+    (p) => {
+      const { sum, closest } = closestTo(p);
+      if (closest < SIMILAR_ENOUGH) return undefined;
+      return sum / total + 0.03 * p.popularity + 0.02 * freshness(p, S.ctx.now) + 0.01 * S.draw(p.id);
+    },
+    (p, score) => ({ p, score, source: "similar", reason: `Like "${short(closestTo(p).like.title)}"` }),
+  );
 
   // On a product page a product seen before is still a fair alternative; elsewhere the list is for finding new ones.
   const picker = new Picker(S.size, { seller: S.spread, attributes: false }, blocked(S, seeds.map((s) => s.id), here ? [] : S.viewed));
@@ -555,8 +635,7 @@ function complementary(S: State): Section {
   const bases = here ? [here] : cart;
   const title = here ? "Goes well with this" : "Goes well with your cart";
 
-  const out: Cand[] = [];
-  for (const p of S.index.available) {
+  const goesWith = (p: IndexedProduct) => {
     let best = 0;
     let base = bases[0];
     for (const b of bases) {
@@ -566,11 +645,17 @@ function complementary(S: State): Section {
       const s = pair * (0.55 + 0.2 * overlap(p.materials, b.materials) + 0.15 * overlap(p.stones, b.stones) + 0.1 * overlap(p.styles, b.styles));
       if (s > best) [best, base] = [s, b];
     }
-    if (!best) continue;
-    const score = best + 0.03 * p.popularity + 0.02 * freshness(p, S.ctx.now) + 0.01 * hash01(`${S.seed}|${p.id}`);
-    out.push({ p, score, source: "complement", reason: `Goes with "${short(base.title)}"` });
-  }
-  out.sort((a, b) => b.score - a.score || a.p.id.localeCompare(b.p.id));
+    return { best, base };
+  };
+  const out = new Ranked(
+    S.index.available,
+    (p) => {
+      const { best } = goesWith(p);
+      if (!best) return undefined;
+      return best + 0.03 * p.popularity + 0.02 * freshness(p, S.ctx.now) + 0.01 * S.draw(p.id);
+    },
+    (p, score) => ({ p, score, source: "complement", reason: `Goes with "${short(goesWith(p).base.title)}"` }),
+  );
 
   const picker = new Picker(S.size, { seller: S.spread, attributes: false }, blocked(S, bases.map((b) => b.id)));
   return section("complementary", title, picker, out);
@@ -584,7 +669,7 @@ function moreFromSeller(S: State): Section {
     .filter((p) => p.vendor === here.vendor)
     .map((p) => ({
       p,
-      score: 0.6 * similarity(p, here) + 0.25 * p.popularity + 0.15 * freshness(p, S.ctx.now) + 0.01 * hash01(`${S.seed}|${p.id}`),
+      score: 0.6 * similarity(p, here) + 0.25 * p.popularity + 0.15 * freshness(p, S.ctx.now) + 0.01 * S.draw(p.id),
       source: "seller" as const,
       reason: `More from ${here.vendor}`,
     }))
@@ -640,8 +725,8 @@ function again(S: State): Section {
 /** Products on sale for less than 30 days: those matching the profile first, then the rest. */
 function fresh(S: State): Section {
   const recent = S.index.available.filter((p) => freshness(p, S.ctx.now) > 0);
-  const matching = personalStream(S, recent, "new").filter((c) => !S.viewed.has(c.p.id));
-  const rest = discoveryStream(S, recent, false).map((c) => ({ ...c, source: "new" as const, reason: "New this month" }));
+  const matching = personalStream(S, recent.filter((p) => !S.viewed.has(p.id)), "new");
+  const rest = discoveryStream(S, recent, false, { source: "new", reason: "New this month" });
   const picker = new Picker(S.size, { seller: S.spread, attributes: "all" }, blocked(S));
   const places = matching.length ? Math.round(S.profile.share * S.size) : 0;
   for (let i = 0; i < places; i++) picker.take(matching);
@@ -662,16 +747,17 @@ function popular(S: State): Section {
   if (pool.length < 4) [label, pool] = ["", S.index.available];
 
   const { now } = S.ctx;
-  const out: Cand[] = pool
-    .filter((p) => !S.viewed.has(p.id))
-    .map((p) => ({
+  const out = new Ranked(
+    pool,
+    // With no views yet (a new store), newness and the daily rotation decide.
+    (p) => (S.viewed.has(p.id) ? undefined : p.popularity + 0.06 * freshness(p, now) + 0.04 * S.draw(p.id)),
+    (p, score) => ({
       p,
-      // With no views yet (a new store), newness and the daily rotation decide.
-      score: p.popularity + 0.06 * freshness(p, now) + 0.04 * hash01(`${S.seed}|${p.id}`),
-      source: "popular" as const,
+      score,
+      source: "popular",
       reason: p.popularity > 0 ? (label ? `Popular in ${label}` : "Popular with other buyers") : label ? `From ${label}` : "From the wider catalogue",
-    }))
-    .sort((a, b) => b.score - a.score || a.p.id.localeCompare(b.p.id));
+    }),
+  );
 
   const picker = new Picker(S.size, { seller: S.spread, attributes: false }, blocked(S));
   return section("popular", label ? `Popular in ${label}` : "Popular right now", picker, out);
@@ -712,7 +798,7 @@ function search(S: State): Section {
       if (coverage < 0.5 || taken.has(p.id)) continue;
       const attributes =
         (reading.type && reading.type === p.type ? 0.5 : 0) + 0.25 * overlap(materials, p.materials) + 0.25 * overlap(reading.stones, p.stones);
-      const score = 0.7 * coverage + 0.3 * attributes + 0.02 * p.popularity + 0.01 * hash01(`${S.seed}|${p.id}`);
+      const score = 0.7 * coverage + 0.3 * attributes + 0.02 * p.popularity + 0.01 * S.draw(p.id);
       found.push({ p, score, source: "search", reason: `Matches your search "${short(query)}"` });
     }
     found.sort((a, b) => b.score - a.score || a.p.id.localeCompare(b.p.id));
@@ -730,7 +816,7 @@ function search(S: State): Section {
         .filter((p) => (reading.type ? p.type === reading.type : p.category === reading.category))
         .map((p) => ({
           p,
-          score: p.popularity + 0.06 * freshness(p, S.ctx.now) + 0.04 * hash01(`${S.seed}|${p.id}`),
+          score: p.popularity + 0.06 * freshness(p, S.ctx.now) + 0.04 * S.draw(p.id),
           source: "search" as const,
           reason: `Popular in ${label}, from your search "${short(queries[0])}"`,
         }))
@@ -763,7 +849,11 @@ export function recommend(index: CatalogueIndex, profile: Profile, ctx: Context)
   // Relative to the visitor's strongest value in that dimension. A lone faint
   // signal (under 1 point) is not blown up to full strength.
   const aff = (dim: Dim, value: string | null) => (value && tops[dim] > 0 ? (profile.scores[dim].get(value) ?? 0) / Math.max(tops[dim], 1) : 0);
-  const best = (dim: Dim, values: string[]) => values.reduce((max, value) => Math.max(max, aff(dim, value)), 0);
+  const best = (dim: Dim, values: string[]) => {
+    let max = 0;
+    for (const value of values) max = Math.max(max, aff(dim, value));
+    return max;
+  };
 
   const size = Math.min(MAX_CAROUSEL_SIZE, Math.max(1, Math.floor(ctx.limit ?? CAROUSEL_SIZE)));
   const hard = new Set<string>([
@@ -775,13 +865,15 @@ export function recommend(index: CatalogueIndex, profile: Profile, ctx: Context)
     ...(ctx.productId ? [ctx.productId] : []),
   ]);
 
+  const seed = `${ctx.seed ?? ""}|${Math.floor(ctx.now / DAY_MS)}`;
   const S: State = {
     index,
     profile,
     ctx,
     size,
     spread: ctx.sellerSpread ?? SELLER_SPREAD,
-    seed: `${ctx.seed ?? ""}|${Math.floor(ctx.now / DAY_MS)}`,
+    seed,
+    draw: hashAfter(`${seed}|`),
     hard,
     viewed: new Set(profile.viewed),
     placed: new Set(),
