@@ -286,8 +286,8 @@ describe("new products", () => {
 describe("Excel files", () => {
   const fixture = (name: string) => readFileSync(`tests/fixtures/${name}`);
 
-  it("reads a workbook as rows of text: numbers whole, true/false, special characters, gaps between rows, and only the first visible sheet", () => {
-    const book = readXlsx(fixture("products-openpyxl.xlsx"), 1000);
+  it("reads a workbook as rows of text: numbers whole, true/false, special characters, gaps between rows, and only the first visible sheet", async () => {
+    const book = await readXlsx(fixture("products-openpyxl.xlsx"), 1000);
     if (!book.ok) throw new Error(book.error);
     expect(book.sheet).toBe("Products");
     const [header, one, two, gap, lamp] = book.records;
@@ -302,7 +302,7 @@ describe("Excel files", () => {
     expect(book.records).toHaveLength(5);
 
     // The same products saved by another spreadsheet program.
-    const other = readXlsx(fixture("products-libreoffice.xlsx"), 1000);
+    const other = await readXlsx(fixture("products-libreoffice.xlsx"), 1000);
     if (!other.ok) throw new Error(other.error);
     const h2 = other.records[0];
     expect(h2).toEqual(header);
@@ -311,7 +311,7 @@ describe("Excel files", () => {
     expect([other.records[1][h2.indexOf("Barcodes")], other.records[1][h2.indexOf("Price")], other.records[2][h2.indexOf("Price")]]).toEqual(["8901234500011", "2034.93", "2000"]);
     expect(other.records[3][h2.indexOf("Title")]).toBe("Clay Lamp – दीया");
 
-    const hidden = readXlsx(fixture("products-hidden-first-sheet.xlsx"), 1000);
+    const hidden = await readXlsx(fixture("products-hidden-first-sheet.xlsx"), 1000);
     expect(hidden).toMatchObject({ ok: true, sheet: "Visible" });
     expect(hidden.ok && hidden.records[1][0]).toBe("Right Sheet Bowl");
   });
@@ -345,7 +345,7 @@ describe("Excel files", () => {
     expect((await upload(a, bytes, "template.xlsx")).rows[0]).toMatchObject({ state: "valid", title: "Example Brass Diya, set of 4", outcome: "New product, saved as a draft" });
 
     const tricky = [["Title", "SKU", "Note"], ["=SUM(A1) & <b>", "000123", "line one\nline two\ttabbed"], ["", "", ""], ["भारत ✓", "8901234500011", "'quoted'"]];
-    const back = readXlsx(writeXlsx(tricky), 100);
+    const back = await readXlsx(writeXlsx(tricky), 100);
     expect(back.ok && back.records).toEqual([tricky[0], tricky[1], [""], tricky[3]]);
 
     const tryFile = async (b: Uint8Array) => { const r = await startImport(db, a.me, { name: "x.xlsx", bytes: Buffer.from(b) }); return r.ok ? "accepted" : r.error; };

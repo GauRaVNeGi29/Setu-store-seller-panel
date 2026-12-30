@@ -11,6 +11,8 @@ export default defineConfig({
       PORTAL_SHOP: "seller-panel-dev.myshopify.com",
       // Store listing updates need a Shopify session; tests/listing.db.test.ts switches them on with a fake.
       STORE_LISTING_SYNC: "off",
+      // Uploaded files are read in place, not in a process of their own; tests/import-reader.db.test.ts starts the real one.
+      IMPORT_READER: "here",
     },
   },
 });

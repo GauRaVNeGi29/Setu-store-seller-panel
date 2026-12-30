@@ -674,6 +674,12 @@ td > .vp-cell-none:only-child { text-align: left; }
 .vp-progress::-webkit-progress-bar { background: var(--line); }
 .vp-progress::-webkit-progress-value { background: var(--green); }
 .vp-progress::-moz-progress-bar { background: var(--green); }
+/* No figure to show (a file being read): a light moves along the bar. */
+.vp-progress:indeterminate{background:linear-gradient(90deg,transparent 30%,var(--green) 50%,transparent 70%) 0 0/200% 100% no-repeat, var(--line); animation:vp-progress 1.8s linear infinite}
+.vp-progress:indeterminate::-webkit-progress-bar{background:transparent}
+.vp-progress:indeterminate::-moz-progress-bar{background:transparent}
+@keyframes vp-progress{from{background-position:150% 0,0 0}to{background-position:-50% 0,0 0}}
+@media (prefers-reduced-motion:reduce){.vp-progress:indeterminate{animation:none;background-position:50% 0,0 0}}
 .vp-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; }
 .vp-figures div { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--paper); }
 .vp-figures dt { font-size: 13px; color: var(--ink-3); }

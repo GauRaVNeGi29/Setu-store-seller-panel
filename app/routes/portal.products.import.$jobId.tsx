@@ -49,7 +49,7 @@ export default function ImportJob() {
   const a = useActionData<typeof action>();
   const busy = useNavigation().state !== "idle";
   const revalidator = useRevalidator();
-  const working = job.state === "checking" || job.state === "running";
+  const working = job.state === "reading" || job.state === "checking" || job.state === "running";
   useEffect(() => {
     if (!working) return;
     const t = setInterval(() => { if (revalidator.state === "idle") revalidator.revalidate(); }, 2000);
@@ -77,6 +77,17 @@ export default function ImportJob() {
               ? tr("Uploaded with “Add everything as new products”: every product in this file is added as a new product, even where you already have one with the same URL handle or SKU.")
               : tr("Uploaded with “Overwrite my matching products”: a product with the same URL handle or SKU as one of yours updates that product; the rest are added as new.")}
           </p>
+
+          {job.state === "reading" && (
+            <div role="status">
+              <p className="vp-h3">{job.beingRead ? tr("Reading the file") : tr("Waiting to be read")}</p>
+              <progress className="vp-progress" aria-label={tr("Reading the file")} />
+              <p className="vp-hint">{job.beingRead ? tr("A large file takes a minute or two. You can leave this page and come back.")
+                : job.ahead === 1 ? tr("Files are read one at a time. One file is before yours; yours starts by itself. You can leave this page and come back.")
+                : tr("Files are read one at a time. Yours starts by itself. You can leave this page and come back.")}</p>
+              {canImport && <Act busy={busy} intent="stop" quiet>{tr("Stop")}</Act>}
+            </div>
+          )}
 
           {job.state === "checking" && (
             <div role="status">
@@ -127,8 +138,10 @@ export default function ImportJob() {
           {job.state === "stopped" && (
             <>
               <p className="vp-msg vp-msg--todo" role="status">{job.error ?? tr("This import stopped.")}</p>
-              <Figures items={[[tr("Added"), job.created], [tr("Updated"), job.updated], [tr("No change"), job.unchanged], [tr("Not imported"), problems]]} />
-              {canImport && <div className="vp-import-acts"><Act busy={busy} intent="restart">{job.started ? tr("Carry on importing") : tr("Check the file again")}</Act></div>}
+              {job.total > 0 && <Figures items={[[tr("Added"), job.created], [tr("Updated"), job.updated], [tr("No change"), job.unchanged], [tr("Not imported"), problems]]} />}
+              {canImport && (job.canRestart
+                ? <div className="vp-import-acts"><Act busy={busy} intent="restart">{job.started ? tr("Carry on importing") : tr("Check the file again")}</Act></div>
+                : <div className="vp-import-acts"><Link className="vp-btn" to="/portal/products/import">{tr("Upload another file")}</Link></div>)}
             </>
           )}
 
@@ -138,7 +151,7 @@ export default function ImportJob() {
         </div>
       </section>
 
-      <section className="vp-panel" aria-labelledby="rows-title">
+      {job.state !== "reading" && job.total > 0 && <section className="vp-panel" aria-labelledby="rows-title">
         <div className="vp-panel-head">
           <h2 className="vp-h2" id="rows-title">{tr("Products in the file")}</h2>
           <nav className="vp-seg" aria-label={tr("Show")}>
@@ -175,7 +188,7 @@ export default function ImportJob() {
             {job.page < job.pages ? <Link to={link({ page: job.page + 1 })}>{tr("Next")}</Link> : <span />}
           </div>
         )}
-      </section>
+      </section>}
     </>
   );
 }

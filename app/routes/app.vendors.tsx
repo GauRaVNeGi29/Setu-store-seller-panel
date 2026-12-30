@@ -62,7 +62,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   if (form.get("intent") === "products_read") {
     // The read of a whole catalogue can outlast one access token, so it gets a client that renews itself
     // (and this request's own client if the app's stored session can't be had).
-    const longLived = await productAdmin(session.shop).catch(() => admin.graphql as unknown as AdminGraphql);
+    const longLived = await productAdmin(session.shop, { givesWay: true }).catch(() => admin.graphql as unknown as AdminGraphql);
     return startFill(db, longLived, session.shop, actor)
       ? { ok: true, message: "Reading products from the store. Reload this page in a minute to see the result." }
       : { ok: true, message: "Products are already being read." };

@@ -100,6 +100,7 @@ const realAdminFor = adminFor;
 let renewMs = 2 * 60 * 1000;
 export const configureProductAdmin = (f: ((shop: string) => Promise<AdminGraphql>) | null, o: { renewMs?: number } = {}) => {
   adminFor = f ?? realAdminFor;
+  allowances.clear();
   renewMs = o.renewMs ?? 2 * 60 * 1000;
 };
 
@@ -111,8 +112,39 @@ function tokenRefused(e: unknown): boolean {
 }
 
 /**
+ * Shopify gives the app one allowance of requests per store, which fills up
+ * again by so much a second. Orders, stock changes and pages draw on the same
+ * one. Long jobs (`givesWay`) therefore stop short of the last half: they wait until it has
+ * filled up again, and what buyers and sellers are waiting for always finds
+ * some left.
+ */
+const LEAVE_FREE = 0.5;
+type Allowance = { left: number; most: number; perSecond: number; at: number };
+const allowances = new Map<string, Allowance>();
+type Throttle = { maximumAvailable?: number; currentlyAvailable?: number; restoreRate?: number };
+
+/** Waits until more than half of the store's allowance is there. Nothing is known before the first answer. */
+async function roomFor(shop: string): Promise<void> {
+  const a = allowances.get(shop);
+  if (!a || a.perSecond <= 0) return;
+  const now = Math.min(a.most, a.left + (a.perSecond * (Date.now() - a.at)) / 1000);
+  const missing = a.most * LEAVE_FREE - now;
+  if (missing > 0) await new Promise((r) => setTimeout(r, Math.min(20_000, (missing / a.perSecond) * 1000)));
+}
+/** Reads from an answer how much of the allowance is left. The answer can still be read by the caller. */
+async function noted<T extends { json: () => Promise<unknown> }>(shop: string, answer: T): Promise<T> {
+  const body = await answer.json();
+  const t = (body as { extensions?: { cost?: { throttleStatus?: Throttle } } } | null)?.extensions?.cost?.throttleStatus;
+  if (t?.currentlyAvailable !== undefined && t.maximumAvailable && t.restoreRate) allowances.set(shop, { left: t.currentlyAvailable, most: t.maximumAvailable, perSecond: t.restoreRate, at: Date.now() });
+  return { ...answer, json: async () => body };
+}
+
+/**
  * The shop's Admin API for work that may run for a long time (an import, an
  * export, a read of the whole catalogue).
+ *
+ * `givesWay`: nobody is waiting for the next answer, so the work leaves half
+ * of the store's allowance to everything else (above).
  *
  * The app's access token lasts an hour, and Shopify's library renews it only
  * at the moment the client is asked for. A client that is fetched once and
@@ -122,18 +154,19 @@ function tokenRefused(e: unknown): boolean {
  *
  * Throws if the shop has no stored session.
  */
-export async function productAdmin(shop: string): Promise<AdminGraphql> {
+export async function productAdmin(shop: string, o: { givesWay?: boolean } = {}): Promise<AdminGraphql> {
   let client = await adminFor(shop);
   let at = Date.now();
   const renew = async () => { client = await adminFor(shop); at = Date.now(); };
   return (async (query: string, options?: { variables?: Record<string, unknown> }) => {
+    if (o.givesWay) await roomFor(shop);
     if (Date.now() - at >= renewMs) await renew();
     try {
-      return await client(query, options);
+      return await noted(shop, await client(query, options));
     } catch (e) {
       if (!tokenRefused(e)) throw e;
       await renew();
-      return client(query, options);
+      return noted(shop, await client(query, options));
     }
   }) as AdminGraphql;
 }
@@ -153,7 +186,7 @@ export function ensureVendorIndexed(db: PrismaClient, scope: ProductScope, count
   if (reading.has(scope.vendorId)) return true;
   if (count > 0 || tried.has(scope.vendorId)) return false;
   tried.add(scope.vendorId);
-  const run = productAdmin(scope.shop)
+  const run = productAdmin(scope.shop, { givesWay: true })
     .then((graphql) => fillIndex(db, graphql, scope.shop, "portal:first-read", { vendorIds: [scope.vendorId] }))
     .catch((e) => console.error(`[vendor-portal] first read of products for vendor ${scope.vendorId} failed`, e))
     .finally(() => reading.delete(scope.vendorId));

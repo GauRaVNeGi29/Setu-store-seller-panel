@@ -120,39 +120,45 @@ export function checkMapping(columns: ColumnMap[]): MappingCheck {
 }
 
 /**
- * Rewrites the file's rows into the import's own column layout. Rows keep
- * their places (so row numbers in messages are the file's own); columns that
- * are not matched are left out. Several picture columns end up in one cell,
- * and an option column without a matched name takes its own header as the name.
+ * Rewrites the file's rows, one at a time, into the import's own column
+ * layout. Rows keep their places (so row numbers in messages are the file's
+ * own); columns that are not matched are left out. Several picture columns end
+ * up in one cell, and an option column without a matched name takes its own
+ * header as the name.
+ *
+ * A file with one row per variant repeats the product's name on each row. With
+ * an option column matched and no URL handle, a row that repeats the name
+ * above it is read as a further variant of that product.
  */
-export function applyMapping(records: string[][], columns: ColumnMap[]): string[][] {
+export function rowMapper(columns: ColumnMap[]): { header: string[]; map: (row: string[]) => string[] } {
   const used = columns.map((c, i) => ({ ...c, i, t: targetOf(c.field) })).filter((c) => c.t);
   const fields = TARGETS.map((t) => t.field).filter((f) => used.some((c) => c.field === f));
   const autoName = [1, 2, 3].filter((k) => fields.includes(`Option${k} value`) && !fields.includes(`Option${k} name`));
-  const header = [...fields, ...autoName.map((k) => `Option${k} name`)];
-  const out: string[][] = [header];
-  for (const row of records.slice(1)) {
-    if (row.every((c) => c.trim() === "")) { out.push([""]); continue; }
-    const cell = (f: string) => {
-      const from = used.filter((c) => c.field === f);
-      if (from[0]?.t?.kind === "image") return from.flatMap((c) => pictureUrls(row[c.i] ?? "")).join(" | ");
-      return from[0] ? modify(row[from[0].i] ?? "", from[0].t!.kind, from[0].mod) : "";
-    };
-    const line = fields.map(cell);
-    for (const k of autoName) line.push(line[fields.indexOf(`Option${k} value`)] !== "" ? used.find((c) => c.field === `Option${k} value`)!.source : "");
-    out.push(line);
-  }
-  // A file with one row per variant repeats the product's name on each row. With an option column matched and no
-  // URL handle, rows that repeat the name above them are read as further variants of that product.
   const title = fields.indexOf("Title");
-  if (title >= 0 && !fields.includes("URL handle") && fields.includes("Option1 value")) {
-    let last = "";
-    for (const line of out.slice(1)) {
-      if (line.length <= title) continue;
-      const t = line[title];
-      if (t !== "" && t === last) line[title] = "";
-      else if (t !== "") last = t;
-    }
-  }
-  return out;
+  const repeats = title >= 0 && !fields.includes("URL handle") && fields.includes("Option1 value");
+  let last = "";
+  return {
+    header: [...fields, ...autoName.map((k) => `Option${k} name`)],
+    map(row) {
+      if (row.every((c) => c.trim() === "")) return [""];
+      const cell = (f: string) => {
+        const from = used.filter((c) => c.field === f);
+        if (from[0]?.t?.kind === "image") return from.flatMap((c) => pictureUrls(row[c.i] ?? "")).join(" | ");
+        return from[0] ? modify(row[from[0].i] ?? "", from[0].t!.kind, from[0].mod) : "";
+      };
+      const line = fields.map(cell);
+      for (const k of autoName) line.push(line[fields.indexOf(`Option${k} value`)] !== "" ? used.find((c) => c.field === `Option${k} value`)!.source : "");
+      if (repeats) {
+        if (line[title] !== "" && line[title] === last) line[title] = "";
+        else if (line[title] !== "") last = line[title];
+      }
+      return line;
+    },
+  };
+}
+
+/** The same for a whole file at once: its header row, then its rows. */
+export function applyMapping(records: string[][], columns: ColumnMap[]): string[][] {
+  const { header, map } = rowMapper(columns);
+  return [header, ...records.slice(1).map(map)];
 }

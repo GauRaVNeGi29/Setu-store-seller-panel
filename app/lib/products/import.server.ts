@@ -1,22 +1,28 @@
-import { randomBytes } from "node:crypto";
-import type { Prisma, PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient, ProductImportJob } from "@prisma/client";
+import { allowedShops } from "../guard.server";
 import type { AdminGraphql } from "../orders/sync.server";
+import { BrokenForm, fieldText, formParts } from "../files/multipart.server";
 import { canEdit } from "../vendors/team.server";
-import { BOM, cell as csvCell, parseCsv } from "./csv";
+import { BOM, cell as csvCell } from "./csv";
 import { blankForm, formFromContent, variantKey, type FormMedia, type FormVariant, type ProductForm, type WeightUnit } from "./form";
 import { productAdmin } from "./portal.server";
 import { isPublished, type ContentOption, type MarketStatus, type ProductContent } from "./rules";
 import { ProductError, categoryChildren, productAtHandle, searchCategories } from "./shopify.server";
 import { DAILY_LIMIT, UNREACHABLE, saveMyProduct, type Me } from "./vendor.server";
+import { BY_NAME, IMPORT_MAX_BYTES, IMPORT_MAX_MB, OLDER, READ, unguard, type Col, type Cols, type Group, type Line } from "./import-file.server";
+import { ME, freeDeadLeases, isStopping, noLongerWaiting, readUploads, readingSettled, stopJobs, stopReading, takeJob, whenRead, type Lease } from "./import-queue.server";
+import type { ReadOutcome, Stored } from "./import-read.server";
 import { pictureUrls } from "./mapping";
-import { readXlsx, writeXlsx } from "./xlsx.server";
+import { writeXlsx } from "./xlsx.server";
 import { tm, tr } from "../i18n/t";
+
+export { IMPORT_MAX_BYTES, IMPORT_MAX_MB, IMPORT_MAX_PRODUCTS, IMPORT_MAX_ROWS, knownColumn, readImportFile, readImportRecords, type FileRead, type Group } from "./import-file.server";
 
 /**
  * CSV import for a vendor, in Shopify's own product layout (the file the
  * panel's export writes, or one from Shopify admin).
  *
- *   upload → check (background) → preview → confirm → import (background) → summary
+ *   upload → read (its own process) → check (background) → preview → confirm → import (background) → summary
  *
  * Every product in the file goes through the same save as the product form,
  * so the form's checks, the approval rules and the vendor's own-products-only
@@ -25,104 +31,22 @@ import { tm, tr } from "../i18n/t";
  * vendor's own products only.
  */
 
-/** Products, not variants: a product with 20 variants counts once. */
-export const IMPORT_MAX_PRODUCTS = 5000;
-export const IMPORT_MAX_MB = 25;
-export const IMPORT_MAX_BYTES = IMPORT_MAX_MB * 1024 * 1024;
-export const IMPORT_MAX_ROWS = 150_000;
-/** Products checked or imported side by side. */
-const PARALLEL = 3;
 const tooLarge = () => tr("The file is larger than {max} MB. Split it into smaller files.", { max: IMPORT_MAX_MB });
 
-// --------------------------------------------------------------------------
-// Columns
-// --------------------------------------------------------------------------
-
-const READ = [
-  "Title", "URL handle", "Description", "Vendor", "Product category", "Type", "Tags", "Status", "SKU", "Barcodes",
-  "Option1 name", "Option1 value", "Option2 name", "Option2 value", "Option3 name", "Option3 value",
-  "Price", "Compare-at price", "Charge tax", "Inventory tracker", "Inventory quantity", "Continue selling when out of stock",
-  "Weight value (grams)", "Weight unit for display", "Requires shipping", "Product image URL", "Image position", "Image alt text", "Variant image URL",
-  "SEO title", "SEO description", "HS code", "Country of origin",
-] as const;
-type Col = (typeof READ)[number];
-/** Known columns that are deliberately not read. */
-const SKIPPED = ["Published on online store", "Cost per item", "Fulfillment service", "Gift card", "Marketplace status", "Disapproval reason", "Error"] as const;
-
-/** Shopify's earlier column names (its older template), and a few spellings people type. Lower case. */
-const OLDER: Record<string, Col | (typeof SKIPPED)[number]> = {
-  handle: "URL handle", "body (html)": "Description", "body html": "Description", "product type": "Type", published: "Published on online store",
-  "variant sku": "SKU", "variant barcode": "Barcodes", "variant barcodes": "Barcodes", barcode: "Barcodes", "variant price": "Price", "variant compare at price": "Compare-at price", "compare at price": "Compare-at price",
-  "variant taxable": "Charge tax", "variant inventory tracker": "Inventory tracker", "variant inventory qty": "Inventory quantity", "variant inventory policy": "Continue selling when out of stock",
-  "variant grams": "Weight value (grams)", "variant weight unit": "Weight unit for display", "variant requires shipping": "Requires shipping", "variant fulfillment service": "Fulfillment service",
-  "image src": "Product image URL", "variant image": "Variant image URL", "variant hs code": "HS code", "variant country of origin": "Country of origin", "msrp": "Compare-at price",
-};
-const BY_NAME = new Map<string, string>([...READ, ...SKIPPED].map((c) => [c.toLowerCase(), c]));
-
-/** The import's own name for a column header, when it is one the import knows (Shopify's current or older names). */
-export const knownColumn = (header: string): string | null => BY_NAME.get(header.trim().toLowerCase()) ?? OLDER[header.trim().toLowerCase()] ?? null;
-
-type Cols = Map<Col, number>;
-export type FileRead =
-  | { ok: false; error: string; /** the file has rows, but its columns are not named the way the import reads them */ needsMapping?: boolean }
-  | { ok: true; headers: string[]; cols: Cols; notes: string[]; groups: Group[] };
-type Line = { row: number; cells: string[] };
-export type Group = { handle: string | null; derived: boolean; title: string; lines: Line[]; problem?: string };
-
-const slug = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-/** The export writes a leading apostrophe before text a spreadsheet would run as a formula. It comes off again here. */
-const unguard = (s: string) => (/^'[=+\-@\t\r]/.test(s) ? s.slice(1) : s);
-
-/** Reads CSV text into products. */
-export const readImportFile = (text: string): FileRead => readImportRecords(parseCsv(text.startsWith(BOM) ? text.slice(1) : text));
-
-/** Reads the rows of a file (CSV or Excel) into products: the header row, then rows grouped by URL handle. */
-export function readImportRecords(records: string[][]): FileRead {
-  if (records.length === 0 || records.every((r) => r.every((c) => c.trim() === ""))) return { ok: false, error: tr("The file is empty.") };
-  if (records.length - 1 > IMPORT_MAX_ROWS) return { ok: false, error: tr("The file has more than {max} rows. Split it into smaller files.", { max: IMPORT_MAX_ROWS.toLocaleString("en-IN") }) };
-  const headers = records[0].map((h) => h.trim());
-  const cols: Cols = new Map();
-  const unread: string[] = [], skipped = new Set<string>();
-  const seen = new Map<string, string>();
-  for (const [i, h] of headers.entries()) {
-    if (!h) continue;
-    const name = BY_NAME.get(h.toLowerCase()) ?? OLDER[h.toLowerCase()];
-    if (!name) { unread.push(h); continue; }
-    if (seen.has(name)) return { ok: false, error: tr("Two columns mean the same thing: “{first}” and “{second}”. Keep one of them.", { first: seen.get(name), second: h }) };
-    seen.set(name, h);
-    if ((SKIPPED as readonly string[]).includes(name)) skipped.add(name);
-    else cols.set(name as Col, i);
+/** Products checked or imported side by side, over all imports together: two sellers importing at once share these, they don't double the load. */
+const PARALLEL = 3;
+let free = PARALLEL;
+const turns: (() => void)[] = [];
+/** Does one product's work when it is its turn, in the order asked. */
+async function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  if (free > 0) free--;
+  else await new Promise<void>((go) => turns.push(go));
+  try {
+    return await work();
+  } finally {
+    const next = turns.shift();
+    if (next) next(); else free++;
   }
-  if (!cols.has("Title") && !cols.has("URL handle")) {
-    return { ok: false, needsMapping: records.length > 1 && headers.some(Boolean), error: tr("This does not look like a product file: the first row has no “Title” or “URL handle” column. Start from your exported products or from the template. In an Excel workbook, the products must be on the first sheet.") };
-  }
-  const notes: string[] = [];
-  if (cols.has("Vendor")) notes.push(tr("The Vendor column is not read. Every product in the file is yours."));
-  if (skipped.has("Published on online store")) notes.push(tr("The Published column is not read. A product goes on sale when Setu Store approves it."));
-  if (skipped.has("Cost per item")) notes.push(tr("The Cost per item column is not read."));
-  if (unread.length) notes.push(tr(unread.length === 1 ? "This column is not read: {columns}." : "These columns are not read: {columns}.", { columns: unread.slice(0, 12).join(", ") + (unread.length > 12 ? tr(", and {count} more", { count: unread.length - 12 }) : "") }));
-
-  const at = (line: string[], c: Col) => (cols.has(c) ? (line[cols.get(c) as number] ?? "").trim() : "");
-  const groups: Group[] = [];
-  const first = new Map<string, Group>();
-  let current: Group | null = null;
-  for (const [i, cells] of records.slice(1).entries()) {
-    if (cells.every((c) => c.trim() === "")) continue;
-    const row = i + 2; // the row number a spreadsheet shows
-    const given = unguard(at(cells, "URL handle")).toLowerCase();
-    const title = unguard(at(cells, "Title"));
-    if (!given && !title && current) { current.lines.push({ row, cells }); continue; }
-    if (given && current && current.handle === given) { current.lines.push({ row, cells }); continue; }
-    const handle: string | null = given || slug(title) || null;
-    current = { handle, derived: !given, title, lines: [{ row, cells }] };
-    if (!given && !title) current.problem = tr("This row has no URL handle and no Title, so it is not clear which product it belongs to.");
-    else if (handle && first.has(handle)) current.problem = tr("The product “{handle}” already appears on row {row}. Keep all rows of a product together, and each product once.", { handle, row: first.get(handle)?.lines[0].row });
-    else if (handle) first.set(handle, current);
-    groups.push(current);
-  }
-  if (groups.length === 0) return { ok: false, error: tr("The file has a header row but no products.") };
-  if (groups.length > IMPORT_MAX_PRODUCTS) return { ok: false, error: tr("The file has {count} products. One file can hold up to {max}; split it into smaller files.", { count: groups.length.toLocaleString("en-IN"), max: IMPORT_MAX_PRODUCTS.toLocaleString("en-IN") }) };
-  return { ok: true, headers, cols, notes, groups };
 }
 
 // --------------------------------------------------------------------------
@@ -374,7 +298,6 @@ function placed(errors: Record<string, string>, b: Built | null, firstRow: numbe
 
 export type ImportMode = "overwrite" | "add_new";
 export const IMPORT_MODES: readonly ImportMode[] = ["overwrite", "add_new"];
-type Stored = { raw: string[][]; rows: number[]; derived: boolean; token: string; /** the vendor's product this row was matched to by SKU when the file was checked */ bySku?: string; /** why the rows could not be read as one product */ problem?: string; kind?: "new" | "update" | "unchanged"; outcome?: string; fields?: string[]; notices?: string[] };
 type Outcome = { state: "valid" | "invalid" | "unchanged" | "created" | "updated" | "failed"; messages: RowMessage[]; productId: string | null; stored: Partial<Stored>; title?: string };
 
 function outcomeText(kind: "new" | "update", from: MarketStatus | null, to: MarketStatus) {
@@ -540,113 +463,211 @@ async function handleGroup(db: PrismaClient, graphql: AdminGraphql, me: Me, g: G
 
 export type ImportStart = { ok: true; jobId: string; /** the seller has to match the file's columns before it is checked */ mapping?: boolean } | { ok: false; error: string };
 
-/** The rows of an uploaded file, CSV or Excel, as text cells. */
-export function recordsOf(bytes: Buffer | Uint8Array): { ok: true; records: string[][] } | { ok: false; error: string } {
-  const buf = Buffer.from(bytes);
-  const magic = buf.subarray(0, 4).toString("latin1");
-  if (magic === "PK\u0003\u0004") return readXlsx(buf, IMPORT_MAX_ROWS); // an Excel workbook (.xlsx): its first sheet is read
-  if (magic === "\u00d0\u00cf\u0011\u00e0") return { ok: false, error: tr("This is an older Excel file (.xls). In Excel choose Save As and pick “Excel Workbook (.xlsx)” or “CSV UTF-8”, then upload that file.") };
-  let text: string;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(buf);
-  } catch {
-    return { ok: false, error: tr("The file is not saved as UTF-8, so some letters would be lost. Upload the Excel workbook itself (.xlsx), or in Excel choose Save As and pick “CSV UTF-8”.") };
-  }
-  if (text.includes("\u0000")) return { ok: false, error: tr("This is not a CSV or Excel file.") };
-  return { ok: true, records: parseCsv(text.startsWith(BOM) ? text.slice(1) : text) };
-}
-
-/** The uploaded file as it is kept while its columns can still be matched: the bytes, the header row and the first rows of data. */
-const uploadOf = (bytes: Buffer, records: string[][]) => ({
-  bytes: new Uint8Array(bytes), headers: (records[0] ?? []).map((h) => h.trim()), rows: Math.max(0, records.length - 1),
-  sample: records.slice(1).filter((r) => r.some((c) => c.trim() !== "")).slice(0, 8).map((r) => r.map((c) => c.slice(0, 300))),
-});
-
 /** A kept file is of no use once its import has started, or after a week. */
 async function tidyUploads(db: PrismaClient, me: Me) {
+  // A file that stopped arriving, or that this one takes the place of.
+  await db.productImportJob.deleteMany({ where: { shop: me.shop, vendorId: me.vendor.id, state: "receiving" } });
   await db.productImportUpload.deleteMany({ where: { job: { shop: me.shop, vendorId: me.vendor.id }, OR: [{ job: { startedAt: { not: null } } }, { createdAt: { lt: new Date(Date.now() - 7 * 24 * 3600 * 1000) } }] } });
 }
 
-/** The products of a file as the job's rows, a few hundred at a time so a file of thousands is not one enormous statement. */
-export async function storeGroups(db: PrismaClient, jobId: string, groups: Group[]) {
-  for (let at = 0; at < groups.length; at += 250) {
-    await db.productImportRow.createMany({ data: groups.slice(at, at + 250).map((g, i) => ({
-      jobId, position: at + i + 1, firstLine: g.lines[0].row, handle: g.handle, title: g.title.slice(0, 255) || null, state: "waiting" as const,
-      content: { raw: g.lines.map((l) => l.cells), rows: g.lines.map((l) => l.row), derived: g.derived, token: randomBytes(16).toString("hex"), ...(g.problem ? { problem: g.problem } : {}) } satisfies Stored,
-    })) });
-  }
-}
 const DENIED = tm("You have view access, so you can't import products. Ask your account owner for edit access.");
 
-/** Takes an uploaded file, refuses what can't be a product file, and starts checking it in the background. */
-export async function startImport(db: PrismaClient, me: Me, file: { name: string; bytes: Buffer }, mode: ImportMode = "overwrite"): Promise<ImportStart> {
+/** How long an upload waits for its file to be read before it answers. Nearly every file is done by then; the page of the upload shows the rest. */
+const ANSWER_MS = 8000;
+let answerMs = ANSWER_MS;
+const working = (me: Me) => ({ shop: me.shop, vendorId: me.vendor.id, state: { in: ["checking", "running"] } }) satisfies Prisma.ProductImportJobWhereInput;
+const OTHER_RUNNING = tm("Another import of yours is still running. Wait for it to finish, or stop it, before you start a new one.");
+
+/**
+ * Starts reading the job's file (in its own process, when its turn comes) and
+ * waits a few seconds for the result: null once the file is read, the reason
+ * if it was refused, "later" if it is still waiting or being read.
+ */
+export async function readNow(db: PrismaClient, jobId: string): Promise<{ error: string | null } | "later"> {
+  const done = whenRead(jobId).then((error) => ({ error }));
+  readUploads(jobsDb ?? db, settle);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const r = await Promise.race([done, new Promise<"later">((resolve) => { timer = setTimeout(() => resolve("later"), answerMs); })]);
+  clearTimeout(timer);
+  if (r === "later") noLongerWaiting(jobId);
+  return r;
+}
+
+/** A file is written to the database in pieces of this size. */
+const PART = 1024 * 1024;
+type Received = { ok: true; jobId: string } | { ok: false; error: string };
+
+/** Keeps a file while it arrives, piece by piece. Until `begin` the upload is shown to nobody. */
+async function receive(db: PrismaClient, me: Me, name: string, body: AsyncIterable<Uint8Array>): Promise<Received> {
   if (!canEdit(me)) return { ok: false, error: tr(DENIED) };
-  if (!IMPORT_MODES.includes(mode)) return { ok: false, error: tr("Choose what to do with products you already have.") };
-  if (file.bytes.length === 0) return { ok: false, error: tr("The file is empty.") };
-  if (file.bytes.length > IMPORT_MAX_BYTES) return { ok: false, error: tooLarge() };
-  const parsed = recordsOf(file.bytes);
-  if (!parsed.ok) return parsed;
-  const read = readImportRecords(parsed.records);
-  const fileName = file.name.replace(/[^\w .()-]+/g, "_").slice(0, 120) || "products.csv";
   await tidyUploads(db, me);
-  if (!read.ok && read.needsMapping) {
-    // The columns are the seller's own: the seller matches them to product fields first, and nothing is checked until then.
-    const job = await db.productImportJob.create({
-      data: { shop: me.shop, vendorId: me.vendor.id, uploadedById: me.user.id, uploadedBy: me.user.email, fileName, state: "mapping", mode, total: 0, upload: { create: uploadOf(file.bytes, parsed.records) } },
-    });
-    await db.auditLog.create({ data: { shop: me.shop, actor: `portal:${me.user.email}`, action: "product.import", target: `vendor:${me.vendor.id}`, detail: { job: job.id, file: job.fileName, mode, step: "uploaded", columns: "to match" } } });
-    return { ok: true, jobId: job.id, mapping: true };
+  if (await db.productImportJob.count({ where: { shop: me.shop, vendorId: me.vendor.id, state: "reading" } })) {
+    return { ok: false, error: tr("Another file of yours is still being read. Wait until that is done.") };
   }
-  if (!read.ok) return read;
-  if (await db.productImportJob.count({ where: { shop: me.shop, vendorId: me.vendor.id, state: { in: ["checking", "running"] } } })) {
-    return { ok: false, error: tr("Another import of yours is still running. Wait for it to finish, or stop it, before you start a new one.") };
-  }
-  const job = await db.productImportJob.create({
+  const { id } = await db.productImportJob.create({
     data: {
-      shop: me.shop, vendorId: me.vendor.id, uploadedById: me.user.id, uploadedBy: me.user.email, fileName,
-      state: "checking", mode, total: read.groups.length, headers: read.headers, notes: read.notes,
-      // The file is kept until the import starts, so the seller can still match its columns differently.
-      upload: { create: uploadOf(file.bytes, parsed.records) },
+      shop: me.shop, vendorId: me.vendor.id, uploadedById: me.user.id, uploadedBy: me.user.email, fileName: name.replace(/[^\w .()-]+/g, "_").slice(0, 120) || "products.csv",
+      state: "receiving", leaseOwner: ME, upload: { create: { sample: [] } },
     },
   });
+  let size = 0, n = 0, held: Uint8Array[] = [], inHand = 0;
+  const keep = async (last = false) => {
+    let all = Buffer.concat(held);
+    while (all.length >= PART || (last && all.length)) {
+      await db.productImportPart.create({ data: { jobId: id, n: n++, bytes: new Uint8Array(all.subarray(0, PART)) }, select: { n: true } });
+      all = all.subarray(PART);
+    }
+    held = all.length ? [all] : []; inHand = all.length;
+  };
   try {
-    await storeGroups(db, job.id, read.groups);
+    for await (const piece of body) {
+      size += piece.length;
+      if (size > IMPORT_MAX_BYTES) continue; // let it arrive, so that the answer is read, but keep nothing
+      held.push(piece); inHand += piece.length;
+      if (inHand >= PART) await keep();
+    }
+    if (size > 0 && size <= IMPORT_MAX_BYTES) { await keep(true); return { ok: true, jobId: id }; }
   } catch (e) {
-    await db.productImportJob.delete({ where: { id: job.id } }).catch(() => {});
+    await db.productImportJob.deleteMany({ where: { id } }).catch(() => {});
     throw e;
   }
-  await db.auditLog.create({ data: { shop: me.shop, actor: `portal:${me.user.email}`, action: "product.import", target: `vendor:${me.vendor.id}`, detail: { job: job.id, file: job.fileName, products: job.total, mode, step: "uploaded" } } });
-  kick(db, job.id);
-  return { ok: true, jobId: job.id };
+  await db.productImportJob.deleteMany({ where: { id } });
+  return { ok: false, error: size ? tooLarge() : tr("The file is empty.") };
 }
+
+/** The file has arrived: has it read, and checked in the background. What can't be a product file is refused here if that shows within a few seconds. */
+async function begin(db: PrismaClient, me: Me, jobId: string, mode: ImportMode): Promise<ImportStart> {
+  if (!IMPORT_MODES.includes(mode)) {
+    await db.productImportJob.deleteMany({ where: { id: jobId } });
+    return { ok: false, error: tr("Choose what to do with products you already have.") };
+  }
+  await db.productImportJob.update({ where: { id: jobId }, data: { state: "reading", mode, leaseOwner: null, leaseUntil: null } });
+  const read = await readNow(db, jobId);
+  if (read === "later") return { ok: true, jobId };
+  if (read.error !== null) {
+    // Refused while the seller is still on the upload form: the form says why, and nothing is left behind.
+    await db.productImportJob.deleteMany({ where: { id: jobId, state: "stopped" } });
+    return { ok: false, error: read.error };
+  }
+  const now = await db.productImportJob.findUnique({ where: { id: jobId }, select: { state: true } });
+  return { ok: true, jobId, ...(now?.state === "mapping" ? { mapping: true } : {}) };
+}
+
+/** Takes an uploaded file, refuses what can't be a product file, and starts checking it in the background. */
+export async function startImport(db: PrismaClient, me: Me, file: { name: string; bytes: Uint8Array }, mode: ImportMode = "overwrite"): Promise<ImportStart> {
+  const got = await receive(db, me, file.name, (async function* () { yield file.bytes; })());
+  return got.ok ? begin(db, me, got.jobId, mode) : got;
+}
+
+/** The same for the upload form as it is posted: a file and the choice what to do with products the seller has. The file is never held as a whole. */
+export async function startPostedImport(db: PrismaClient, me: Me, request: Request): Promise<ImportStart> {
+  let got: Received | null = null, mode = "overwrite";
+  try {
+    for await (const part of formParts(request)) {
+      if (part.name === "file" && part.fileName && !got) got = await receive(db, me, part.fileName, part.body);
+      else if (part.name === "mode") mode = await fieldText(part.body);
+    }
+  } catch (e) {
+    if (got?.ok) await db.productImportJob.deleteMany({ where: { id: got.jobId } }).catch(() => {});
+    if (!(e instanceof BrokenForm)) console.error("[vendor-portal] an upload did not arrive", e);
+    return { ok: false, error: tr("The file did not arrive whole. Try again.") };
+  }
+  if (!got) return { ok: false, error: tr("Choose a CSV or Excel file first.") };
+  // The choice is checked in begin(), on the server: anything but the two known answers is refused.
+  return got.ok ? begin(db, me, got.jobId, mode as ImportMode) : got;
+}
+
+/** What happens to an upload once its file has been read. Gives back why it was refused, or null. */
+async function settle(db: PrismaClient, job: ProductImportJob, read: ReadOutcome): Promise<string | null> {
+  const scope = { shop: job.shop, vendorId: job.vendorId };
+  const mine = { id: job.id, state: "reading" as const }; // the seller may have cancelled it in the meantime
+  const audit = (detail: Prisma.InputJsonObject) => db.auditLog.create({ data: { shop: job.shop, actor: `portal:${job.uploadedBy}`, action: "product.import", target: `vendor:${job.vendorId}`, detail: { job: job.id, file: job.fileName, mode: job.mode, step: "uploaded", ...detail } } });
+  const mapped = Array.isArray(job.mapping);
+
+  if (!read.ok && read.needsMapping && read.file) {
+    // The columns are the seller's own: the seller matches them to product fields first, and nothing is checked until then.
+    await db.productImportUpload.updateMany({ where: { jobId: job.id }, data: { headers: read.file.headers, sample: read.file.sample, rows: read.file.rows } });
+    const kept = await db.productImportJob.updateMany({ where: mine, data: { state: "mapping", total: 0 } });
+    if (kept.count) await audit({ columns: "to match" });
+    return null;
+  }
+  const error = !read.ok ? read.error : (await db.productImportJob.count({ where: { ...scope, state: { in: ["checking", "running"] }, id: { not: job.id } } })) ? tr(OTHER_RUNNING) : null;
+  if (error !== null || !read.ok) {
+    await db.productImportRow.deleteMany({ where: { jobId: job.id } });
+    // With columns matched by hand the seller can still match them differently; any other file has to be put right first.
+    const refused = await db.productImportJob.updateMany({ where: mine, data: mapped ? { state: "mapping", error } : { state: "stopped", error, finishedAt: new Date() } });
+    if (refused.count && !mapped) await db.productImportUpload.deleteMany({ where: { jobId: job.id } });
+    return error;
+  }
+  const took = await db.productImportJob.updateMany({ where: mine, data: { state: "checking", total: read.total, headers: read.headers, ...(mapped ? {} : { notes: read.notes }), error: null } });
+  if (took.count === 0) return null;
+  await db.productImportUpload.updateMany({ where: { jobId: job.id }, data: { headers: read.file.headers, sample: read.file.sample, rows: read.file.rows } });
+  if (!mapped) await audit({ products: read.total });
+  kick(db, job.id);
+  return null;
+}
+
+/** The client the background work uses, with database connections of its own. Set when the server starts. */
+let jobsDb: PrismaClient | null = null;
 
 let retryMs = 5000;
 /** Tests shorten the pause before a second try. */
-export const configureImport = (o: { retryMs?: number }) => { retryMs = o.retryMs ?? 5000; };
+export const configureImport = (o: { retryMs?: number; answerMs?: number }) => { retryMs = o.retryMs ?? 5000; answerMs = o.answerMs ?? ANSWER_MS; };
 
 const active = new Map<string, Promise<void>>();
 /** Test hook: resolves when the job's background work has stopped. */
-export const importSettled = async (jobId: string) => { await active.get(jobId); };
+export const importSettled = async (jobId: string) => { await readingSettled(); await active.get(jobId); };
 
 /** Starts (or leaves running) the background work of a job that is being checked or imported. */
-export function kick(db: PrismaClient, jobId: string) {
+export function kick(given: PrismaClient, jobId: string) {
   if (active.has(jobId)) return;
-  const run = work(db, jobId)
-    .catch(async (e) => {
+  const db = jobsDb ?? given;
+  const run = (async () => {
+    const lease = await takeJob(db, jobId, ["checking", "running"]);
+    if (!lease) return; // another copy of the app is at work on it
+    try {
+      await work(db, jobId, lease);
+    } catch (e) {
       console.error(`[vendor-portal] product import ${jobId} stopped`, e);
       await db.productImportJob.updateMany({ where: { id: jobId, state: { in: ["checking", "running"] } }, data: { state: "stopped", error: tr("Setu Store could not be reached, so the import stopped. Nothing is lost: start it again from this page."), finishedAt: new Date() } }).catch(() => {});
-    })
+    } finally {
+      await lease.release();
+    }
+  })()
+    .catch((e) => console.error(`[vendor-portal] product import ${jobId} could not be started; it is tried again within a minute`, e))
     .finally(() => active.delete(jobId));
   active.set(jobId, run);
 }
 
-/** Jobs that were being checked or imported when the app stopped carry on from where they were. */
-export async function resumeImports(db: PrismaClient, scope: { shop: string; vendorId: string }) {
-  const open = await db.productImportJob.findMany({ where: { ...scope, state: { in: ["checking", "running"] } }, select: { id: true } });
-  for (const j of open) kick(db, j.id);
+/** Uploads and imports that were under way when the app stopped carry on from where they were: a vendor's own, or everyone's. */
+export async function resumeImports(db: PrismaClient, scope?: { shop: string; vendorId: string }) {
+  const open = await db.productImportJob.findMany({
+    where: { ...(scope ?? { shop: { in: allowedShops() } }), state: { in: ["reading", "checking", "running"] } }, select: { id: true, state: true }, orderBy: { createdAt: "asc" },
+  });
+  if (open.some((j) => j.state === "reading")) readUploads(jobsDb ?? db, settle);
+  for (const j of open) if (j.state !== "reading") kick(db, j.id);
 }
 
-async function work(db: PrismaClient, jobId: string) {
+let clock = false;
+/**
+ * Keeps imports going without anyone looking at them: takes up whatever was
+ * under way when the app last stopped, shortly after a start and every
+ * minute, and lets go of its own work when the app is told to stop.
+ * `client` is for this work alone, so that it never takes the database
+ * connections a page is waiting for.
+ */
+export function startImportClock(client: PrismaClient) {
+  if (clock) return;
+  clock = true;
+  jobsDb = client;
+  const tick = () => resumeImports(client).catch((e) => console.error("[vendor-portal] couldn't look for unfinished imports", e));
+  setTimeout(() => void freeDeadLeases(client).then(tick), 5000).unref?.();
+  setInterval(tick, 60_000).unref?.();
+  // server.mjs waits for work under way before it ends. While developing nothing does, and a listener here would keep Ctrl+C from working.
+  if (process.env.NODE_ENV === "production") for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, stopJobs);
+}
+
+async function work(db: PrismaClient, jobId: string, lease: Lease) {
   const job = await db.productImportJob.findUnique({ where: { id: jobId }, include: { vendor: true } });
   if (!job || (job.state !== "checking" && job.state !== "running")) return;
   const end = (error: string) => db.productImportJob.update({ where: { id: jobId }, data: { state: "stopped", error, finishedAt: new Date() } });
@@ -655,7 +676,7 @@ async function work(db: PrismaClient, jobId: string) {
   const user = job.uploadedById ? await db.vendorUser.findFirst({ where: { id: job.uploadedById, shop: job.shop, vendorId: job.vendorId, status: "active" } }) : null;
   const me = user && ({ shop: job.shop, user, vendor: job.vendor } as unknown as Me);
   if (!me || !canEdit(me) || job.vendor.status !== "active") return void (await end(tr("The person who uploaded this file can no longer change products, so the import stopped.")));
-  const graphql = await productAdmin(job.shop);
+  const graphql = await productAdmin(job.shop, { givesWay: true });
 
   const read = readHeaders(job.headers);
   const tools: Tools = { cols: read, categories: new Map(), levels: new Map() };
@@ -673,6 +694,8 @@ async function work(db: PrismaClient, jobId: string) {
   const tries = new Map<string, number>();
   let silentRounds = 0;
   for (;;) {
+    // The app is being stopped, or another copy of it has taken over: the rest is done there.
+    if (isStopping() || lease.lost) return;
     // Stopped by the vendor in the meantime: leave the rest as it is.
     const now = await db.productImportJob.findUnique({ where: { id: jobId }, select: { state: true } });
     if (now?.state !== job.state) return;
@@ -716,7 +739,7 @@ async function work(db: PrismaClient, jobId: string) {
       const g = groupOf(row);
       let out: Outcome | typeof LOST;
       try {
-        out = await handleGroup(db, graphql, me, g, stored, tools, dryRun, mode, matches[i]);
+        out = await inTurn(() => handleGroup(db, graphql, me, g, stored, tools, dryRun, mode, matches[i]));
       } catch (e) {
         console.error(`[vendor-portal] import ${jobId}, product on row ${row.firstLine}`, e);
         out = LOST;
@@ -794,9 +817,10 @@ export async function confirmImport(db: PrismaClient, me: Me, jobId: string): Pr
 export async function stopImport(db: PrismaClient, me: Me, jobId: string): Promise<{ ok: boolean; error?: string }> {
   if (!canEdit(me)) return { ok: false, error: tr(DENIED) };
   const stopped = await db.productImportJob.updateMany({
-    where: { id: jobId, shop: me.shop, vendorId: me.vendor.id, state: { in: ["mapping", "checking", "ready", "running"] } },
+    where: { id: jobId, shop: me.shop, vendorId: me.vendor.id, state: { in: ["reading", "mapping", "checking", "ready", "running"] } },
     data: { state: "stopped", error: tr("You stopped this import."), finishedAt: new Date() },
   });
+  if (stopped.count) stopReading(jobId);
   return stopped.count ? { ok: true } : { ok: false, error: tr("This import is not running.") };
 }
 
@@ -805,9 +829,13 @@ export async function restartImport(db: PrismaClient, me: Me, jobId: string): Pr
   if (!canEdit(me)) return { ok: false, error: tr(DENIED) };
   const job = await mineJob(db, { shop: me.shop, vendorId: me.vendor.id }, jobId);
   if (!job || job.state !== "stopped") return { ok: false, error: tr("This import is not stopped.") };
-  // It was importing if it had been started; otherwise it was still being checked.
-  await db.productImportJob.update({ where: { id: job.id }, data: { state: job.startedAt ? "running" : "checking", error: null, finishedAt: null } });
-  kick(db, job.id);
+  if (await db.productImportJob.count({ where: { ...working(me), id: { not: job.id } } })) return { ok: false, error: tr(OTHER_RUNNING) };
+  // It was importing if it had been started; otherwise it was still being checked, or its file had not been read to the end.
+  const read = job.startedAt !== null || job.total > 0;
+  if (!read && !(await db.productImportUpload.count({ where: { jobId: job.id } }))) return { ok: false, error: tr("The uploaded file is no longer kept. Upload it again.") };
+  await db.productImportJob.update({ where: { id: job.id }, data: { state: job.startedAt ? "running" : read ? "checking" : "reading", ...(read ? {} : { readTries: 0, readingSince: null }), error: null, finishedAt: null } });
+  if (read) kick(db, job.id);
+  else await readNow(db, job.id);
   return { ok: true };
 }
 
@@ -817,14 +845,14 @@ export type RowFilter = (typeof ROW_FILTERS)[number];
 
 /** The vendor's uploads, newest first. */
 export async function listImports(db: PrismaClient, scope: Scope) {
-  const jobs = await db.productImportJob.findMany({ where: scope, orderBy: { createdAt: "desc" }, take: 20 });
+  const jobs = await db.productImportJob.findMany({ where: { ...scope, state: { not: "receiving" } }, orderBy: { createdAt: "desc" }, take: 20 });
   return jobs.map((j) => ({ id: j.id, fileName: j.fileName, mode: j.mode as ImportMode, state: j.state, uploadedBy: j.uploadedBy, createdAt: j.createdAt.toISOString(), total: j.total, created: j.created, updated: j.updated, unchanged: j.unchanged, failed: j.failed, invalid: j.invalid }));
 }
 
 /** One upload with a page of its products. Another vendor's upload is not found. */
 export async function loadImport(db: PrismaClient, scope: Scope, jobId: string, o: { filter?: RowFilter; page?: number } = {}) {
   const job = await mineJob(db, scope, jobId);
-  if (!job) return null;
+  if (!job || job.state === "receiving") return null;
   const filter = o.filter ?? "all";
   const [fresh, updates, waiting] = await Promise.all([
     db.productImportRow.count({ where: { jobId, content: { path: ["kind"], equals: "new" } } }),
@@ -833,7 +861,11 @@ export async function loadImport(db: PrismaClient, scope: Scope, jobId: string, 
   ]);
   const count = { new: fresh, updates };
   // The columns can be matched again for as long as nothing has been imported and the file is still kept.
-  const canRemap = !job.startedAt && ["ready", "stopped", "done"].includes(job.state) && (await db.productImportUpload.count({ where: { jobId } })) > 0;
+  const kept = !job.startedAt && ["ready", "stopped", "done"].includes(job.state) && (await db.productImportUpload.count({ where: { jobId } })) > 0;
+  const read = job.startedAt !== null || job.total > 0;
+  const canRemap = kept && read;
+  // Files that are read before this one. Only how many: whose they are is nobody's business.
+  const ahead = job.state === "reading" && !job.readingSince ? await db.productImportJob.count({ where: { state: "reading", createdAt: { lt: job.createdAt } } }) : 0;
   const where: Prisma.ProductImportRowWhereInput = {
     jobId,
     ...(filter === "problems" ? { state: { in: ["invalid", "failed"] } } : filter === "unchanged" ? { state: "unchanged" }
@@ -844,7 +876,7 @@ export async function loadImport(db: PrismaClient, scope: Scope, jobId: string, 
   const page = Math.min(pages, Math.max(1, Math.floor(o.page ?? 1) || 1));
   const rows = await db.productImportRow.findMany({ where, orderBy: { position: "asc" }, skip: (page - 1) * IMPORT_PAGE_SIZE, take: IMPORT_PAGE_SIZE });
   return {
-    id: job.id, fileName: job.fileName, mode: job.mode as ImportMode, state: job.state, error: job.error, notes: job.notes, canRemap, mapped: job.mapping !== null, uploadedBy: job.uploadedBy, createdAt: job.createdAt.toISOString(),
+    id: job.id, fileName: job.fileName, mode: job.mode as ImportMode, state: job.state, error: job.error, notes: job.notes, canRemap, canRestart: job.state === "stopped" && (read || kept), beingRead: job.readingSince !== null, ahead, mapped: job.mapping !== null, uploadedBy: job.uploadedBy, createdAt: job.createdAt.toISOString(),
     total: job.total, checked: job.checked, valid: job.valid, invalid: job.invalid, created: job.created, updated: job.updated, unchanged: job.unchanged, failed: job.failed,
     started: !!job.startedAt, toImport: job.valid, imported: job.startedAt ? Math.max(0, job.valid - waiting) : 0, waiting,
     count, filter, page, pages, shown: total,

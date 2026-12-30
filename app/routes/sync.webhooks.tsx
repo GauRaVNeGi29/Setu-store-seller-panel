@@ -1,7 +1,8 @@
+import { randomUUID } from "node:crypto";
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
+import { takeNotice } from "../lib/sync/notices.server";
 import { handleUninstalled, verifyVendorWebhook } from "../lib/sync/webhooks.server";
-import { applyInventoryWebhook, maybeRematch } from "../lib/sync/realtime.server";
 
 /**
  * Webhooks from the VENDORS' stores (signed by the per-vendor sync apps, so
@@ -12,33 +13,27 @@ import { applyInventoryWebhook, maybeRematch } from "../lib/sync/realtime.server
  *  - products/update: the matcher gets a chance at new pairs, debounced.
  *  - app/uninstalled: tokens dropped at once.
  *
- * Shopify delivers at-least-once: each delivery id is written down first, and
- * a repeat finds its id taken and is acknowledged without acting twice.
- * Anything verified but unhandled is acknowledged, so Shopify doesn't retry.
+ * Shopify waits five seconds for an answer. A notice is written down and
+ * answered; the work comes after (lib/sync/notices.server.ts).
+ * Shopify delivers at-least-once: a repeat finds its delivery id taken and is
+ * acknowledged without acting twice. Anything verified but unhandled is
+ * acknowledged, so Shopify doesn't retry.
  */
 export const action = async ({ request }: ActionFunctionArgs) => {
   const rawBody = await request.text();
   const verified = await verifyVendorWebhook(db, request.headers, rawBody);
   if (!verified.ok) return new Response(verified.reason, { status: verified.status });
 
-  const deliveryId = request.headers.get("x-shopify-webhook-id");
-  if (deliveryId) {
-    try {
-      await db.syncWebhookEvent.create({ data: { id: deliveryId, shop: verified.shop, vendorDomain: verified.vendorDomain, topic: verified.topic } });
-    } catch {
-      return new Response(); // seen before: acknowledged, not repeated
-    }
-  }
+  const { appId, shop, vendorDomain, topic } = verified;
+  // Dropping the tokens is one quick step, and must not wait behind anything.
+  if (topic === "app/uninstalled") { await handleUninstalled(db, appId); return new Response(); }
 
-  if (verified.topic === "app/uninstalled") {
-    await handleUninstalled(db, verified.appId);
-  } else if (verified.topic === "inventory_levels/update") {
+  let itemId: bigint | null = null;
+  if (topic === "inventory_levels/update") {
     const payload = JSON.parse(rawBody) as { inventory_item_id?: number | string };
-    if (payload.inventory_item_id != null) {
-      await applyInventoryWebhook(db, verified.appId, BigInt(payload.inventory_item_id));
-    }
-  } else if (verified.topic === "products/update") {
-    await maybeRematch(db, verified.appId);
-  }
+    if (payload.inventory_item_id == null) return new Response();
+    itemId = BigInt(payload.inventory_item_id);
+  } else if (topic !== "products/update") return new Response();
+  await takeNotice(db, { id: request.headers.get("x-shopify-webhook-id") ?? randomUUID(), shop, vendorDomain, topic, appId, itemId });
   return new Response();
 };

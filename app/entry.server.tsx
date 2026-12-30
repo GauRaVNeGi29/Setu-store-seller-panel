@@ -5,10 +5,12 @@ import { createReadableStreamFromReadable } from "@react-router/node";
 import { type EntryContext } from "react-router";
 import { isbot } from "isbot";
 import { addDocumentResponseHeaders } from "./shopify.server";
-import db from "./db.server";
+import db, { jobsDb } from "./db.server";
 import { startMailClock } from "./lib/mail/daily.server";
 import { kick } from "./lib/mail/queue.server";
 import { startOrderClock } from "./lib/orders/catch-up.server";
+import { startImportClock } from "./lib/products/import.server";
+import { startNotices } from "./lib/sync/notices.server";
 
 export const streamTimeout = 5000;
 
@@ -17,6 +19,10 @@ kick(db);
 startMailClock(db);
 // Orders: read any change this app missed while it was stopped, and look again every 15 minutes.
 startOrderClock(db);
+// Product imports: carry on with whatever was under way, on database connections of their own.
+startImportClock(jobsDb());
+// Stock sync: notices from the vendors' stores that were answered but not acted on before a restart.
+startNotices(db);
 
 export default async function handleRequest(
   request: Request,

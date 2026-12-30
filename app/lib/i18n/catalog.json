@@ -3070,10 +3070,16 @@
    "text": "Default"
   },
   {
-   "key": "import.the_file_is_larger_than_mb_split",
+   "key": "import.this_row_has_no_url_handle_and",
    "section": "import",
    "group": "Messages when checking and importing a file",
-   "text": "The file is larger than {max} MB. Split it into smaller files."
+   "text": "This row has no URL handle and no Title, so it is not clear which product it belongs to."
+  },
+  {
+   "key": "import.the_product_already_appears_on_row_keep",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The product “{handle}” already appears on row {row}. Keep all rows of a product together, and each product once."
   },
   {
    "key": "import.the_file_is_empty",
@@ -3086,6 +3092,24 @@
    "section": "import",
    "group": "Messages when checking and importing a file",
    "text": "The file has more than {max} rows. Split it into smaller files."
+  },
+  {
+   "key": "import.the_file_has_a_header_row_but",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The file has a header row but no products."
+  },
+  {
+   "key": "import.the_file_has_products_one_file_can",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The file has {count} products. One file can hold up to {max}; split it into smaller files."
+  },
+  {
+   "key": "import.this_product_has_too_many_rows_or",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "This product has too many rows or too much text to import. Check that rows of other products have not become part of it."
   },
   {
    "key": "import.two_columns_mean_the_same_thing_and",
@@ -3130,28 +3154,40 @@
    "text": "These columns are not read: {columns}."
   },
   {
-   "key": "import.this_row_has_no_url_handle_and",
+   "key": "import.this_file_could_not_be_read_it",
    "section": "import",
    "group": "Messages when checking and importing a file",
-   "text": "This row has no URL handle and no Title, so it is not clear which product it belongs to."
+   "text": "This file could not be read. It may be damaged or too large. Save it again, or split it into smaller files, and upload that."
   },
   {
-   "key": "import.the_product_already_appears_on_row_keep",
+   "key": "import.the_uploaded_file_is_no_longer_kept",
    "section": "import",
    "group": "Messages when checking and importing a file",
-   "text": "The product “{handle}” already appears on row {row}. Keep all rows of a product together, and each product once."
+   "text": "The uploaded file is no longer kept. Upload it again."
   },
   {
-   "key": "import.the_file_has_a_header_row_but",
+   "key": "import.this_is_an_older_excel_file_xls",
    "section": "import",
    "group": "Messages when checking and importing a file",
-   "text": "The file has a header row but no products."
+   "text": "This is an older Excel file (.xls). In Excel choose Save As and pick “Excel Workbook (.xlsx)” or “CSV UTF-8”, then upload that file."
   },
   {
-   "key": "import.the_file_has_products_one_file_can",
+   "key": "import.this_is_not_a_csv_or_excel",
    "section": "import",
    "group": "Messages when checking and importing a file",
-   "text": "The file has {count} products. One file can hold up to {max}; split it into smaller files."
+   "text": "This is not a CSV or Excel file."
+  },
+  {
+   "key": "import.the_file_is_not_saved_as_utf",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The file is not saved as UTF-8, so some letters would be lost. Upload the Excel workbook itself (.xlsx), or in Excel choose Save As and pick “CSV UTF-8”."
+  },
+  {
+   "key": "import.the_file_is_larger_than_mb_split",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "The file is larger than {max} MB. Split it into smaller files."
   },
   {
    "key": "import.enter_true_or_false",
@@ -3376,28 +3412,22 @@
    "text": "It keeps its address “{handle}”."
   },
   {
-   "key": "import.this_is_an_older_excel_file_xls",
-   "section": "import",
-   "group": "Messages when checking and importing a file",
-   "text": "This is an older Excel file (.xls). In Excel choose Save As and pick “Excel Workbook (.xlsx)” or “CSV UTF-8”, then upload that file."
-  },
-  {
-   "key": "import.the_file_is_not_saved_as_utf",
-   "section": "import",
-   "group": "Messages when checking and importing a file",
-   "text": "The file is not saved as UTF-8, so some letters would be lost. Upload the Excel workbook itself (.xlsx), or in Excel choose Save As and pick “CSV UTF-8”."
-  },
-  {
-   "key": "import.this_is_not_a_csv_or_excel",
-   "section": "import",
-   "group": "Messages when checking and importing a file",
-   "text": "This is not a CSV or Excel file."
-  },
-  {
    "key": "import.you_have_view_access_so_you_cant",
    "section": "import",
    "group": "Messages when checking and importing a file",
    "text": "You have view access, so you can't import products. Ask your account owner for edit access."
+  },
+  {
+   "key": "import.another_import_of_yours_is_still_running",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Another import of yours is still running. Wait for it to finish, or stop it, before you start a new one."
+  },
+  {
+   "key": "import.another_file_of_yours_is_still_being",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Another file of yours is still being read. Wait until that is done."
   },
   {
    "key": "import.choose_what_to_do_with_products_you",
@@ -3406,10 +3436,16 @@
    "text": "Choose what to do with products you already have."
   },
   {
-   "key": "import.another_import_of_yours_is_still_running",
+   "key": "import.the_file_did_not_arrive_whole_try",
    "section": "import",
    "group": "Messages when checking and importing a file",
-   "text": "Another import of yours is still running. Wait for it to finish, or stop it, before you start a new one."
+   "text": "The file did not arrive whole. Try again."
+  },
+  {
+   "key": "import.choose_a_csv_or_excel_file_first",
+   "section": "import",
+   "group": "Messages when checking and importing a file",
+   "text": "Choose a CSV or Excel file first."
   },
   {
    "key": "import.setu_store_could_not_be_reached_so",
@@ -3592,7 +3628,7 @@
    "text": "This upload is already being checked."
   },
   {
-   "key": "import.the_uploaded_file_is_no_longer_kept",
+   "key": "import.the_uploaded_file_is_no_longer_kept_2",
    "section": "import",
    "group": "Messages when matching columns",
    "text": "The uploaded file is no longer kept, so its columns can't be matched again. Upload the file again."
@@ -3886,6 +3922,42 @@
    "text": "Uploaded with “Overwrite my matching products”: a product with the same URL handle or SKU as one of yours updates that product; the rest are added as new."
   },
   {
+   "key": "import.reading_the_file",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Reading the file"
+  },
+  {
+   "key": "import.waiting_to_be_read",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Waiting to be read"
+  },
+  {
+   "key": "import.a_large_file_takes_a_minute_or",
+   "section": "import",
+   "group": "An import's page",
+   "text": "A large file takes a minute or two. You can leave this page and come back."
+  },
+  {
+   "key": "import.files_are_read_one_at_a_time",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Files are read one at a time. One file is before yours; yours starts by itself. You can leave this page and come back."
+  },
+  {
+   "key": "import.files_are_read_one_at_a_time_2",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Files are read one at a time. Yours starts by itself. You can leave this page and come back."
+  },
+  {
+   "key": "import.stop",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Stop"
+  },
+  {
    "key": "import.checking_the_file_of_products",
    "section": "import",
    "group": "An import's page",
@@ -3902,12 +3974,6 @@
    "section": "import",
    "group": "An import's page",
    "text": "Nothing is changed while the file is checked. You can leave this page and come back."
-  },
-  {
-   "key": "import.stop",
-   "section": "import",
-   "group": "An import's page",
-   "text": "Stop"
   },
   {
    "key": "import.the_file_is_checked_nothing_has_been",
@@ -4016,6 +4082,12 @@
    "section": "import",
    "group": "An import's page",
    "text": "This import stopped."
+  },
+  {
+   "key": "import.upload_another_file",
+   "section": "import",
+   "group": "An import's page",
+   "text": "Upload another file"
   },
   {
    "key": "import.products_in_the_file",
@@ -4294,16 +4366,10 @@
    "text": "You have view access, so you can look at this matching but not use it."
   },
   {
-   "key": "import.the_file_did_not_arrive_whole_try",
+   "key": "import.being_read",
    "section": "import",
    "group": "Import page",
-   "text": "The file did not arrive whole. Try again."
-  },
-  {
-   "key": "import.choose_a_csv_or_excel_file_first",
-   "section": "import",
-   "group": "Import page",
-   "text": "Choose a CSV or Excel file first."
+   "text": "Being read"
   },
   {
    "key": "import.waiting_for_you_to_match_the_columns",
